@@ -1,6 +1,7 @@
 // Per-viewer UI preferences. Storage can be unavailable, so every access is guarded.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "@tauri-apps/api/core";
 import type { FolderFilter } from "../types";
 import { ACCENTS, THEMES, accentById, themeById, type AccentId, type Scheme, type ThemeId } from "./themes";
 
@@ -11,6 +12,8 @@ export type Layout = "grid" | "list";
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
 export type StartView = "home" | "library";
+export type CloseBehavior = "ask" | "tray" | "quit";
+export const supportsTray = typeof window !== "undefined" && isTauri() && navigator.platform.startsWith("Win");
 /** The left sidebar: full, or a rail of section icons. */
 export type SidebarMode = "expanded" | "collapsed";
 /** Claude models the AI features can use, cheapest first (ai.rs `Model` accepts the same ids). */
@@ -37,6 +40,7 @@ export interface Prefs {
   kindLabels: KindLabels;
   startView: StartView;
   spaceOpensFull: boolean;
+  closeBehavior: CloseBehavior;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
   /** Group the library by folder, as in the design. */
@@ -65,6 +69,7 @@ const defaults: Prefs = {
   kindLabels: "both",
   startView: "home",
   spaceOpensFull: false,
+  closeBehavior: "ask",
   recentFolders: [],
   grouped: true,
   subfolders: true,
@@ -89,6 +94,7 @@ export function loadPrefs(): Prefs {
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
     if (!["home", "library"].includes(p.startView)) p.startView = defaults.startView;
     p.spaceOpensFull = saved.spaceOpensFull === true;
+    if (!["tray", "quit"].includes(p.closeBehavior)) p.closeBehavior = "ask";
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

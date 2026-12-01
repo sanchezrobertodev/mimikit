@@ -8,6 +8,16 @@
     "data": "Sicherungen und Speicher",
     "about": "Info"
   },
+  "closeWindow": {
+    "label": "Beim Schließen des Fensters",
+    "ask": "Jedes Mal fragen",
+    "tray": "In den Infobereich minimieren",
+    "quit": "Mimikit beenden",
+    "title": "Mimikit schließen?",
+    "hint": "Beim Minimieren läuft Mimikit weiter. Klicke auf sein Symbol im Infobereich, um das Fenster wieder zu öffnen.",
+    "remember": "Auswahl merken",
+    "show": "Mimikit anzeigen"
+  },
   "appearance": {
     "language": "Sprache",
     "languageHint": "Zum Wechseln wird das Fenster neu geladen.",

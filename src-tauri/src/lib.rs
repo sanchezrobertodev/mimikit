@@ -13,6 +13,8 @@ mod meaning;
 mod scan;
 mod tagging;
 mod thumbs;
+#[cfg(windows)]
+mod tray;
 mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -1074,6 +1076,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            #[cfg(windows)]
+            tray::listen(app.handle());
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
             let thumbs_dir = cache.join("thumbs");
@@ -1132,6 +1136,8 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            tray::hide_to_tray,
             list_roots,
             add_root,
             remove_root,

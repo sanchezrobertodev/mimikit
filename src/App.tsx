@@ -10,6 +10,7 @@ import { AssetBrowser } from "./components/AssetBrowser";
 import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
+import { CloseWindow } from "./components/CloseWindow";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
 import { InsightsView } from "./components/InsightsView";
@@ -28,7 +29,7 @@ import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
 import { t } from "./lib/i18n";
-import { applyTheme, onSystemThemeChange } from "./lib/prefs";
+import { applyTheme, onSystemThemeChange, supportsTray } from "./lib/prefs";
 import { isMac, previewKeys, shortcut } from "./lib/shortcuts";
 import { sidebarRail, useStore } from "./store";
 import type { Asset } from "./types";
@@ -425,6 +426,7 @@ export default function App() {
       {s.modal === "settings" && <SettingsDialog />}
       <UpdateDialog />
       <AgentAsk />
+      {supportsTray && <CloseWindow />}
       <Toast />
     </div>
   );

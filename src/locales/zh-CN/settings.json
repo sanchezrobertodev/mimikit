@@ -8,6 +8,16 @@
     "data": "备份与存储",
     "about": "关于"
   },
+  "closeWindow": {
+    "label": "关闭窗口时",
+    "ask": "每次询问",
+    "tray": "最小化到托盘",
+    "quit": "退出 Mimikit",
+    "title": "关闭 Mimikit？",
+    "hint": "最小化后，Mimikit 会在后台运行。点击任务栏通知区域的托盘图标即可恢复窗口。",
+    "remember": "记住我的选择",
+    "show": "显示主窗口"
+  },
   "appearance": {
     "language": "语言",
     "languageHint": "切换时窗口会重新加载。",

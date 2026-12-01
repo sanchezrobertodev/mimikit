@@ -8,6 +8,16 @@
     "data": "バックアップとストレージ",
     "about": "情報"
   },
+  "closeWindow": {
+    "label": "ウィンドウを閉じるとき",
+    "ask": "毎回確認する",
+    "tray": "トレイに最小化",
+    "quit": "Mimikit を終了",
+    "title": "Mimikit を閉じますか？",
+    "hint": "最小化すると Mimikit はバックグラウンドで動作します。通知領域のアイコンをクリックするとウィンドウに戻れます。",
+    "remember": "この選択を記憶する",
+    "show": "Mimikit を表示"
+  },
   "appearance": {
     "language": "言語",
     "languageHint": "切り替えるとウィンドウが再読み込みされます。",

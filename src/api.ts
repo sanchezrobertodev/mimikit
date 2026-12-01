@@ -27,6 +27,7 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  hideToTray: () => invoke<void>("hide_to_tray", { showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") }),
   listRoots: () => invoke<Root[]>("list_roots"),
   addRoot: (path: string) => invoke<Root>("add_root", { path }),
   removeRoot: (id: number) => invoke<void>("remove_root", { id }),

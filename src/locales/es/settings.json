@@ -8,6 +8,16 @@
     "data": "Copias y almacenamiento",
     "about": "Acerca de"
   },
+  "closeWindow": {
+    "label": "Al cerrar la ventana",
+    "ask": "Preguntar siempre",
+    "tray": "Minimizar a la bandeja",
+    "quit": "Salir de Mimikit",
+    "title": "¿Cerrar Mimikit?",
+    "hint": "Al minimizar, Mimikit sigue en ejecución. Haz clic en su icono del área de notificación para volver.",
+    "remember": "Recordar mi elección",
+    "show": "Mostrar Mimikit"
+  },
   "appearance": {
     "language": "Idioma",
     "languageHint": "La ventana se recarga para cambiarlo.",

@@ -8,6 +8,16 @@
     "data": "Sauvegardes et stockage",
     "about": "À propos"
   },
+  "closeWindow": {
+    "label": "À la fermeture de la fenêtre",
+    "ask": "Toujours demander",
+    "tray": "Réduire dans la zone de notification",
+    "quit": "Quitter Mimikit",
+    "title": "Fermer Mimikit ?",
+    "hint": "Une fois réduit, Mimikit reste actif. Cliquez sur son icône dans la zone de notification pour rouvrir la fenêtre.",
+    "remember": "Mémoriser mon choix",
+    "show": "Afficher Mimikit"
+  },
   "appearance": {
     "language": "Langue",
     "languageHint": "La fenêtre se recharge pour changer de langue.",
