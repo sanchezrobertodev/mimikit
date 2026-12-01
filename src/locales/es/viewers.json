@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "Fondo de imagen",
+    "checker": "Tablero de ajedrez",
+    "white": "Blanco",
+    "black": "Negro",
+    "gray": "Gris"
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproducir la imagen como sprite sheet",

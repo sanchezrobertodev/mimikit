@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "画像の背景",
+    "checker": "市松模様",
+    "white": "白",
+    "black": "黒",
+    "gray": "グレー"
+  },
   "image": {
     "decoding": "デコードしています…",
     "animateTitle": "画像をスプライトシートとして再生",

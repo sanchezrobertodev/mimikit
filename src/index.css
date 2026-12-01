@@ -437,10 +437,15 @@ input::placeholder {
   background: transparent;
 }
 
-/* Transparent sprites stay readable on a neutral checkerboard in both themes. */
-.checker {
-  background: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 16px 16px;
+/* Image previews share the chosen backdrop. Other media keep the theme's checkerboard. */
+.checker,
+[data-image-background="checker"] {
+  --image-backdrop: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 16px 16px;
 }
+[data-image-background="white"] { --image-backdrop: #fff; }
+[data-image-background="black"] { --image-backdrop: #000; }
+[data-image-background="gray"] { --image-backdrop: #808080; }
+.checker, .image-backdrop { background: var(--image-backdrop); }
 
 /* Placeholder stage for files without a picture (audio, text, unknown). */
 .stripes {

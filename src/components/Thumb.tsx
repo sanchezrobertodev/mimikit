@@ -77,7 +77,7 @@ export function Thumb({
       data-kind={asset.kind}
       className={clsx(
         "flex items-center justify-center overflow-hidden",
-        picture || asset.kind === "image" ? "checker" : "stripes",
+        asset.kind === "image" ? "image-backdrop" : picture ? "checker" : "stripes",
         className,
       )}
     >

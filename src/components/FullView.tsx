@@ -1,4 +1,5 @@
 import { TextureFilter } from "./TextureFilter";
+import { ImageBackgroundPicker } from "./ImageBackgroundPicker";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, X } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
@@ -81,7 +82,7 @@ export function FullView({ list }: { list: Asset[] }) {
       </div>
 
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px]">
-        <div className={clsx("relative flex min-w-0 items-center justify-center px-[90px] py-6", a.kind === "image" ? "checker" : "bg-sunken")}>
+        <div className={clsx("relative flex min-w-0 items-center justify-center px-[90px] py-6", a.kind === "image" ? "image-backdrop" : "bg-sunken")}>
           <PreviewBoundary asset={a}>
             <Viewer asset={a} full />
           </PreviewBoundary>
@@ -103,6 +104,7 @@ export function FullView({ list }: { list: Asset[] }) {
           </button>
         </div>
         <aside className="flex flex-col gap-5 overflow-auto border-l border-line-soft bg-panel px-5 py-[22px]">
+          {a.kind === "image" && <ImageBackgroundPicker />}
           <MetaRows a={a} />
           {(a.kind === "image" || a.kind === "model") && <TextureFilter rootId={a.rootId} path={a.relPath} />}
           <DuplicateBanner a={a} />

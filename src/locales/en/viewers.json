@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "Image background",
+    "checker": "Checkerboard",
+    "white": "White",
+    "black": "Black",
+    "gray": "Gray"
+  },
   "image": {
     "decoding": "Decoding…",
     "animateTitle": "Play the image as a sprite sheet",

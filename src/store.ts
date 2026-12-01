@@ -125,6 +125,7 @@ interface State extends Prefs {
   /** Saves the UI language and reloads the window in it. */
   setLanguage: (language: string) => void;
   setPixelated: (p: boolean) => void;
+  setImageBackground: (value: Prefs["imageBackground"]) => void;
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
   setSpaceOpensFull: (on: boolean) => void;
@@ -250,8 +251,8 @@ const noSimilar = () => {
 export const useStore = create<State>((set, get, store) => {
   let filterWrites = Promise.resolve();
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -655,6 +656,10 @@ export const useStore = create<State>((set, get, store) => {
     },
     setPixelated: (pixelated) => {
       set({ pixelated });
+      persist();
+    },
+    setImageBackground: (imageBackground) => {
+      set({ imageBackground });
       persist();
     },
     setKindLabels: (kindLabels) => {

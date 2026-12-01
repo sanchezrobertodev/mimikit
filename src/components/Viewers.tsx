@@ -401,7 +401,7 @@ function SpriteView({
           className={clsx("absolute inset-0 h-full w-full object-contain", pixelated && "pixelated")}
         />
       </div>
-      <div className="flex flex-wrap items-center justify-center gap-1.5 text-[11px] text-muted" onDoubleClick={(e) => e.stopPropagation()}>
+      <div className="flex flex-wrap items-center justify-center gap-1.5 rounded-lg bg-panel px-2 py-1 text-[11px] text-muted" onDoubleClick={(e) => e.stopPropagation()}>
         {toggle}
         <button type="button" aria-label={t("viewers.sprite.previousFrame")} title={t("viewers.sprite.previousFrame")} onClick={() => stepBy(-1)} className={square}>
           <StepBack aria-hidden className="size-3.5" />
