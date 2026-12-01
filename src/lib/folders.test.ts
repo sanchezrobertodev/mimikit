@@ -4,6 +4,7 @@ import type { Asset } from "../types";
 import { groupByFolder, noFilters, visibleAssets, type Scope } from "./filter.ts";
 import { ancestorKeys, buildTree, parentOf, pathTo } from "./folders.ts";
 import { differingParts, rootLabel } from "./format.ts";
+import { textureFilter } from "./textureFilter.ts";
 
 const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   id,
@@ -81,4 +82,11 @@ assert.deepEqual(differingParts(["lib/sprites/", "lib/sprites/b.png", "lib/sprit
 assert.deepEqual(differingParts(["audio/", "art/x/"]), ["audio/", "art/x/"]);
 const twinGroups = groupByFolder([asset(1, "a.png", 1, 1), asset(2, "art/b.png", 1, 1), asset(3, "c.png", 1, 2)], twins.slice(0, 2));
 assert.deepEqual(twinGroups.map((g) => g.label), ["files · assets", "files · assets/art", "files · audio"]);
+const rules = { "1:/": false, "1:actors/": true, "1:actors/ui/": false, "1:actors/ui/a.png": true };
+assert.equal(textureFilter(rules, asset(1, "actors/ui/a.png"), false), true);
+assert.equal(textureFilter(rules, asset(2, "actors/ui/b.png"), true), false);
+assert.equal(textureFilter(rules, asset(3, "actors/run/c.png"), false), true);
+assert.equal(textureFilter(rules, asset(4, "actors2/d.png"), true), false);
+assert.equal(textureFilter(rules, asset(5, "actors/ui/a.png", 10, 2), false), undefined);
+assert.equal(textureFilter({}, asset(6, "hero.png"), true), true);
 console.log("folder tests passed");

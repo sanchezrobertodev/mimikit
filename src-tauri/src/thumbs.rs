@@ -11,6 +11,15 @@ use image_dds::{ImageFormat as Dxf, Surface};
 pub const THUMB_SIZE: u32 = 256;
 const PREVIEW_MAX: u32 = 4096;
 
+/// Keep the default cache shared with analysis and older versions. An explicitly sampled view has its own file.
+pub fn filter_variant(name: String, nearest: Option<bool>) -> String {
+    match nearest {
+        Some(true) => format!("nearest-{name}"),
+        Some(false) => format!("linear-{name}"),
+        None => name,
+    }
+}
+
 /// Cache file name for a given version of a file: changes when the file does.
 pub fn cache_name(path: &str, size: i64, mtime: i64) -> String {
     // The frontend renders model thumbnails. A new version makes old ones render again: some were saved blank after a
@@ -183,13 +192,17 @@ fn tone_map(img: DynamicImage) -> DynamicImage {
 }
 
 /// Writes a PNG of at most `max` px on its long side to `out`, unless it's already cached.
-fn render(src: &Path, ext: &str, out: &Path, max: u32) -> Result<PathBuf, String> {
+fn render(src: &Path, ext: &str, out: &Path, max: u32, nearest: bool) -> Result<PathBuf, String> {
     if out.exists() {
         return Ok(out.to_path_buf());
     }
     let img = decode(src, ext)?;
     let img = if img.width() > max || img.height() > max {
-        img.thumbnail(max, max)
+        if nearest {
+            img.resize(max, max, image::imageops::FilterType::Nearest)
+        } else {
+            img.thumbnail(max, max)
+        }
     } else {
         img
     };
@@ -214,11 +227,15 @@ pub fn aseprite_strip(bytes: &[u8], out: &Path) -> Result<PathBuf, String> {
 }
 
 pub fn thumbnail(src: &Path, ext: &str, out: &Path) -> Result<PathBuf, String> {
-    render(src, ext, out, THUMB_SIZE)
+    render(src, ext, out, THUMB_SIZE, false)
 }
 
-pub fn preview(src: &Path, ext: &str, out: &Path) -> Result<PathBuf, String> {
-    render(src, ext, out, PREVIEW_MAX)
+pub fn nearest_thumbnail(src: &Path, ext: &str, out: &Path) -> Result<PathBuf, String> {
+    render(src, ext, out, THUMB_SIZE, true)
+}
+
+pub fn preview(src: &Path, ext: &str, out: &Path, nearest: bool) -> Result<PathBuf, String> {
+    render(src, ext, out, PREVIEW_MAX, nearest)
 }
 
 /// Stores a thumbnail rendered by the frontend (3D models), after checking it really is a small PNG.
@@ -233,6 +250,25 @@ pub fn save_png(bytes: &[u8], out: &Path) -> Result<(), String> {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn nearest_thumbnail_preserves_the_source_palette() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("stripes.png");
+        let smooth = dir.path().join("default.png");
+        let sharp = dir.path().join(filter_variant("default.png".into(), Some(true)));
+        let stripes = RgbaImage::from_fn(512, 8, |x, _| {
+            image::Rgba([if x % 2 == 0 { 0 } else { 255 }, 0, 0, 255])
+        });
+        stripes.save(&src).unwrap();
+        thumbnail(&src, "png", &smooth).unwrap();
+        nearest_thumbnail(&src, "png", &sharp).unwrap();
+        let smooth = image::open(smooth).unwrap().into_rgba8();
+        let sharp = image::open(sharp).unwrap().into_rgba8();
+        assert_eq!(sharp.dimensions(), (256, 4));
+        assert!(sharp.pixels().all(|p| matches!(p[0], 0 | 255)));
+        assert!(smooth.pixels().any(|p| (1..255).contains(&p[0])));
+    }
 
     #[test]
     fn thumbnails_are_cached_and_bounded() {

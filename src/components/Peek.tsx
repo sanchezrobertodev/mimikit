@@ -1,3 +1,4 @@
+import { TextureFilter } from "./TextureFilter";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, TriangleAlert, X } from "lucide-react";
 import { Component, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -449,7 +450,7 @@ export function Peek({ list }: { list: Asset[] }) {
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}
             {!s.full && (
               <PreviewBoundary asset={a}>
-                <Viewer asset={a} pixelated={s.pixelated} />
+                <Viewer asset={a} />
               </PreviewBoundary>
             )}
           </div>
@@ -530,6 +531,7 @@ function PeekBody({ a }: { a: Asset }) {
         </div>
       )}
       <MetaRows a={a} />
+      {(a.kind === "image" || a.kind === "model") && <TextureFilter rootId={a.rootId} path={a.relPath} />}
       <TagEditor items={[a]} />
       <SuggestedTags items={[a]} />
       <CollectionChecks items={[a]} />

@@ -5,7 +5,8 @@ import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { noFilters, parseQuery, ruleMembers, type Filters, type Looks } from "./lib/filter";
-import { ancestorKeys } from "./lib/folders";
+import { ancestorKeys, folderKey } from "./lib/folders";
+import type { TextureFilters } from "./lib/textureFilter";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import type { TaggingStatus } from "./lib/tagging";
@@ -25,6 +26,8 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  textureFilters: TextureFilters;
+  setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => Promise<void>;
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
@@ -245,6 +248,7 @@ const noSimilar = () => {
 };
 
 export const useStore = create<State>((set, get, store) => {
+  let filterWrites = Promise.resolve();
   const persist = () => {
     const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
     savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, closeBehavior, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
@@ -374,6 +378,20 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    textureFilters: {},
+    setTextureFilter: (rootId, path, nearest) => {
+      filterWrites = filterWrites.then(async () => {
+        await api.setTextureFilter(rootId, path, nearest);
+        const key = folderKey(rootId, path);
+        set((s) => {
+          const textureFilters = { ...s.textureFilters };
+          if (nearest === null) delete textureFilters[key];
+          else textureFilters[key] = nearest;
+          return { textureFilters };
+        });
+      }).catch(get().setError);
+      return filterWrites;
+    },
     roots: [],
     assets: [],
     collections: [],
@@ -482,6 +500,7 @@ export const useStore = create<State>((set, get, store) => {
           await get().findDuplicates();
         }, 150);
       });
+      await api.listTextureFilters().then((textureFilters) => set({ textureFilters }), get().setError);
       await get().reload();
       // A first run has nothing new to announce: Home's "updated" note starts from this version.
       if (seq >= 0 && !get().roots.length && seenVersion() === null) getVersion().then(markSeen, () => {});
@@ -531,6 +550,7 @@ export const useStore = create<State>((set, get, store) => {
     removeRoot: async (id) => {
       const root = get().roots.find((r) => r.id === id);
       if (!(await write(() => api.removeRoot(id)))) return;
+      set((s) => ({ textureFilters: Object.fromEntries(Object.entries(s.textureFilters).filter(([key]) => !key.startsWith(`${id}:`))) }));
       set((s) => ({ folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) }));
       await get().reload();
       if (root) get().showToast(t("store.rootRemoved", { path: root.path }));

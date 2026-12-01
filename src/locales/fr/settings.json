@@ -8,6 +8,13 @@
     "data": "Sauvegardes et stockage",
     "about": "À propos"
   },
+  "textureFilter": {
+    "folder": "Filtrage des textures du dossier",
+    "file": "Filtrage des textures du fichier",
+    "inherit": "Hériter",
+    "nearest": "Plus proche voisin (net)",
+    "linear": "Linéaire (lissé)"
+  },
   "closeWindow": {
     "label": "À la fermeture de la fenêtre",
     "ask": "Toujours demander",

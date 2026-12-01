@@ -8,6 +8,13 @@
     "data": "Backups e armazenamento",
     "about": "Sobre"
   },
+  "textureFilter": {
+    "folder": "Filtro de textura da pasta",
+    "file": "Filtro de textura do arquivo",
+    "inherit": "Herdar",
+    "nearest": "Vizinho mais próximo (nítido)",
+    "linear": "Linear (suave)"
+  },
   "closeWindow": {
     "label": "Ao fechar a janela",
     "ask": "Perguntar sempre",

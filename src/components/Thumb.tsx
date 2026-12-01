@@ -7,6 +7,7 @@ import { t } from "../lib/i18n";
 import { watchOnScreen } from "../lib/onScreen";
 import { requestThumbnail } from "../lib/thumbs";
 import type { Asset } from "../types";
+import { useTextureFilter } from "./TextureFilter";
 
 /** Sprites this small are pixel art: scale them up crisp instead of blurry. */
 export const isTiny = (a: Asset) => !!a.width && !!a.height && a.width <= 64 && a.height <= 64;
@@ -25,16 +26,15 @@ const sizes: Record<"card" | "row" | "strip", { font: string; ext?: string }> = 
  */
 export function Thumb({
   asset,
-  pixelated,
   size = "card",
   className,
 }: {
   asset: Asset;
-  pixelated?: boolean;
   size?: keyof typeof sizes;
   className?: string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
+  const nearest = useTextureFilter(asset);
   const [family, setFamily] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [onScreen, setOnScreen] = useState(false);
@@ -55,7 +55,11 @@ export function Thumb({
     let live = true;
     let withdraw = () => {};
     if (asset.kind === "image" || asset.kind === "model" || asset.kind === "video")
-      withdraw = requestThumbnail(asset, (p) => live && (p ? setSrc(convertFileSrc(p)) : setFailed(true)));
+      withdraw = requestThumbnail(asset, (p) => {
+        if (!live) return;
+        setFailed(!p);
+        if (p) setSrc(convertFileSrc(p));
+      }, nearest);
     else if (asset.kind === "font")
       withdraw = holdFont(asset, fileUrl(asset.path), (f) => (f ? setFamily(f) : setFailed(true)));
     return () => {
@@ -63,7 +67,7 @@ export function Thumb({
       withdraw();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onScreen, asset.id, asset.mtime, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [onScreen, asset.id, asset.mtime, asset.size, asset.kind, asset.ext, asset.path, nearest]);
 
   const picture = src && !failed;
   return (
@@ -84,7 +88,7 @@ export function Thumb({
           draggable={false}
           loading="lazy"
           onError={() => setFailed(true)}
-          className={clsx("h-full w-full object-contain", (pixelated || isTiny(asset)) && "pixelated")}
+          className={clsx("h-full w-full object-contain", (nearest ?? isTiny(asset)) && "pixelated")}
         />
       ) : asset.kind === "font" ? (
         <span style={family ? { fontFamily: family } : undefined} className={clsx("leading-none text-fg", sizes[size].font)}>

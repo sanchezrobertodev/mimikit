@@ -8,6 +8,13 @@
     "data": "备份与存储",
     "about": "关于"
   },
+  "textureFilter": {
+    "folder": "目录纹理过滤",
+    "file": "文件纹理过滤",
+    "inherit": "继承上级设置",
+    "nearest": "最近邻（像素清晰）",
+    "linear": "线性（平滑）"
+  },
   "closeWindow": {
     "label": "关闭窗口时",
     "ask": "每次询问",

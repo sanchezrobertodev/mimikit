@@ -176,7 +176,7 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
 function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const { thumbSize, selected, activeId, peek, pixelated } = useStore();
+  const { thumbSize, selected, activeId, peek } = useStore();
   const handlers = useHandlers(assets);
   // Where the active asset sat on screen before a reflow (the side panel opening, the size slider), so it stays there.
   const anchor = useRef<{ id: number; top: number } | null>(null);
@@ -281,7 +281,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                             a.id === activeId && activeRing,
                           )}
                         >
-                          <Thumb asset={a} pixelated={pixelated} className="h-full w-full rounded-xl" />
+                          <Thumb asset={a} className="h-full w-full rounded-xl" />
                           <ThumbBadges asset={a} className="top-2 right-2" />
                           <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />
                         </div>
@@ -327,7 +327,7 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
 
 function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { selected, activeId, peek, pixelated } = useStore();
+  const { selected, activeId, peek } = useStore();
   const handlers = useHandlers(assets);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const order = assets;
@@ -396,7 +396,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   a.id === activeId && "group-focus-visible/list:inset-ring-2 group-focus-visible/list:inset-ring-fg",
                 )}
               >
-                <Thumb asset={a} size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
+                <Thumb asset={a} size="row" className="size-8 rounded-[7px]" />
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{a.name}</span>
                   {a.tags.slice(0, 3).map((tag) => (

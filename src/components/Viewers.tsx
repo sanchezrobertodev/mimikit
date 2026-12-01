@@ -11,6 +11,7 @@ import { frameSize, gridFor, guessGrid } from "../lib/sprites";
 import { useStore } from "../store";
 import type { Asset, SpriteSheet } from "../types";
 import { isTiny } from "./Thumb";
+import { useTextureFilter } from "./TextureFilter";
 
 /** Formats the webview shows natively; the rest get a PNG preview from the backend. */
 const NATIVE_IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"]);
@@ -66,7 +67,9 @@ export function useViewerKeys(on: ViewerKeys, enabled = true) {
   }, [enabled]);
 }
 
-function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolean; full: boolean }) {
+function ImageView({ asset, full }: { asset: Asset; full: boolean }) {
+  const nearest = useTextureFilter(asset);
+  const pixelated = nearest ?? isTiny(asset);
   const [src, setSrc] = useState<string | null>(null);
   const fail = usePreviewFailure();
   const [zoom, setZoom] = useState(1);
@@ -107,6 +110,9 @@ function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolea
     setZoom(1);
     setPan({ x: 0, y: 0 });
     setFit(null);
+  }, [asset.id, asset.path, asset.mtime]);
+
+  useEffect(() => {
     if (NATIVE_IMAGE.has(asset.ext)) {
       setSrc(assetUrl(asset));
       return;
@@ -114,13 +120,13 @@ function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolea
     setSrc(null);
     let live = true;
     api
-      .preview(asset.id)
+      .preview(asset.id, nearest)
       .then((p) => live && setSrc(convertFileSrc(p)))
       .catch((e) => live && fail(errorText(e)));
     return () => {
       live = false;
     };
-  }, [asset.id, asset.ext, asset.path, asset.mtime, fail]);
+  }, [asset.id, asset.ext, asset.path, asset.mtime, fail, nearest]);
 
   const measure = () => {
     const el = img.current;
@@ -205,7 +211,7 @@ function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolea
           className={clsx(
             "absolute inset-0 m-auto max-h-full max-w-full object-contain shadow-[0_8px_30px_rgba(0,0,0,.45)]",
             isTiny(asset) && "h-full w-full",
-            (pixelated || isTiny(asset)) && "pixelated",
+            pixelated && "pixelated",
           )}
         />
       </div>
@@ -316,7 +322,7 @@ function SpriteView({
   full: boolean;
   toggle: ReactNode;
 }) {
-  const setPixelated = useStore((s) => s.setPixelated);
+  const setTextureFilter = useStore((s) => s.setTextureFilter);
   const canvas = useRef<HTMLCanvasElement>(null);
   const [img, setImg] = useState<HTMLImageElement | null>(null);
   const fail = usePreviewFailure();
@@ -437,7 +443,7 @@ function SpriteView({
             <button type="button" aria-pressed={loop} onClick={() => setLoop(!loop)} className={clsx(pill(loop), "ml-2")}>
               <Repeat aria-hidden className="size-3" /> {t("viewers.sprite.loop")}
             </button>
-            <button type="button" aria-pressed={pixelated} title={t("viewers.sprite.pixelTitle")} onClick={() => setPixelated(!pixelated)} className={pill(pixelated)}>
+            <button type="button" aria-pressed={pixelated} title={t("settings.textureFilter.file")} onClick={() => void setTextureFilter(asset.rootId, asset.relPath, !pixelated)} className={pill(pixelated)}>
               <Grid3x3 aria-hidden className="size-3" /> {t("viewers.sprite.pixel")}
             </button>
             <ExportFrames asset={asset} sheet={sheet} />
@@ -533,18 +539,19 @@ function TextView({ asset, full }: { asset: Asset; full: boolean }) {
 
 /** A .blend has no 3D view here: the preview picture Blender saved in it, if it has one. */
 function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
+  const nearest = useTextureFilter(asset);
   // undefined while it loads, null when the file has none.
   const [src, setSrc] = useState<string | null>();
   useEffect(() => {
     let live = true;
-    api.preview(asset.id).then(
+    api.preview(asset.id, nearest).then(
       (p) => live && setSrc(convertFileSrc(p)),
       () => live && setSrc(null),
     );
     return () => {
       live = false;
     };
-  }, [asset.id, asset.mtime]);
+  }, [asset.id, asset.mtime, nearest]);
 
   if (src === undefined) return <Note busy>{t("viewers.image.decoding")}</Note>;
   if (src === null)
@@ -556,7 +563,7 @@ function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
     );
   return (
     <div className="flex h-full w-full flex-col items-center justify-center gap-3">
-      <img src={src} alt={asset.name} draggable={false} className="min-h-0 w-64 max-w-full flex-1 object-contain" />
+      <img src={src} alt={asset.name} draggable={false} className={clsx("min-h-0 w-64 max-w-full flex-1 object-contain", nearest && "pixelated")} />
       <span className={chip}>{t("viewers.blendPreview")}</span>
     </div>
   );
@@ -567,12 +574,12 @@ const AudioView = lazy(() => import("./AudioView"));
 const ModelView = lazy(() => import("./ModelView"));
 
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
-export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
+export function Viewer({ asset, full = false }: { asset: Asset; full?: boolean }) {
   const fail = usePreviewFailure();
   switch (asset.kind) {
     case "image":
       // Keyed so per-asset state (zoom, Animate) never leaks into the next asset.
-      return <ImageView key={asset.id} asset={asset} pixelated={pixelated} full={full} />;
+      return <ImageView key={asset.id} asset={asset} full={full} />;
     case "audio":
       return (
         <Suspense fallback={<Note busy>{t("viewers.loadingAudio")}</Note>}>

@@ -8,6 +8,13 @@
     "data": "Sicherungen und Speicher",
     "about": "Info"
   },
+  "textureFilter": {
+    "folder": "Texturfilter für diesen Ordner",
+    "file": "Texturfilter für diese Datei",
+    "inherit": "Übernehmen",
+    "nearest": "Nächster Nachbar (scharf)",
+    "linear": "Linear (weich)"
+  },
   "closeWindow": {
     "label": "Beim Schließen des Fensters",
     "ask": "Jedes Mal fragen",

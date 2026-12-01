@@ -1,3 +1,4 @@
+import { TextureFilter } from "./TextureFilter";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, X } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
@@ -82,7 +83,7 @@ export function FullView({ list }: { list: Asset[] }) {
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px]">
         <div className={clsx("relative flex min-w-0 items-center justify-center px-[90px] py-6", a.kind === "image" ? "checker" : "bg-sunken")}>
           <PreviewBoundary asset={a}>
-            <Viewer asset={a} pixelated={s.pixelated} full />
+            <Viewer asset={a} full />
           </PreviewBoundary>
           <button
             type="button"
@@ -103,6 +104,7 @@ export function FullView({ list }: { list: Asset[] }) {
         </div>
         <aside className="flex flex-col gap-5 overflow-auto border-l border-line-soft bg-panel px-5 py-[22px]">
           <MetaRows a={a} />
+          {(a.kind === "image" || a.kind === "model") && <TextureFilter rootId={a.rootId} path={a.relPath} />}
           <DuplicateBanner a={a} />
           <div className="flex flex-col gap-2">
             <Label>{t("fullView.tags")}</Label>
@@ -160,7 +162,7 @@ export function FullView({ list }: { list: Asset[] }) {
               tile.id === a.id ? "outline-2 outline-accent" : "opacity-55",
             )}
           >
-            <Thumb asset={tile} size="strip" pixelated={s.pixelated} className="h-full w-full" />
+            <Thumb asset={tile} size="strip" className="h-full w-full" />
           </button>
         ))}
       </div>

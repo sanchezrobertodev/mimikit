@@ -8,6 +8,13 @@
     "data": "Backups and storage",
     "about": "About"
   },
+  "textureFilter": {
+    "folder": "Folder texture filtering",
+    "file": "File texture filtering",
+    "inherit": "Inherit",
+    "nearest": "Nearest neighbor (sharp)",
+    "linear": "Linear (smooth)"
+  },
   "closeWindow": {
     "label": "When closing the window",
     "ask": "Ask every time",

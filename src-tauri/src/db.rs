@@ -8,6 +8,12 @@ const SCHEMA: &str = "
 PRAGMA journal_mode = WAL;
 PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS roots (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
+CREATE TABLE IF NOT EXISTS texture_filters (
+  root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  nearest INTEGER NOT NULL CHECK (nearest IN (0, 1)),
+  PRIMARY KEY (root_id, path)
+);
 CREATE TABLE IF NOT EXISTS assets (
   id INTEGER PRIMARY KEY,
   root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
