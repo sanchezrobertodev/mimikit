@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "Prévisualisez sur place",
-    "body": "Sélectionnez une ressource et appuyez sur {{peekKey}} pour la voir, ou sur Entrée pour le plein écran."
+    "body": "Sélectionnez une ressource et appuyez sur {{peekKey}} pour la voir, ou sur {{fullKey}} pour le plein écran."
   },
   "search": {
     "title": "Retrouvez tout",

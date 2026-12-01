@@ -6,10 +6,12 @@ import { useAppUpdate } from "./appUpdate";
 import { AgentAsk } from "./components/Agents";
 import { AiView } from "./components/AiView";
 import { UpdateDialog } from "./components/AppUpdate";
+import { LibraryContextMenu } from "./components/LibraryContextMenu";
 import { AssetBrowser } from "./components/AssetBrowser";
 import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
+import { CloseWindow } from "./components/CloseWindow";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
 import { InsightsView } from "./components/InsightsView";
@@ -22,19 +24,19 @@ import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, parseQuery, ruleLooks, rulesWantColors, visibleAssets } from "./lib/filter";
+import { activeFilterCount, browserContents, parseQuery, ruleLooks, rulesWantColors, visibleAssets } from "./lib/filter";
 import { parentOf } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
 import { t } from "./lib/i18n";
-import { applyTheme, onSystemThemeChange } from "./lib/prefs";
-import { isMac, shortcut } from "./lib/shortcuts";
+import { applyTheme, onSystemThemeChange, supportsTray } from "./lib/prefs";
+import { isMac, previewKeys, shortcut } from "./lib/shortcuts";
 import { sidebarRail, useStore } from "./store";
 import type { Asset } from "./types";
 
 /** The library's hint bar, in order. */
-const HINTS = ["peek", "full", "move", "favorite", "rate", "unrate", "search"].map(shortcut);
+const HINTS = ["peek", "full", "move", "favorite", "rate", "unrate", "search"];
 
 function typing(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -44,7 +46,7 @@ function typing(target: EventTarget | null) {
 /** Space and Enter press a focused button, and arrows move inside menus and radio groups, instead of the app shortcuts. */
 function ownsKey(target: EventTarget | null, key: string) {
   const el = target instanceof HTMLElement ? target : null;
-  if (!el || el === document.body || el.closest("[data-assets]")) return false;
+  if (!el || el === document.body || el.matches("[data-assets], [data-assets] [role=option]")) return false;
   if (key === " " || key === "Enter")
     return el.matches("button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=radio], [role=option], [role^=menuitem]");
   return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details");
@@ -186,17 +188,16 @@ export default function App() {
   const navigable = browse || s.view === "collections";
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
-  const groups = useMemo(
-    // "Find similar" and search by meaning results stay in one list, closest first.
-    () => ((browse || s.view === "collections") && s.grouped && !ranked ? groupByFolder(visible, s.roots, browse ? s.folder : null) : null),
-    [browse, s.view, s.grouped, ranked, visible, s.roots, s.folder],
+  const contents = useMemo(
+    () => browserContents(navigable ? visible : [], s.roots, browse ? s.folder : null, s.grouped && !ranked, s.expandedHidden),
+    [navigable, visible, s.roots, browse, s.folder, s.grouped, ranked, s.expandedHidden],
   );
   // In Duplicates, full screen steps through the copies of the open group.
   const copies = useMemo(() => {
     const g = s.view === "duplicates" ? s.dups?.find((d) => d.hash === s.dupSel) : null;
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
-  const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
+  const order = copies ?? (navigable ? contents.order : visible);
   const active = s.assets.find((a) => a.id === s.activeId) ?? null;
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
@@ -282,15 +283,18 @@ export default function App() {
         if (st.activeId === null && order.length) st.select(order[0].id);
         return st.activeId !== null || order.length > 0;
       };
+      const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+      const preview = previewKeys(plainKey && st.spaceOpensFull);
       if (e.key === " " && (e.ctrlKey || e.metaKey) && !st.full) {
         e.preventDefault();
         if (st.activeId === null) ensureActive();
         else st.select(st.activeId, "toggle");
-      } else if (e.key === " ") {
+      } else if (e.key === preview.peek) {
         e.preventDefault();
+        if (e.repeat) return;
         if (st.full) st.setFull(false);
         else if (ensureActive()) st.setPeek(!st.peek);
-      } else if (e.key === "Enter") {
+      } else if (e.key === preview.full) {
         e.preventDefault();
         if (ensureActive()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
@@ -298,7 +302,7 @@ export default function App() {
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
         // ↑ ↓ go a row in the grid (the list has one column); full screen steps through one at a time.
         const cols = Number(document.querySelector<HTMLElement>("[data-assets]")?.dataset.cols ?? 1);
-        const sizes = groups ? groups.map((g) => g.items.length) : [order.length];
+        const sizes = contents.rowSizes;
         const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full ? rowStep(sizes, cols, i, d) : (i + d + order.length) % order.length;
         const next = order[to].id;
         if (e.shiftKey && !st.full) {
@@ -329,7 +333,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable]);
+  }, [order, contents.rowSizes, navigable]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!meaning;
@@ -342,6 +346,7 @@ export default function App() {
   return (
     <div
       className="relative grid h-full grid-cols-[var(--sidebar-w)_minmax(0,1fr)] overflow-hidden bg-bg text-fg"
+      data-image-background={s.imageBackground}
       style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "220px" } as React.CSSProperties}
     >
       <button
@@ -352,6 +357,7 @@ export default function App() {
         {t("app.skipToAssets")}
       </button>
       <Sidebar />
+      <LibraryContextMenu order={order} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header />
@@ -362,10 +368,10 @@ export default function App() {
           )}
           {browse && s.roots.length > 0 && (
             <>
-              <BrowseBar count={visible.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />
+              <BrowseBar count={order.length} folders={contents.folderCount} scopeAssets={scopeAssets} />
               <div className="min-h-0 flex-1">
                 {visible.length ? (
-                  <AssetBrowser assets={order} groups={groups} />
+                  <AssetBrowser contents={contents} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.folder && !s.subfolders && !hasDirectFiles ? (
@@ -392,7 +398,7 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView items={order} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView contents={contents} scopeAssets={scopeAssets} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
           {s.view === "home" && s.roots.length > 0 && <HomeView />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
@@ -403,7 +409,7 @@ export default function App() {
               <span>
                 <Kbd>{shortcut("help").keys}</Kbd> {t("app.allShortcuts")}
               </span>
-              {HINTS.map((h) => (
+              {HINTS.map((id) => shortcut(id, s.spaceOpensFull)).map((h) => (
                 <span key={h.id}>
                   <Kbd>{h.keys}</Kbd> {h.hint}
                 </span>
@@ -416,12 +422,13 @@ export default function App() {
       </div>
 
       {s.full && active && <FullView list={order} />}
-      {s.palette && <Palette shown={browse || s.view === "collections" ? visible : undefined} />}
+      {s.palette && <Palette shown={navigable ? order : undefined} />}
       {s.suggestFor && <SuggestTags ids={s.suggestFor} />}
       {s.modal === "shortcuts" && <ShortcutsDialog />}
       {s.modal === "settings" && <SettingsDialog />}
       <UpdateDialog />
       <AgentAsk />
+      {supportsTray && <CloseWindow />}
       <Toast />
     </div>
   );

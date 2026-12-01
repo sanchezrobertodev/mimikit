@@ -184,6 +184,8 @@ and relaunches. Windows, macOS and the Linux AppImage update themselves; a `.deb
 
 ## Keyboard shortcuts
 
+The table shows the default layout. In Settings → General, turn on **Use Space for full-screen previews** to swap Space and Enter while browsing assets.
+
 | Keys | What they do |
 |---|---|
 | <kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd> | Search |

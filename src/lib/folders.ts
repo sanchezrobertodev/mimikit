@@ -16,6 +16,8 @@ export interface FolderNode {
 
 export const folderKey = (rootId: number, path: string) => `${rootId}:${path}`;
 
+export const assetFolderKey = (a: Asset) => folderKey(a.rootId, folderOf(a.relPath));
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** One tree per root, built from the indexed files (folders without assets don't appear). */

@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "Fundo da imagem",
+    "checker": "Xadrez",
+    "white": "Branco",
+    "black": "Preto",
+    "gray": "Cinza"
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproduzir a imagem como sprite sheet",

@@ -20,7 +20,7 @@ import { useAppUpdate } from "../appUpdate";
 import { baseName } from "../lib/format";
 import { ago, bytes } from "../lib/fmt";
 import { locales, t } from "../lib/i18n";
-import { AI_EFFORTS, AI_MODELS, type AiPrefs, type Theme } from "../lib/prefs";
+import { AI_EFFORTS, AI_MODELS, DEFAULT_SUMMON_SHORTCUT, supportsTray, type AiPrefs, type CloseBehavior, type Theme } from "../lib/prefs";
 import { ACCENTS, THEMES, accentName, themeById, themeName, type ThemeId } from "../lib/themes";
 import { forgetThumbnails } from "../lib/thumbs";
 import { languageName, systemLanguage } from "../locales";
@@ -330,6 +330,42 @@ export function SettingsDialog() {
   );
 }
 
+function SummonShortcutSetting() {
+  const saved = useStore((s) => s.summonShortcut);
+  const active = useStore((s) => s.summonActive);
+  const save = useStore((s) => s.setSummonShortcut);
+  const [draft, setDraft] = useState(saved);
+  const [error, setError] = useState("");
+  const [busy, setBusy] = useState(false);
+  const label = t("settings.summon.label");
+  return (
+    <Row label={label} hint={error
+      ? <span role="alert" className="text-danger">{error}</span>
+      : active ? t("settings.summon.hint", { shortcut: DEFAULT_SUMMON_SHORTCUT })
+        : t("settings.summon.unavailable", { shortcut: saved })}>
+      <form className="flex shrink-0 items-center gap-2" onSubmit={async (event) => {
+        event.preventDefault();
+        if (busy) return;
+        setBusy(true);
+        try {
+          await save(draft);
+          setDraft(useStore.getState().summonShortcut);
+          setError("");
+        } catch (e) {
+          setError(errorText(e));
+        } finally {
+          setBusy(false);
+        }
+      }}>
+        <input aria-label={label} value={draft} disabled={busy} spellCheck={false}
+          onChange={(e) => { setDraft(e.target.value); setError(""); }}
+          className="h-[30px] w-36 rounded-lg border border-line-strong bg-field px-2 font-mono text-xs text-fg" />
+        <Button size="sm" type="submit" disabled={busy || !draft.trim() || (active && draft === saved)}>{t("settings.ai.save")}</Button>
+      </form>
+    </Row>
+  );
+}
+
 function General() {
   const s = useStore();
   const updatesSupported = useAppUpdate((u) => u.supported);
@@ -349,6 +385,24 @@ function General() {
           ]}
         />
       </Row>
+      <Row label={t("settings.appearance.spaceOpensFull")} hint={t("settings.appearance.spaceOpensFullHint")}>
+        <Switch label={t("settings.appearance.spaceOpensFull")} on={s.spaceOpensFull} onChange={s.setSpaceOpensFull} />
+      </Row>
+      {supportsTray && <SummonShortcutSetting />}
+      {supportsTray && (
+        <Row label={t("settings.closeWindow.label")}>
+          <select
+            aria-label={t("settings.closeWindow.label")}
+            value={s.closeBehavior}
+            onChange={(e) => s.setCloseBehavior(e.target.value as CloseBehavior)}
+            className="h-[30px] max-w-[60%] rounded-lg border border-line-strong bg-field px-1.5 text-fg"
+          >
+            <option value="ask">{t("settings.closeWindow.ask")}</option>
+            <option value="tray">{t("settings.closeWindow.tray")}</option>
+            <option value="quit">{t("settings.closeWindow.quit")}</option>
+          </select>
+        </Row>
+      )}
       <Row label={t("settings.appearance.hoverSound")} hint={t("settings.appearance.hoverSoundHint")}>
         <Switch label={t("settings.appearance.hoverSound")} on={s.hoverSound} onChange={s.setHoverSound} />
       </Row>

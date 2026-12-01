@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "Fond de l’image",
+    "checker": "Damier",
+    "white": "Blanc",
+    "black": "Noir",
+    "gray": "Gris"
+  },
   "image": {
     "decoding": "Décodage…",
     "animateTitle": "Lire l'image comme une sprite sheet",

@@ -4,6 +4,11 @@
   "stars_other": "星{{count}}つ",
   "assets": "アセット",
   "groupInfo_other": "{{count}}個のファイル · {{size}}",
+  "hideSelection": "選択した素材を非表示（{{count}}）",
+  "unhideSelection": "選択した素材の非表示を解除（{{count}}）",
+  "hiddenFiles": "非表示の素材（{{count}}）",
+  "expandHidden": "このフォルダーの非表示の素材を展開",
+  "collapseHidden": "このフォルダーの非表示の素材を折りたたむ",
   "columns": {
     "name": "名前",
     "type": "種類",

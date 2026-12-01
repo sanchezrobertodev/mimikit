@@ -4,13 +4,16 @@ import * as THREE from "three";
 import { OrbitControls } from "three/examples/jsm/controls/OrbitControls.js";
 import { errorText } from "../api";
 import { t } from "../lib/i18n";
-import { addLights, dispose, frame, loadModel, stats } from "../lib/models";
+import { addLights, dispose, frame, loadModel, modelTextureFilter, stats } from "../lib/models";
 import { onThemeColors, reducedMotion, themeColor } from "../lib/prefs";
 import type { Asset } from "../types";
+import { useTextureFilter } from "./TextureFilter";
 import { chip, Note, toggleChip, usePreviewFailure } from "./Viewers";
 
 // Its own chunk: three.js loads on the first model preview, not at startup.
 export default function ModelView({ asset, full }: { asset: Asset; full: boolean }) {
+  const nearest = useTextureFilter(asset);
+  const sampler = useRef<ReturnType<typeof modelTextureFilter> | null>(null);
   const box = useRef<HTMLDivElement>(null);
   const [wireframe, setWireframe] = useState(false);
   // Turning the model without dragging it (WCAG 2.5.7).
@@ -81,6 +84,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
       .then(({ object: o, animations }) => {
         if (!live) return dispose(o);
         object = o;
+        sampler.current = modelTextureFilter(o);
         scene.add(o);
         const r = frame(camera, o, controls.target);
         reset.current = () => frame(camera, o, controls.target);
@@ -103,6 +107,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
 
     return () => {
       live = false;
+      sampler.current = null;
       offTheme();
       cancelAnimationFrame(raf);
       ro.disconnect();
@@ -117,6 +122,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
   }, [asset.id, asset.path, asset.mtime, fail]);
 
   useEffect(() => wire.current(wireframe), [wireframe, info]);
+  useEffect(() => sampler.current?.(nearest), [nearest, info]);
   useEffect(() => rotate.current(spin), [spin, info]);
 
   return (

@@ -6,6 +6,11 @@
   "assets": "Assets",
   "groupInfo_one": "{{count}} file · {{size}}",
   "groupInfo_other": "{{count}} files · {{size}}",
+  "hideSelection": "Hide selected ({{count}})",
+  "unhideSelection": "Unhide selected ({{count}})",
+  "hiddenFiles": "Hidden assets ({{count}})",
+  "expandHidden": "Show hidden assets in this folder",
+  "collapseHidden": "Collapse hidden assets in this folder",
   "columns": {
     "name": "Name",
     "type": "Type",

@@ -1,4 +1,5 @@
 {
+  "missingTrayIcon": "Mimikit の通知領域用アイコンが見つかりません。",
   "couldntOpen": "「{{path}}」を開けませんでした：{{error}}",
   "couldntWrite": "「{{path}}」に書き込めませんでした：{{error}}",
   "notBackup": "このファイルはMimikitのバックアップではないか、破損しています。",

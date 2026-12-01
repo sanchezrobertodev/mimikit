@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { activeFilterCount, noFilters, parseQuery, ruleLooks, rulesWantColors, smartMembers, type Group } from "../lib/filter";
+import { activeFilterCount, noFilters, parseQuery, ruleLooks, rulesWantColors, smartMembers, type BrowserContents } from "../lib/filter";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
@@ -13,7 +13,8 @@ import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
 
 /** `items` is the open collection's members after the type chips, search and filters, in display order. */
-export function CollectionsView({ items, groups, scopeAssets }: { items: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
+export function CollectionsView({ contents, scopeAssets }: { contents: BrowserContents; scopeAssets: Asset[] }) {
+  const items = contents.order;
   const s = useStore();
   const byId = useMemo(() => new Map(s.assets.map((a) => [a.id, a])), [s.assets]);
   // Colours only matter to a colour rule; otherwise each batch of analysed images would recount every collection.
@@ -182,10 +183,10 @@ export function CollectionsView({ items, groups, scopeAssets }: { items: Asset[]
               <p className="leading-relaxed">{t("collectionsView.deleteConfirm.body", { count: all.length })}</p>
             </Modal>
           )}
-          {all.length > 0 && <BrowseBar count={items.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
+          {all.length > 0 && <BrowseBar count={items.length} folders={contents.folderCount} scopeAssets={scopeAssets} />}
           <div className="min-h-0 flex-1">
-            {items.length > 0 ? (
-              <AssetBrowser assets={items} groups={groups} />
+            {contents.blocks.length > 0 ? (
+              <AssetBrowser contents={contents} />
             ) : all.length > 0 ? (
               <Hint title={t("collectionsView.noMatch.title")} body={t("collectionsView.noMatch.body")}>
                 <Button onClick={s.clearFilters}>{t("collectionsView.noMatch.clear")}</Button>

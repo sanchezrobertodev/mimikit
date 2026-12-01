@@ -6,10 +6,12 @@ import type { Asset } from "../types";
 import { holdFont } from "./fonts";
 import { createScheduler } from "./scheduler.ts";
 
-const cachedOr = (render: (a: Asset) => Promise<string | null> | null) => (a: Asset) =>
+interface ThumbnailRequest { asset: Asset; nearest?: boolean }
+
+const cachedOr = (render: (a: Asset, nearest?: boolean) => Promise<string | null> | null) => ({ asset, nearest }: ThumbnailRequest) =>
   api
-    .thumbnail(a.id)
-    .then((path) => path ?? render(a))
+    .thumbnail(asset.id, nearest)
+    .then((path) => path ?? render(asset, nearest))
     .catch(() => null);
 
 const thumbs = createScheduler(
@@ -22,10 +24,12 @@ const videoThumbs = createScheduler(cachedOr(renderVideoThumb), 2);
 const modelThumbs = createScheduler(cachedOr(renderModelThumb), 1);
 
 /** Asks for a thumbnail; `onReady` gets its path (null when there's none). Returns a function that withdraws the request. */
-export function requestThumbnail(a: Asset, onReady: (path: string | null) => void): () => void {
+export function requestThumbnail(a: Asset, onReady: (path: string | null) => void, filter?: boolean): () => void {
   // A .blend has no model to render: the backend reads the preview Blender saved in it.
   const queue = a.kind === "video" ? videoThumbs : a.kind === "model" && a.ext !== "blend" ? modelThumbs : thumbs;
-  return queue.request(`${a.id}:${a.mtime}:${a.size}`, a, onReady);
+  // Only a rendered model needs separate "authored sampler" and "force linear" thumbnails.
+  const nearest = queue === modelThumbs ? filter : a.kind === "video" ? undefined : filter || undefined;
+  return queue.request(`${a.id}:${a.mtime}:${a.size}:${nearest ?? "default"}`, { asset: a, nearest }, onReady);
 }
 
 /** After the thumbnail cache is cleared: cards that mount from now on ask the backend again, which rebuilds them. */
@@ -45,9 +49,9 @@ export function thumbnailFor(a: Asset): Promise<string | null> {
 // One shared offscreen renderer for model thumbnails (modelThumbs runs one at a time).
 let renderer: WebGLRenderer | null = null;
 
-async function renderModelThumb(a: Asset): Promise<string | null> {
+async function renderModelThumb(a: Asset, nearest?: boolean): Promise<string | null> {
   // Loaded on the first model thumbnail so three.js stays out of the startup bundle.
-  const [THREE, { addLights, dispose, frame, loadModel }] = await Promise.all([import("three"), import("./models")]);
+  const [THREE, { addLights, dispose, frame, loadModel, modelTextureFilter }] = await Promise.all([import("three"), import("./models")]);
   // A lost context (a GPU reset, or too many 3D views open) draws nothing: start over with a new renderer.
   if (renderer?.getContext().isContextLost()) {
     renderer.dispose();
@@ -59,6 +63,7 @@ async function renderModelThumb(a: Asset): Promise<string | null> {
   addLights(scene);
   const camera = new THREE.PerspectiveCamera(35, 1);
   const { object } = await loadModel(a, renderer);
+  if (nearest !== undefined) modelTextureFilter(object)(nearest);
   scene.add(object);
   frame(camera, object);
   renderer.render(scene, camera);
@@ -67,7 +72,7 @@ async function renderModelThumb(a: Asset): Promise<string | null> {
   const blob = await new Promise<Blob | null>((r) => renderer!.domElement.toBlob(r, "image/png"));
   dispose(object);
   if (!blob) return null;
-  return api.saveThumbnail(a, new Uint8Array(await blob.arrayBuffer()));
+  return api.saveThumbnail(a, new Uint8Array(await blob.arrayBuffer()), nearest);
 }
 
 const VIDEO_TIMEOUT_MS = 15000;

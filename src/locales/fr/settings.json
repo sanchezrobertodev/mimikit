@@ -8,6 +8,29 @@
     "data": "Sauvegardes et stockage",
     "about": "À propos"
   },
+  "textureFilter": {
+    "folder": "Filtrage des textures du dossier",
+    "file": "Filtrage des textures du fichier",
+    "inherit": "Hériter",
+    "nearest": "Plus proche voisin (net)",
+    "linear": "Linéaire (lissé)"
+  },
+  "summon": {
+    "label": "Afficher Mimikit au premier plan",
+    "hint": "Saisissez un raccourci. Il fonctionne aussi depuis la zone de notification. Par défaut : {{shortcut}}.",
+    "invalid": "Saisissez un raccourci valide, par exemple Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} est indisponible. Essayez une autre combinaison ou libérez-la puis enregistrez à nouveau."
+  },
+  "closeWindow": {
+    "label": "À la fermeture de la fenêtre",
+    "ask": "Toujours demander",
+    "tray": "Réduire dans la zone de notification",
+    "quit": "Quitter Mimikit",
+    "title": "Fermer Mimikit ?",
+    "hint": "Une fois réduit, Mimikit reste actif. Cliquez sur son icône dans la zone de notification pour rouvrir la fenêtre.",
+    "remember": "Mémoriser mon choix",
+    "show": "Afficher Mimikit"
+  },
   "appearance": {
     "language": "Langue",
     "languageHint": "La fenêtre se recharge pour changer de langue.",
@@ -24,6 +47,8 @@
     "startViewHint": "La vue affichée au lancement de Mimikit.",
     "startViewHome": "Accueil",
     "startViewLibrary": "Bibliothèque",
+    "spaceOpensFull": "Aperçu en plein écran avec Espace",
+    "spaceOpensFullHint": "Si cette option est activée, Entrée ouvre le panneau latéral. Sinon, Espace ouvre le panneau et Entrée ouvre l’aperçu en plein écran.",
     "hoverSound": "Lire les sons au survol",
     "hoverSoundHint": "Les cartes et lignes audio jouent tant que le pointeur reste dessus. Jamais si le système réduit les animations.",
     "thumbSize": "Taille des miniatures",

@@ -1,4 +1,5 @@
 {
+  "missingTrayIcon": "Mimikit no pudo encontrar su icono para la bandeja del sistema.",
   "couldntOpen": "No se pudo abrir {{path}}: {{error}}",
   "couldntWrite": "No se pudo escribir {{path}}: {{error}}",
   "notBackup": "Ese archivo no es una copia de seguridad de Mimikit o está dañado.",

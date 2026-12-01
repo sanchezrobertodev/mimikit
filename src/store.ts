@@ -5,12 +5,13 @@ import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { noFilters, parseQuery, ruleMembers, type Filters, type Looks } from "./lib/filter";
-import { ancestorKeys } from "./lib/folders";
+import { ancestorKeys, assetFolderKey, folderKey } from "./lib/folders";
+import type { TextureFilters } from "./lib/textureFilter";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
-import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
+import { applyTheme, loadPrefs, savePrefs, supportsTray, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, ViewName } from "./types";
@@ -25,6 +26,8 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  textureFilters: TextureFilters;
+  setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => Promise<void>;
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
@@ -122,8 +125,13 @@ interface State extends Prefs {
   /** Saves the UI language and reloads the window in it. */
   setLanguage: (language: string) => void;
   setPixelated: (p: boolean) => void;
+  setImageBackground: (value: Prefs["imageBackground"]) => void;
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
+  setSpaceOpensFull: (on: boolean) => void;
+  setCloseBehavior: (value: Prefs["closeBehavior"]) => void;
+  summonActive: boolean;
+  setSummonShortcut: (binding: string) => Promise<void>;
   setCheckUpdates: (on: boolean) => void;
   setAudioLoop: (on: boolean) => void;
   setHoverSound: (on: boolean) => void;
@@ -138,6 +146,9 @@ interface State extends Prefs {
   setFull: (open: boolean) => void;
   setPalette: (open: boolean) => void;
   setModal: (modal: State["modal"]) => void;
+  expandedHidden: Set<string>;
+  setHiddenExpanded: (key: string, open: boolean) => void;
+  setHidden: (ids: number[], hidden: boolean) => Promise<void>;
   setFavorite: (ids: number[], favorite: boolean) => Promise<void>;
   addTag: (ids: number[], tag: string) => Promise<void>;
   removeTag: (ids: number[], tag: string) => Promise<void>;
@@ -243,9 +254,10 @@ const noSimilar = () => {
 };
 
 export const useStore = create<State>((set, get, store) => {
+  let filterWrites = Promise.resolve();
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -303,6 +315,19 @@ export const useStore = create<State>((set, get, store) => {
     const types = parseQuery(query).types ? [] : kinds.map((k) => `type:${k}`);
     return { query: [query.trim(), ...types].filter(Boolean).join(" "), filters };
   };
+  function foldFolders(s: State, keys: Set<string>, assets = s.assets) {
+    const expandedHidden = new Set(s.expandedHidden);
+    for (const key of keys) expandedHidden.delete(key);
+    const selected = new Set(s.selected);
+    let activeId = s.activeId;
+    for (const a of assets) {
+      if (a.hidden && keys.has(assetFolderKey(a))) {
+        selected.delete(a.id);
+        if (activeId === a.id) activeId = null;
+      }
+    }
+    return { expandedHidden, selected, activeId, peek: activeId !== null && s.peek, full: activeId !== null && s.full };
+  }
   /** Forgets selection, the active asset, duplicate entries and cached slicings for assets that are gone. */
   const keepOnly = (s: State, has: (id: number) => boolean): Partial<State> => {
     const kept = s.activeId === null || has(s.activeId);
@@ -372,6 +397,21 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    summonActive: false,
+    textureFilters: {},
+    setTextureFilter: (rootId, path, nearest) => {
+      filterWrites = filterWrites.then(async () => {
+        await api.setTextureFilter(rootId, path, nearest);
+        const key = folderKey(rootId, path);
+        set((s) => {
+          const textureFilters = { ...s.textureFilters };
+          if (nearest === null) delete textureFilters[key];
+          else textureFilters[key] = nearest;
+          return { textureFilters };
+        });
+      }).catch(get().setError);
+      return filterWrites;
+    },
     roots: [],
     assets: [],
     collections: [],
@@ -410,6 +450,7 @@ export const useStore = create<State>((set, get, store) => {
     expanded: new Set(),
 
     init: async () => {
+      if (supportsTray) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
       await api.onAssetsDelta((d) => {
         incoming.push(d);
         flush();
@@ -480,6 +521,7 @@ export const useStore = create<State>((set, get, store) => {
           await get().findDuplicates();
         }, 150);
       });
+      await api.listTextureFilters().then((textureFilters) => set({ textureFilters }), get().setError);
       await get().reload();
       // A first run has nothing new to announce: Home's "updated" note starts from this version.
       if (seq >= 0 && !get().roots.length && seenVersion() === null) getVersion().then(markSeen, () => {});
@@ -529,6 +571,7 @@ export const useStore = create<State>((set, get, store) => {
     removeRoot: async (id) => {
       const root = get().roots.find((r) => r.id === id);
       if (!(await write(() => api.removeRoot(id)))) return;
+      set((s) => ({ textureFilters: Object.fromEntries(Object.entries(s.textureFilters).filter(([key]) => !key.startsWith(`${id}:`))) }));
       set((s) => ({ folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) }));
       await get().reload();
       if (root) get().showToast(t("store.rootRemoved", { path: root.path }));
@@ -635,6 +678,10 @@ export const useStore = create<State>((set, get, store) => {
       set({ pixelated });
       persist();
     },
+    setImageBackground: (imageBackground) => {
+      set({ imageBackground });
+      persist();
+    },
     setKindLabels: (kindLabels) => {
       set({ kindLabels });
       persist();
@@ -642,6 +689,27 @@ export const useStore = create<State>((set, get, store) => {
     setStartView: (startView) => {
       set({ startView });
       persist();
+    },
+    setSpaceOpensFull: (spaceOpensFull) => {
+      set({ spaceOpensFull });
+      persist();
+    },
+    setCloseBehavior: (closeBehavior) => {
+      set({ closeBehavior });
+      persist();
+    },
+    setSummonShortcut: async (binding) => {
+      const shortcut = binding.split("+").map((part) => part.trim()).join("+");
+      try {
+        await api.setSummonShortcut(shortcut);
+      } catch (e) {
+        if (e === "invalid_shortcut") throw new Error(t("settings.summon.invalid"));
+        if (e === "shortcut_unavailable") throw new Error(t("settings.summon.unavailable", { shortcut }));
+        throw e;
+      }
+      const changed = get().summonShortcut !== shortcut;
+      set({ summonShortcut: shortcut, summonActive: true });
+      if (changed) persist();
     },
     setCheckUpdates: (checkUpdates) => {
       set({ checkUpdates });
@@ -810,6 +878,23 @@ export const useStore = create<State>((set, get, store) => {
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
+    expandedHidden: new Set(),
+    setHiddenExpanded: (key, open) => set((s) => open
+      ? { expandedHidden: new Set(s.expandedHidden).add(key) }
+      : foldFolders(s, new Set([key]))),
+    setHidden: async (ids, hidden) => {
+      if (!(await write(() => api.setHidden(ids, hidden)))) return;
+      const changed = new Set(ids);
+      set((s) => {
+        const folders = new Set<string>();
+        const assets = s.assets.map((a) => {
+          if (!changed.has(a.id)) return a;
+          folders.add(assetFolderKey(a));
+          return { ...a, hidden };
+        });
+        return hidden ? { assets, ...foldFolders(s, folders, assets) } : { assets };
+      });
+    },
     setFavorite: async (ids, favorite) => {
       patchAssets(ids, (a) => ({ ...a, favorite }));
       if (!(await write(() => api.setFavorite(ids, favorite)))) return;

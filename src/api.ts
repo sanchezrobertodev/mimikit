@@ -27,6 +27,10 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding }),
+  listTextureFilters: () => invoke<Record<string, boolean>>("list_texture_filters"),
+  setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => invoke<void>("set_texture_filter", { rootId, path, nearest }),
+  hideToTray: () => invoke<void>("hide_to_tray", { showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") }),
   listRoots: () => invoke<Root[]>("list_roots"),
   addRoot: (path: string) => invoke<Root>("add_root", { path }),
   removeRoot: (id: number) => invoke<void>("remove_root", { id }),
@@ -36,16 +40,17 @@ export const api = {
   rescan: (id: number) => invoke<void>("rescan", { id }),
   /** Every asset, with the number of the last delta it includes. */
   listAssets: () => invoke<{ seq: number; assets: Asset[] }>("list_assets"),
-  thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
+  thumbnail: (id: number, nearest?: boolean) => invoke<string | null>("thumbnail", { id, nearest }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
-  saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
-  preview: (id: number) => invoke<string>("preview", { id }),
+  saveThumbnail: (a: Asset, png: Uint8Array, nearest?: boolean) =>
+    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png), nearest }),
+  preview: (id: number, nearest?: boolean) => invoke<string>("preview", { id, nearest: nearest || undefined }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
   /** An Aseprite file's frame durations in ms, and a PNG of its frames side by side (null for a single frame). */
   asepriteFrames: (id: number) => invoke<{ durations: number[]; strip: string | null }>("aseprite_frames", { id }),
   readText: (id: number) => invoke<TextPreview>("read_text", { id }),
+  setHidden: (ids: number[], hidden: boolean) => invoke<void>("set_hidden", { ids, hidden }),
   setFavorite: (ids: number[], favorite: boolean) => invoke<void>("set_favorite", { ids, favorite }),
   setRating: (ids: number[], rating: number) => invoke<void>("set_rating", { ids, rating }),
   listNotes: () => invoke<Notes>("list_notes"),

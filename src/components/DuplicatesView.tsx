@@ -46,7 +46,7 @@ function CopyCard({ a, keep, collections, onKeep }: { a: Asset; keep: boolean; c
     >
       <div
         onDoubleClick={() => openFull(a)}
-        className="checker relative flex h-[min(260px,30vh)] items-center justify-center overflow-hidden rounded-[10px]"
+        className={clsx("relative flex h-[min(260px,30vh)] items-center justify-center overflow-hidden rounded-[10px]", a.kind === "image" ? "image-backdrop" : "checker")}
       >
         <Thumb asset={a} className="aspect-square h-[86%] max-w-[92%] rounded-md" />
         <IconButton

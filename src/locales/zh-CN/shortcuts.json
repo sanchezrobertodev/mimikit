@@ -13,7 +13,7 @@
     "space": "空格",
     "esc": "Esc",
     "tab": "Tab",
-    "ctrlClick": "Ctrl 单击",
+    "modifierClick": "{{modifier}} 单击",
     "shiftClick": "Shift 单击"
   },
   "label": {
@@ -26,7 +26,7 @@
     "fullscreen": "让 Mimikit 占满屏幕，或回到窗口",
     "peek": "在侧边面板中快速预览",
     "full": "全屏",
-    "full-back": "从全屏返回侧边面板（空格也可以）",
+    "full-back": "从全屏返回侧边面板（{{peekKey}}也可以）",
     "zoom": "在全屏中缩放图片（也可用滚轮，拖动可平移）",
     "zoom-fit": "在全屏中让图片恢复适合窗口（也可双击）",
     "seek": "音频后退或前进 5 秒",

@@ -20,6 +20,8 @@ function Tip({ icon, title, children }: { icon: ReactNode; title: string; childr
 /** First run: what Mimikit does and the one step to start, instead of an empty grid. */
 export function Welcome() {
   const importFolder = useStore((s) => s.importFolder);
+  const spaceOpensFull = useStore((s) => s.spaceOpensFull);
+  const peekKey = shortcut("peek", spaceOpensFull).keys;
   return (
     <div className="flex h-full items-center justify-center overflow-y-auto px-7 py-10">
       <div className="flex w-full max-w-[600px] flex-col items-center text-center">
@@ -35,8 +37,8 @@ export function Welcome() {
           <Tip icon={<Hand aria-hidden className="size-4" />} title={t("welcome.drag.title")}>
             {t("welcome.drag.body")}
           </Tip>
-          <Tip icon={<Kbd>{shortcut("peek").keys}</Kbd>} title={t("welcome.preview.title")}>
-            {t("welcome.preview.body", { peekKey: shortcut("peek").keys })}
+          <Tip icon={<Kbd>{peekKey}</Kbd>} title={t("welcome.preview.title")}>
+            {t("welcome.preview.body", { peekKey, fullKey: shortcut("full", spaceOpensFull).keys })}
           </Tip>
           <Tip icon={<Kbd>{shortcut("search").keys}</Kbd>} title={t("welcome.search.title")}>
             {t("welcome.search.body", { tagExample: "#tags", typeExample: "type:audio" })}

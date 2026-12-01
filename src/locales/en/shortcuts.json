@@ -13,7 +13,7 @@
     "space": "Space",
     "esc": "Esc",
     "tab": "Tab",
-    "ctrlClick": "Ctrl click",
+    "modifierClick": "{{modifier}} click",
     "shiftClick": "Shift click"
   },
   "label": {
@@ -26,7 +26,7 @@
     "fullscreen": "Fill the screen with Mimikit, or go back to a window",
     "peek": "Quick view in the side panel",
     "full": "Full screen",
-    "full-back": "Back to the side panel from full screen (Space too)",
+    "full-back": "Back to the side panel from full screen ({{peekKey}} too)",
     "zoom": "Zoom an image in full screen (scroll too, drag to pan)",
     "zoom-fit": "Fit the image back in full screen (double-click too)",
     "seek": "Back or forward 5 seconds in a sound",

@@ -8,6 +8,29 @@
     "data": "Sicherungen und Speicher",
     "about": "Info"
   },
+  "textureFilter": {
+    "folder": "Texturfilter für diesen Ordner",
+    "file": "Texturfilter für diese Datei",
+    "inherit": "Übernehmen",
+    "nearest": "Nächster Nachbar (scharf)",
+    "linear": "Linear (weich)"
+  },
+  "summon": {
+    "label": "Mimikit in den Vordergrund holen",
+    "hint": "Eine Tastenkombination eingeben. Sie funktioniert auch im Infobereich. Standard: {{shortcut}}.",
+    "invalid": "Gib eine gültige Tastenkombination ein, z. B. Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} ist nicht verfügbar. Wähle eine andere Kombination oder gib sie frei und speichere erneut."
+  },
+  "closeWindow": {
+    "label": "Beim Schließen des Fensters",
+    "ask": "Jedes Mal fragen",
+    "tray": "In den Infobereich minimieren",
+    "quit": "Mimikit beenden",
+    "title": "Mimikit schließen?",
+    "hint": "Beim Minimieren läuft Mimikit weiter. Klicke auf sein Symbol im Infobereich, um das Fenster wieder zu öffnen.",
+    "remember": "Auswahl merken",
+    "show": "Mimikit anzeigen"
+  },
   "appearance": {
     "language": "Sprache",
     "languageHint": "Zum Wechseln wird das Fenster neu geladen.",
@@ -24,6 +47,8 @@
     "startViewHint": "Die Ansicht, mit der Mimikit startet.",
     "startViewHome": "Start",
     "startViewLibrary": "Bibliothek",
+    "spaceOpensFull": "Vollbildvorschau mit der Leertaste",
+    "spaceOpensFullHint": "Wenn aktiviert, öffnet Enter die Seitenvorschau. Sonst öffnet die Leertaste die Seitenvorschau und Enter das Vollbild.",
     "hoverSound": "Töne beim Überfahren abspielen",
     "hoverSoundHint": "Audio-Karten und -Zeilen spielen, solange der Mauszeiger darauf ruht. Nie, wenn das System Bewegung reduziert.",
     "thumbSize": "Vorschaubildgröße",

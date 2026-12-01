@@ -1,3 +1,5 @@
+import { TextureFilter } from "./TextureFilter";
+import { ImageBackgroundPicker } from "./ImageBackgroundPicker";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, X } from "lucide-react";
 import { Fragment, useEffect, useRef } from "react";
@@ -13,7 +15,7 @@ import { Viewer } from "./Viewers";
 
 /** How many filmstrip tiles to render on each side of the current one. */
 const STRIP_SPAN = 40;
-const LEGEND = ["move", "favorite", "rate", "unrate", "full-back"].map(shortcut);
+const LEGEND = ["move", "favorite", "rate", "unrate", "full-back"].map((id) => shortcut(id));
 
 export function FullView({ list }: { list: Asset[] }) {
   const s = useStore();
@@ -80,9 +82,9 @@ export function FullView({ list }: { list: Asset[] }) {
       </div>
 
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px]">
-        <div className={clsx("relative flex min-w-0 items-center justify-center px-[90px] py-6", a.kind === "image" ? "checker" : "bg-sunken")}>
+        <div className={clsx("relative flex min-w-0 items-center justify-center px-[90px] py-6", a.kind === "image" ? "image-backdrop" : "bg-sunken")}>
           <PreviewBoundary asset={a}>
-            <Viewer asset={a} pixelated={s.pixelated} full />
+            <Viewer asset={a} full />
           </PreviewBoundary>
           <button
             type="button"
@@ -102,7 +104,9 @@ export function FullView({ list }: { list: Asset[] }) {
           </button>
         </div>
         <aside className="flex flex-col gap-5 overflow-auto border-l border-line-soft bg-panel px-5 py-[22px]">
+          {a.kind === "image" && <ImageBackgroundPicker />}
           <MetaRows a={a} />
+          {(a.kind === "image" || a.kind === "model") && <TextureFilter rootId={a.rootId} path={a.relPath} />}
           <DuplicateBanner a={a} />
           <div className="flex flex-col gap-2">
             <Label>{t("fullView.tags")}</Label>
@@ -160,7 +164,7 @@ export function FullView({ list }: { list: Asset[] }) {
               tile.id === a.id ? "outline-2 outline-accent" : "opacity-55",
             )}
           >
-            <Thumb asset={tile} size="strip" pixelated={s.pixelated} className="h-full w-full" />
+            <Thumb asset={tile} size="strip" className="h-full w-full" />
           </button>
         ))}
       </div>

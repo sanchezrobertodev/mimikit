@@ -8,6 +8,29 @@
     "data": "バックアップとストレージ",
     "about": "情報"
   },
+  "textureFilter": {
+    "folder": "フォルダーのテクスチャフィルター",
+    "file": "ファイルのテクスチャフィルター",
+    "inherit": "上位の設定を継承",
+    "nearest": "ニアレスト（くっきり）",
+    "linear": "リニア（滑らか）"
+  },
+  "summon": {
+    "label": "Mimikit を最前面に表示",
+    "hint": "キーの組み合わせを入力します。トレイからも呼び出せます。既定は {{shortcut}} です。",
+    "invalid": "Ctrl+Shift+M のように有効なキーの組み合わせを入力してください。",
+    "unavailable": "{{shortcut}} は使用できません。他の組み合わせを選ぶか、使用中の割り当てを解除して再度保存してください。"
+  },
+  "closeWindow": {
+    "label": "ウィンドウを閉じるとき",
+    "ask": "毎回確認する",
+    "tray": "トレイに最小化",
+    "quit": "Mimikit を終了",
+    "title": "Mimikit を閉じますか？",
+    "hint": "最小化すると Mimikit はバックグラウンドで動作します。通知領域のアイコンをクリックするとウィンドウに戻れます。",
+    "remember": "この選択を記憶する",
+    "show": "Mimikit を表示"
+  },
   "appearance": {
     "language": "言語",
     "languageHint": "切り替えるとウィンドウが再読み込みされます。",
@@ -24,6 +47,8 @@
     "startViewHint": "Mimikit を開いたときに表示する画面です。",
     "startViewHome": "ホーム",
     "startViewLibrary": "ライブラリ",
+    "spaceOpensFull": "スペースキーで全画面プレビュー",
+    "spaceOpensFullHint": "オンにすると Enter キーでサイドパネルを開きます。オフの場合はスペースキーでサイドパネル、Enter キーで全画面プレビューを開きます。",
     "hoverSound": "ホバーでサウンドを再生",
     "hoverSoundHint": "ポインターを乗せている間、オーディオのカードや行を再生します。システムで動きを減らす設定にしているときは再生しません。",
     "thumbSize": "サムネイルのサイズ",

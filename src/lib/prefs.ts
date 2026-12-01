@@ -1,16 +1,22 @@
 // Per-viewer UI preferences. Storage can be unavailable, so every access is guarded.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "@tauri-apps/api/core";
 import type { FolderFilter } from "../types";
 import { ACCENTS, THEMES, accentById, themeById, type AccentId, type Scheme, type ThemeId } from "./themes";
 
 export type Theme = "system" | ThemeId;
 export type SortKey = "name" | "kind" | "size" | "mtime" | "folder";
 export type Layout = "grid" | "list";
+export const IMAGE_BACKGROUNDS = ["checker", "white", "black", "gray"] as const;
+export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];
 /** How a type shows on its filter chip and label: icon and name, icon only, or name only. */
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
 export type StartView = "home" | "library";
+export type CloseBehavior = "ask" | "tray" | "quit";
+export const DEFAULT_SUMMON_SHORTCUT = "Ctrl+Shift+M";
+export const supportsTray = typeof window !== "undefined" && isTauri() && navigator.platform.startsWith("Win");
 /** The left sidebar: full, or a rail of section icons. */
 export type SidebarMode = "expanded" | "collapsed";
 /** Claude models the AI features can use, cheapest first (ai.rs `Model` accepts the same ids). */
@@ -34,8 +40,12 @@ export interface Prefs {
   layout: Layout;
   thumbSize: number;
   pixelated: boolean;
+  imageBackground: ImageBackground;
   kindLabels: KindLabels;
   startView: StartView;
+  spaceOpensFull: boolean;
+  closeBehavior: CloseBehavior;
+  summonShortcut: string;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
   /** Group the library by folder, as in the design. */
@@ -61,8 +71,12 @@ const defaults: Prefs = {
   layout: "grid",
   thumbSize: 160,
   pixelated: false,
+  imageBackground: "checker",
   kindLabels: "both",
   startView: "home",
+  spaceOpensFull: false,
+  closeBehavior: "ask",
+  summonShortcut: DEFAULT_SUMMON_SHORTCUT,
   recentFolders: [],
   grouped: true,
   subfolders: true,
@@ -81,11 +95,15 @@ export function loadPrefs(): Prefs {
     if (!raw) return defaults;
     const saved = JSON.parse(raw) as Partial<Prefs>;
     const p: Prefs = { ...defaults, ...saved };
+    if (!IMAGE_BACKGROUNDS.includes(p.imageBackground)) p.imageBackground = defaults.imageBackground;
     // A theme or accent from a newer or older version falls back rather than leaving the page without colours.
     if (p.theme !== "system" && !THEMES.some((t) => t.id === p.theme)) p.theme = defaults.theme;
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
     if (!["home", "library"].includes(p.startView)) p.startView = defaults.startView;
+    p.spaceOpensFull = saved.spaceOpensFull === true;
+    if (!["tray", "quit"].includes(p.closeBehavior)) p.closeBehavior = "ask";
+    if (typeof p.summonShortcut !== "string" || !p.summonShortcut.trim()) p.summonShortcut = DEFAULT_SUMMON_SHORTCUT;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

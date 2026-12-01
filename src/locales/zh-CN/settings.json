@@ -8,6 +8,29 @@
     "data": "备份与存储",
     "about": "关于"
   },
+  "textureFilter": {
+    "folder": "目录纹理过滤",
+    "file": "文件纹理过滤",
+    "inherit": "继承上级设置",
+    "nearest": "最近邻（像素清晰）",
+    "linear": "线性（平滑）"
+  },
+  "summon": {
+    "label": "全局唤回快捷键",
+    "hint": "输入组合键即可更改。从托盘也能唤回主窗口。默认使用 {{shortcut}}。",
+    "invalid": "请输入有效的组合键，例如 Ctrl+Shift+M。",
+    "unavailable": "{{shortcut}} 已被占用或不可用。请更换组合键，或释放后重新保存。"
+  },
+  "closeWindow": {
+    "label": "关闭窗口时",
+    "ask": "每次询问",
+    "tray": "最小化到托盘",
+    "quit": "退出 Mimikit",
+    "title": "关闭 Mimikit？",
+    "hint": "最小化后，Mimikit 会在后台运行。点击任务栏通知区域的托盘图标即可恢复窗口。",
+    "remember": "记住我的选择",
+    "show": "显示主窗口"
+  },
   "appearance": {
     "language": "语言",
     "languageHint": "切换时窗口会重新加载。",
@@ -24,6 +47,8 @@
     "startViewHint": "Mimikit 打开时显示的视图。",
     "startViewHome": "主页",
     "startViewLibrary": "资源库",
+    "spaceOpensFull": "空格键全屏预览",
+    "spaceOpensFullHint": "开启后，回车键切换侧边预览。关闭后，空格键切换侧边预览，回车键全屏。",
     "hoverSound": "悬停时播放声音",
     "hoverSoundHint": "指针停留在音频卡片或行上时播放。系统开启“减少动态效果”时不播放。",
     "thumbSize": "缩略图大小",

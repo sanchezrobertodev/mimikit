@@ -8,6 +8,29 @@
     "data": "Backups and storage",
     "about": "About"
   },
+  "textureFilter": {
+    "folder": "Folder texture filtering",
+    "file": "File texture filtering",
+    "inherit": "Inherit",
+    "nearest": "Nearest neighbor (sharp)",
+    "linear": "Linear (smooth)"
+  },
+  "summon": {
+    "label": "Bring Mimikit to the foreground",
+    "hint": "Type a key combination. It also works from the system tray. Default: {{shortcut}}.",
+    "invalid": "Enter a key combination such as Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} is unavailable. Try another combination or release it and save again."
+  },
+  "closeWindow": {
+    "label": "When closing the window",
+    "ask": "Ask every time",
+    "tray": "Minimize to tray",
+    "quit": "Quit Mimikit",
+    "title": "Close Mimikit?",
+    "hint": "Minimize to keep Mimikit running. Click its tray icon to return.",
+    "remember": "Remember my choice",
+    "show": "Show Mimikit"
+  },
   "appearance": {
     "language": "Language",
     "languageHint": "The window reloads to switch.",
@@ -24,6 +47,8 @@
     "startViewHint": "The view Mimikit opens on.",
     "startViewHome": "Home",
     "startViewLibrary": "Library",
+    "spaceOpensFull": "Use Space for full-screen previews",
+    "spaceOpensFullHint": "When on, Enter opens the side panel. When off, Space opens the side panel and Enter opens full screen.",
     "hoverSound": "Play sounds on hover",
     "hoverSoundHint": "Audio cards and rows play while the pointer rests on them. Never when the system reduces motion.",
     "thumbSize": "Thumbnail size",

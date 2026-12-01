@@ -13,6 +13,8 @@ mod meaning;
 mod scan;
 mod tagging;
 mod thumbs;
+#[cfg(windows)]
+mod tray;
 mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -61,6 +63,43 @@ fn err(e: impl std::fmt::Display) -> String {
 
 fn with_db<T>(state: &AppState, f: impl FnOnce(&Connection) -> rusqlite::Result<T>) -> Result<T, String> {
     f(&state.db.lock().unwrap()).map_err(err)
+}
+
+#[tauri::command]
+fn list_texture_filters(state: State<'_, AppState>) -> Result<HashMap<String, bool>, String> {
+    with_db(&state, |conn| {
+        let mut stmt = conn.prepare("SELECT root_id, path, nearest FROM texture_filters")?;
+        stmt.query_map([], |row| {
+            let root: i64 = row.get(0)?;
+            let path: String = row.get(1)?;
+            Ok((format!("{root}:{path}"), row.get(2)?))
+        })?
+        .collect()
+    })
+}
+
+#[tauri::command]
+fn set_texture_filter(
+    state: State<'_, AppState>,
+    root_id: i64,
+    path: String,
+    nearest: Option<bool>,
+) -> Result<(), String> {
+    with_db(&state, |conn| {
+        if let Some(nearest) = nearest {
+            conn.execute(
+                "INSERT INTO texture_filters(root_id, path, nearest) VALUES (?1, ?2, ?3)
+                          ON CONFLICT(root_id, path) DO UPDATE SET nearest=excluded.nearest",
+                rusqlite::params![root_id, path, nearest],
+            )?;
+        } else {
+            conn.execute(
+                "DELETE FROM texture_filters WHERE root_id=?1 AND path=?2",
+                rusqlite::params![root_id, path],
+            )?;
+        }
+        Ok(())
+    })
 }
 
 fn asset(state: &AppState, id: i64) -> Result<Asset, String> {
@@ -359,16 +398,29 @@ fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
 /// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
 /// or renders and saves one itself for 3D models). An image shown this way gets analysed from its thumbnail too.
 #[tauri::command]
-async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
+async fn thumbnail(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    nearest: Option<bool>,
+) -> Result<Option<String>, String> {
     let a = asset(&state, id)?;
-    let out = state.thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+    let out = state.thumbs_dir.join(thumbs::filter_variant(
+        thumbs::cache_name(&a.path, a.size, a.mtime),
+        nearest,
+    ));
     if !out.exists() {
         if !kind::drawable(&a.ext) {
             return Ok(None);
         }
         let _permit = state.thumb_permits.acquire().await.map_err(err)?;
         let (path, ext, out) = (a.path.clone(), a.ext.clone(), out.clone());
-        tauri::async_runtime::spawn_blocking(move || thumbs::thumbnail(Path::new(&path), &ext, &out))
+        let render = if nearest == Some(true) {
+            thumbs::nearest_thumbnail
+        } else {
+            thumbs::thumbnail
+        };
+        tauri::async_runtime::spawn_blocking(move || render(Path::new(&path), &ext, &out))
             .await
             .map_err(err)??;
     }
@@ -378,11 +430,17 @@ async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Resul
 
 /// Stores a thumbnail the frontend rendered from the file version `size`/`mtime`; refused if the file changed since.
 #[tauri::command]
-fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<String, String> {
+fn save_thumbnail(
+    state: State<'_, AppState>,
+    id: i64,
+    size: i64,
+    mtime: i64,
+    png: Vec<u8>,
+    nearest: Option<bool>,
+) -> Result<String, String> {
     let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?);
+    let name = thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?;
+    let out = state.thumbs_dir.join(thumbs::filter_variant(name, nearest));
     thumbs::save_png(&png, &out)?;
     Ok(out.display().to_string())
 }
@@ -397,19 +455,24 @@ fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, 
 
 /// Full-size PNG for image formats the webview can't display (TGA, PSD, TIFF, Aseprite), and of a .blend's preview.
 #[tauri::command]
-async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> {
+async fn preview(state: State<'_, AppState>, id: i64, nearest: Option<bool>) -> Result<String, String> {
     let a = asset(&state, id)?;
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
     }
-    let out = state.previews_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+    let out = state.previews_dir.join(thumbs::filter_variant(
+        thumbs::cache_name(&a.path, a.size, a.mtime),
+        nearest,
+    ));
     if out.exists() {
         return Ok(out.display().to_string());
     }
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-    let made = tauri::async_runtime::spawn_blocking(move || thumbs::preview(Path::new(&a.path), &a.ext, &out))
-        .await
-        .map_err(err)??;
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        thumbs::preview(Path::new(&a.path), &a.ext, &out, nearest == Some(true))
+    })
+    .await
+    .map_err(err)??;
     Ok(made.display().to_string())
 }
 
@@ -492,6 +555,15 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<TextPreview, String
 #[tauri::command]
 fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String> {
     read_capped(Path::new(&asset(&state, id)?.path), TEXT_LIMIT)
+}
+
+#[tauri::command]
+fn set_hidden(app: AppHandle, state: State<'_, AppState>, ids: Vec<i64>, hidden: bool) -> Result<(), String> {
+    with_db(&state, |c| {
+        db::set_hidden(c, &ids, hidden)?;
+        emit_delta(&app, c, &ids);
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -1066,7 +1138,12 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(tray::SummonShortcut::default());
+    builder
         .manage(bridge::Bridge::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1074,6 +1151,8 @@ pub fn run() {
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            #[cfg(windows)]
+            tray::listen(app.handle());
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
             let thumbs_dir = cache.join("thumbs");
@@ -1132,7 +1211,13 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            tray::hide_to_tray,
+            #[cfg(windows)]
+            tray::set_summon_shortcut,
             list_roots,
+            list_texture_filters,
+            set_texture_filter,
             add_root,
             remove_root,
             rescan,
@@ -1146,6 +1231,7 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             read_text,
+            set_hidden,
             set_favorite,
             set_rating,
             list_notes,
@@ -1238,6 +1324,7 @@ mod tests {
             width: None,
             height: None,
             favorite: false,
+            hidden: false,
             tags: vec![],
             suggested: vec![],
             rating: 0,

@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "图片背景",
+    "checker": "棋盘格",
+    "white": "白色",
+    "black": "黑色",
+    "gray": "灰色"
+  },
   "image": {
     "decoding": "正在解码…",
     "animateTitle": "将图片作为 sprite sheet 播放",

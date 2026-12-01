@@ -1,9 +1,10 @@
 // Run with `node --experimental-strip-types src/lib/folders.test.ts` (part of `make check`).
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
-import { groupByFolder, noFilters, visibleAssets, type Scope } from "./filter.ts";
+import { browserContents, groupByFolder, noFilters, visibleAssets, type Scope } from "./filter.ts";
 import { ancestorKeys, buildTree, parentOf, pathTo } from "./folders.ts";
 import { differingParts, rootLabel } from "./format.ts";
+import { textureFilter } from "./textureFilter.ts";
 
 const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   id,
@@ -18,6 +19,7 @@ const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   width: null,
   height: null,
   favorite: false,
+  hidden: false,
   tags: [],
   rating: 0,
   durationMs: null,
@@ -81,4 +83,31 @@ assert.deepEqual(differingParts(["lib/sprites/", "lib/sprites/b.png", "lib/sprit
 assert.deepEqual(differingParts(["audio/", "art/x/"]), ["audio/", "art/x/"]);
 const twinGroups = groupByFolder([asset(1, "a.png", 1, 1), asset(2, "art/b.png", 1, 1), asset(3, "c.png", 1, 2)], twins.slice(0, 2));
 assert.deepEqual(twinGroups.map((g) => g.label), ["files · assets", "files · assets/art", "files · audio"]);
+const rules = { "1:/": false, "1:actors/": true, "1:actors/ui/": false, "1:actors/ui/a.png": true };
+assert.equal(textureFilter(rules, asset(1, "actors/ui/a.png"), false), true);
+assert.equal(textureFilter(rules, asset(2, "actors/ui/b.png"), true), false);
+assert.equal(textureFilter(rules, asset(3, "actors/run/c.png"), false), true);
+assert.equal(textureFilter(rules, asset(4, "actors2/d.png"), true), false);
+assert.equal(textureFilter(rules, asset(5, "actors/ui/a.png", 10, 2), false), undefined);
+assert.equal(textureFilter({}, asset(6, "hero.png"), true), true);
+
+// A disclosure belongs only to direct children of one root and folder, even in the flat view.
+const folded = [
+  asset(10, "art/visible.png"),
+  { ...asset(11, "art/first.png"), hidden: true },
+  { ...asset(12, "art/second.png"), hidden: true },
+  { ...asset(13, "art/nested/file.png"), hidden: true },
+  { ...asset(14, "art/file.png", 10, 2), hidden: true },
+  asset(15, "z.png"),
+];
+for (const grouped of [true, false]) {
+  const closed = browserContents(folded, roots, null, grouped, new Set());
+  assert.deepEqual(closed.order.map((a) => a.id).sort(), [10, 15]);
+  assert.deepEqual(closed.blocks.filter((b) => b.type === "fold").map((b) => [b.key, b.count]), [
+    ["1:art", 2], ["1:art/nested", 1], ["2:art", 1],
+  ]);
+  const open = browserContents(folded, roots, null, grouped, new Set(["1:art"]));
+  assert.deepEqual(open.order.map((a) => a.id), grouped ? [15, 10, 11, 12] : [10, 15, 11, 12]);
+  assert.deepEqual(open.rowSizes, grouped ? [1, 1, 2] : [2, 2]);
+}
 console.log("folder tests passed");

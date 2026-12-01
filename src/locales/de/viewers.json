@@ -1,4 +1,11 @@
 {
+  "background": {
+    "label": "Bildhintergrund",
+    "checker": "Schachbrett",
+    "white": "Weiß",
+    "black": "Schwarz",
+    "gray": "Grau"
+  },
   "image": {
     "decoding": "Wird dekodiert…",
     "animateTitle": "Bild als Sprite-Sheet abspielen",

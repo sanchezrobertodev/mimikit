@@ -1,3 +1,4 @@
+import { TextureFilter } from "./TextureFilter";
 import clsx from "clsx";
 import { Check, ChevronDown, Folder, Grid3x3, LayoutGrid, Maximize, Minimize, Search, Sparkles, X } from "lucide-react";
 import { Fragment, useCallback, useEffect, useMemo, useRef, useState, type KeyboardEvent } from "react";
@@ -330,14 +331,16 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
             className="w-24 accent-[var(--accent)]"
           />
         )}
-        <IconButton
+        {s.folder && (s.view === "library" || s.view === "favorites") ? (
+          <TextureFilter rootId={s.folder.rootId} path={s.folder.path} folder />
+        ) : <IconButton
           label={s.pixelated ? t("header.pixelatedOn") : t("header.pixelatedOff")}
           aria-pressed={s.pixelated}
           className={clsx("size-[30px] border border-line-strong", s.pixelated && "bg-active text-fg")}
           onClick={() => s.setPixelated(!s.pixelated)}
         >
           <Grid3x3 className="size-4" />
-        </IconButton>
+        </IconButton>}
       </div>
     </>
   );
@@ -429,6 +432,7 @@ function Breadcrumbs() {
             <div className="relative flex items-center">
               <button
                 type="button"
+                data-library-folder={n.key}
                 aria-current={last ? "location" : undefined}
                 onClick={() => s.setFolder({ rootId: n.rootId, path: n.path })}
                 className={clsx("max-w-[180px] truncate rounded-[7px] px-1.5 py-1 hover:bg-active", last ? "font-semibold text-fg" : "text-muted hover:text-fg")}
