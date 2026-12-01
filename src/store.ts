@@ -17,7 +17,7 @@ import type { restoreVisit } from "./lib/navigation";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
-import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
+import { applyTheme, loadPrefs, savePrefs, supportsTray, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshLinkedThumbnails, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { GalleryLocation } from "./lib/gallery";
@@ -162,6 +162,8 @@ interface State extends Prefs {
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
   setCloseBehavior: (value: Prefs["closeBehavior"]) => void;
+  summonActive: boolean;
+  setSummonShortcut: (binding: string) => Promise<void>;
   setCheckUpdates: (on: boolean) => void;
   setAudioLoop: (on: boolean) => void;
   setHoverSound: (on: boolean) => void;
@@ -297,8 +299,8 @@ export const useStore = create<State>((set, get, store) => {
   const enqueuing = new Map<number, Promise<void>>();
   let adding = 0;
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, summonShortcut, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, summonShortcut, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -461,6 +463,7 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    summonActive: false,
     navigationReplay: 0,
     galleryLocation: null,
     replay: (visit, pack) => set((s) => ({
@@ -536,6 +539,7 @@ export const useStore = create<State>((set, get, store) => {
     expanded: new Set(),
 
     init: async () => {
+      if (supportsTray) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
       await api.onAssetsDelta((d) => {
         incoming.push(d);
         flush();
@@ -913,6 +917,19 @@ export const useStore = create<State>((set, get, store) => {
     setCloseBehavior: (closeBehavior) => {
       set({ closeBehavior });
       persist();
+    },
+    setSummonShortcut: async (binding) => {
+      const shortcut = binding.split("+").map((part) => part.trim()).join("+");
+      try {
+        await api.setSummonShortcut(shortcut);
+      } catch (e) {
+        if (e === "invalid_shortcut") throw new Error(t("settings.summon.invalid"));
+        if (e === "shortcut_unavailable") throw new Error(t("settings.summon.unavailable", { shortcut }));
+        throw e;
+      }
+      const changed = get().summonShortcut !== shortcut;
+      set({ summonShortcut: shortcut, summonActive: true });
+      if (changed) persist();
     },
     setCheckUpdates: (checkUpdates) => {
       set({ checkUpdates });
