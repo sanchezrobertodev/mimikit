@@ -349,6 +349,9 @@ function General() {
           ]}
         />
       </Row>
+      <Row label={t("settings.appearance.spaceOpensFull")} hint={t("settings.appearance.spaceOpensFullHint")}>
+        <Switch label={t("settings.appearance.spaceOpensFull")} on={s.spaceOpensFull} onChange={s.setSpaceOpensFull} />
+      </Row>
       <Row label={t("settings.appearance.hoverSound")} hint={t("settings.appearance.hoverSoundHint")}>
         <Switch label={t("settings.appearance.hoverSound")} on={s.hoverSound} onChange={s.setHoverSound} />
       </Row>

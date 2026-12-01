@@ -24,6 +24,8 @@
     "startViewHint": "Mimikit を開いたときに表示する画面です。",
     "startViewHome": "ホーム",
     "startViewLibrary": "ライブラリ",
+    "spaceOpensFull": "スペースキーで全画面プレビュー",
+    "spaceOpensFullHint": "オンにすると Enter キーでサイドパネルを開きます。オフの場合はスペースキーでサイドパネル、Enter キーで全画面プレビューを開きます。",
     "hoverSound": "ホバーでサウンドを再生",
     "hoverSoundHint": "ポインターを乗せている間、オーディオのカードや行を再生します。システムで動きを減らす設定にしているときは再生しません。",
     "thumbSize": "サムネイルのサイズ",

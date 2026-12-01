@@ -26,7 +26,7 @@
     "fullscreen": "Mimikit bildschirmfüllend anzeigen oder zurück zum Fenster",
     "peek": "Schnellansicht im Seitenbereich",
     "full": "Vollbild",
-    "full-back": "Vom Vollbild zurück zum Seitenbereich (auch Leertaste)",
+    "full-back": "Vom Vollbild zurück zum Seitenbereich (auch {{peekKey}})",
     "zoom": "Bild im Vollbild zoomen (auch mit dem Mausrad; ziehen zum Verschieben)",
     "zoom-fit": "Bild im Vollbild wieder einpassen (auch per Doppelklick)",
     "seek": "In einem Sound 5 Sekunden zurück oder vor",

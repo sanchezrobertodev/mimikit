@@ -36,6 +36,7 @@ export interface Prefs {
   pixelated: boolean;
   kindLabels: KindLabels;
   startView: StartView;
+  spaceOpensFull: boolean;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
   /** Group the library by folder, as in the design. */
@@ -63,6 +64,7 @@ const defaults: Prefs = {
   pixelated: false,
   kindLabels: "both",
   startView: "home",
+  spaceOpensFull: false,
   recentFolders: [],
   grouped: true,
   subfolders: true,
@@ -86,6 +88,7 @@ export function loadPrefs(): Prefs {
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
     if (!["home", "library"].includes(p.startView)) p.startView = defaults.startView;
+    p.spaceOpensFull = saved.spaceOpensFull === true;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

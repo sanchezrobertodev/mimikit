@@ -409,7 +409,7 @@ export function Peek({ list }: { list: Asset[] }) {
         </IconButton>
         <span className="ml-1 font-mono text-xs text-faint">{i >= 0 ? t("peek.position", { index: i + 1, total: list.length }) : ""}</span>
         <Button size="sm" className="ml-auto" onClick={() => s.setFull(true)}>
-          {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
+          {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">{shortcut("full", s.spaceOpensFull).keys}</span>
         </Button>
         <IconButton label={t("peek.close", { key: shortcut("back").keys })} onClick={() => s.setPeek(false)}>
           <X className="size-4" />

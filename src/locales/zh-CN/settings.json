@@ -24,6 +24,8 @@
     "startViewHint": "Mimikit 打开时显示的视图。",
     "startViewHome": "主页",
     "startViewLibrary": "资源库",
+    "spaceOpensFull": "空格键全屏预览",
+    "spaceOpensFullHint": "开启后，回车键切换侧边预览。关闭后，空格键切换侧边预览，回车键全屏。",
     "hoverSound": "悬停时播放声音",
     "hoverSoundHint": "指针停留在音频卡片或行上时播放。系统开启“减少动态效果”时不播放。",
     "thumbSize": "缩略图大小",

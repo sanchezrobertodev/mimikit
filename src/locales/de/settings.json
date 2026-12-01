@@ -24,6 +24,8 @@
     "startViewHint": "Die Ansicht, mit der Mimikit startet.",
     "startViewHome": "Start",
     "startViewLibrary": "Bibliothek",
+    "spaceOpensFull": "Vollbildvorschau mit der Leertaste",
+    "spaceOpensFullHint": "Wenn aktiviert, öffnet Enter die Seitenvorschau. Sonst öffnet die Leertaste die Seitenvorschau und Enter das Vollbild.",
     "hoverSound": "Töne beim Überfahren abspielen",
     "hoverSoundHint": "Audio-Karten und -Zeilen spielen, solange der Mauszeiger darauf ruht. Nie, wenn das System Bewegung reduziert.",
     "thumbSize": "Vorschaubildgröße",

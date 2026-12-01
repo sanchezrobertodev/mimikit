@@ -26,7 +26,7 @@
     "fullscreen": "Mostrar Mimikit en toda la pantalla o volver a una ventana",
     "peek": "Vista rápida en el panel lateral",
     "full": "Pantalla completa",
-    "full-back": "Volver al panel lateral desde la pantalla completa (también Espacio)",
+    "full-back": "Volver al panel lateral desde la pantalla completa (también {{peekKey}})",
     "zoom": "Hacer zoom en una imagen en pantalla completa (también con la rueda; arrastra para moverla)",
     "zoom-fit": "Volver a ajustar la imagen en pantalla completa (también con doble clic)",
     "seek": "Retroceder o avanzar 5 segundos en un audio",

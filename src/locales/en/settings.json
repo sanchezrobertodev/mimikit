@@ -24,6 +24,8 @@
     "startViewHint": "The view Mimikit opens on.",
     "startViewHome": "Home",
     "startViewLibrary": "Library",
+    "spaceOpensFull": "Use Space for full-screen previews",
+    "spaceOpensFullHint": "When on, Enter opens the side panel. When off, Space opens the side panel and Enter opens full screen.",
     "hoverSound": "Play sounds on hover",
     "hoverSoundHint": "Audio cards and rows play while the pointer rests on them. Never when the system reduces motion.",
     "thumbSize": "Thumbnail size",

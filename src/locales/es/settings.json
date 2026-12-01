@@ -24,6 +24,8 @@
     "startViewHint": "La vista con la que se abre Mimikit.",
     "startViewHome": "Inicio",
     "startViewLibrary": "Biblioteca",
+    "spaceOpensFull": "Abrir la vista previa a pantalla completa con Espacio",
+    "spaceOpensFullHint": "Si se activa, Enter abre el panel lateral. Si se desactiva, Espacio abre el panel lateral y Enter abre la vista a pantalla completa.",
     "hoverSound": "Reproducir sonidos al pasar el cursor",
     "hoverSoundHint": "Las tarjetas y filas de audio suenan mientras el puntero está sobre ellas. Nunca si el sistema reduce el movimiento.",
     "thumbSize": "Tamaño de las miniaturas",

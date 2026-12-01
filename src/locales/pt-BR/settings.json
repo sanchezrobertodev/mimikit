@@ -24,6 +24,8 @@
     "startViewHint": "A tela em que o Mimikit abre.",
     "startViewHome": "Início",
     "startViewLibrary": "Biblioteca",
+    "spaceOpensFull": "Abrir a prévia em tela cheia com Espaço",
+    "spaceOpensFullHint": "Quando ativado, Enter abre o painel lateral. Quando desativado, Espaço abre o painel lateral e Enter abre a prévia em tela cheia.",
     "hoverSound": "Tocar sons ao passar o cursor",
     "hoverSoundHint": "Cartões e linhas de áudio tocam enquanto o ponteiro está sobre eles. Nunca quando o sistema reduz o movimento.",
     "thumbSize": "Tamanho das miniaturas",

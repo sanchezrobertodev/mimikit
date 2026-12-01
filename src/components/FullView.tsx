@@ -13,7 +13,7 @@ import { Viewer } from "./Viewers";
 
 /** How many filmstrip tiles to render on each side of the current one. */
 const STRIP_SPAN = 40;
-const LEGEND = ["move", "favorite", "rate", "unrate", "full-back"].map(shortcut);
+const LEGEND = ["move", "favorite", "rate", "unrate", "full-back"].map((id) => shortcut(id));
 
 export function FullView({ list }: { list: Asset[] }) {
   const s = useStore();

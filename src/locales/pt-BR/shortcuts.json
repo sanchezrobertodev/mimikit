@@ -26,7 +26,7 @@
     "fullscreen": "Mostrar o Mimikit na tela inteira ou voltar a uma janela",
     "peek": "Visualização rápida no painel lateral",
     "full": "Tela cheia",
-    "full-back": "Voltar da tela cheia para o painel lateral (também Espaço)",
+    "full-back": "Voltar da tela cheia para o painel lateral (também {{peekKey}})",
     "zoom": "Ampliar uma imagem na tela cheia (também com a roda do mouse; arraste para mover)",
     "zoom-fit": "Reajustar a imagem à tela cheia (também com clique duplo)",
     "seek": "Voltar ou avançar 5 segundos em um áudio",

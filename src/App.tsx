@@ -29,12 +29,12 @@ import { baseName, folderOf, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
 import { t } from "./lib/i18n";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
-import { isMac, shortcut } from "./lib/shortcuts";
+import { isMac, previewKeys, shortcut } from "./lib/shortcuts";
 import { sidebarRail, useStore } from "./store";
 import type { Asset } from "./types";
 
 /** The library's hint bar, in order. */
-const HINTS = ["peek", "full", "move", "favorite", "rate", "unrate", "search"].map(shortcut);
+const HINTS = ["peek", "full", "move", "favorite", "rate", "unrate", "search"];
 
 function typing(target: EventTarget | null) {
   const el = target as HTMLElement | null;
@@ -282,15 +282,18 @@ export default function App() {
         if (st.activeId === null && order.length) st.select(order[0].id);
         return st.activeId !== null || order.length > 0;
       };
+      const plainKey = !e.ctrlKey && !e.metaKey && !e.altKey && !e.shiftKey;
+      const preview = previewKeys(plainKey && st.spaceOpensFull);
       if (e.key === " " && (e.ctrlKey || e.metaKey) && !st.full) {
         e.preventDefault();
         if (st.activeId === null) ensureActive();
         else st.select(st.activeId, "toggle");
-      } else if (e.key === " ") {
+      } else if (e.key === preview.peek) {
         e.preventDefault();
+        if (e.repeat) return;
         if (st.full) st.setFull(false);
         else if (ensureActive()) st.setPeek(!st.peek);
-      } else if (e.key === "Enter") {
+      } else if (e.key === preview.full) {
         e.preventDefault();
         if (ensureActive()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
@@ -403,7 +406,7 @@ export default function App() {
               <span>
                 <Kbd>{shortcut("help").keys}</Kbd> {t("app.allShortcuts")}
               </span>
-              {HINTS.map((h) => (
+              {HINTS.map((id) => shortcut(id, s.spaceOpensFull)).map((h) => (
                 <span key={h.id}>
                   <Kbd>{h.keys}</Kbd> {h.hint}
                 </span>

@@ -124,6 +124,7 @@ interface State extends Prefs {
   setPixelated: (p: boolean) => void;
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
+  setSpaceOpensFull: (on: boolean) => void;
   setCheckUpdates: (on: boolean) => void;
   setAudioLoop: (on: boolean) => void;
   setHoverSound: (on: boolean) => void;
@@ -244,8 +245,8 @@ const noSimilar = () => {
 
 export const useStore = create<State>((set, get, store) => {
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, spaceOpensFull, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -641,6 +642,10 @@ export const useStore = create<State>((set, get, store) => {
     },
     setStartView: (startView) => {
       set({ startView });
+      persist();
+    },
+    setSpaceOpensFull: (spaceOpensFull) => {
+      set({ spaceOpensFull });
       persist();
     },
     setCheckUpdates: (checkUpdates) => {
