@@ -1,4 +1,5 @@
 {
+  "missingTrayIcon": "Mimikit 找不到系统托盘图标。",
   "couldntOpen": "无法打开 {{path}}：{{error}}",
   "couldntWrite": "无法写入 {{path}}：{{error}}",
   "notBackup": "该文件不是 Mimikit 备份，或已损坏。",
