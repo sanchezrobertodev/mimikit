@@ -13,7 +13,7 @@
     "space": "Space",
     "esc": "Esc",
     "tab": "Tab",
-    "ctrlClick": "Ctrl+クリック",
+    "modifierClick": "{{modifier}}+クリック",
     "shiftClick": "Shift+クリック"
   },
   "label": {

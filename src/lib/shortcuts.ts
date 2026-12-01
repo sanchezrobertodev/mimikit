@@ -49,7 +49,7 @@ const rows = (preview: ReturnType<typeof previewKeys>): [id: string, group: Grou
   ["stars", "organize", "← →"],
   ["tag", "organize", "↵"],
   ["select-all", "organize", `${mod}A`],
-  ["toggle", "organize", isMac ? "⌘ click" : t("shortcuts.keys.ctrlClick")],
+  ["toggle", "organize", t("shortcuts.keys.modifierClick", { modifier: isMac ? "⌘" : t("shortcuts.keys.ctrl") })],
   ["range", "organize", t("shortcuts.keys.shiftClick")],
   ["range-keys", "organize", `${shift}${arrows}`],
   ["focus-keys", "organize", `${mod}${arrows}`],
