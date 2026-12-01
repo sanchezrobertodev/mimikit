@@ -85,7 +85,9 @@ pub fn hide_to_tray(window: Window, show_label: String, quit_label: String) -> R
         let show = MenuItem::with_id(app, SHOW, show_label, true, None::<&str>).map_err(super::err)?;
         let quit = MenuItem::with_id(app, QUIT, quit_label, true, None::<&str>).map_err(super::err)?;
         let menu = Menu::with_items(app, &[&show, &quit]).map_err(super::err)?;
-        let icon = app.default_window_icon().ok_or("Missing Mimikit icon")?;
+        let icon = app
+            .default_window_icon()
+            .ok_or("Mimikit couldn't find its system tray icon.")?;
         TrayIconBuilder::with_id(TRAY)
             .icon(icon.clone())
             .tooltip("Mimikit")

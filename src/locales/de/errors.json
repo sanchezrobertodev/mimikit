@@ -1,4 +1,5 @@
 {
+  "missingTrayIcon": "Mimikit konnte sein Symbol für den Infobereich nicht finden.",
   "couldntOpen": "{{path}} konnte nicht geöffnet werden: {{error}}",
   "couldntWrite": "{{path}} konnte nicht geschrieben werden: {{error}}",
   "notBackup": "Diese Datei ist keine Mimikit-Sicherung oder ist beschädigt.",

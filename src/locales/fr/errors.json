@@ -1,4 +1,5 @@
 {
+  "missingTrayIcon": "Mimikit ne trouve pas son icône pour la zone de notification.",
   "couldntOpen": "Impossible d'ouvrir {{path}} : {{error}}",
   "couldntWrite": "Impossible d'écrire {{path}} : {{error}}",
   "notBackup": "Ce fichier n'est pas une sauvegarde Mimikit, ou il est endommagé.",
