@@ -19,6 +19,7 @@ export interface Asset {
   width: number | null;
   height: number | null;
   favorite: boolean;
+  hidden: boolean;
   tags: string[];
   /** Tags Claude suggested that wait for the user to accept or reject them. */
   suggested: string[];

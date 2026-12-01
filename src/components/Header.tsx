@@ -432,6 +432,7 @@ function Breadcrumbs() {
             <div className="relative flex items-center">
               <button
                 type="button"
+                data-library-folder={n.key}
                 aria-current={last ? "location" : undefined}
                 onClick={() => s.setFolder({ rootId: n.rootId, path: n.path })}
                 className={clsx("max-w-[180px] truncate rounded-[7px] px-1.5 py-1 hover:bg-active", last ? "font-semibold text-fg" : "text-muted hover:text-fg")}

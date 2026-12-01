@@ -558,6 +558,15 @@ fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String>
 }
 
 #[tauri::command]
+fn set_hidden(app: AppHandle, state: State<'_, AppState>, ids: Vec<i64>, hidden: bool) -> Result<(), String> {
+    with_db(&state, |c| {
+        db::set_hidden(c, &ids, hidden)?;
+        emit_delta(&app, c, &ids);
+        Ok(())
+    })
+}
+
+#[tauri::command]
 fn set_favorite(state: State<'_, AppState>, ids: Vec<i64>, favorite: bool) -> Result<(), String> {
     with_db(&state, |c| db::set_favorite(c, &ids, favorite))
 }
@@ -1222,6 +1231,7 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             read_text,
+            set_hidden,
             set_favorite,
             set_rating,
             list_notes,
@@ -1314,6 +1324,7 @@ mod tests {
             width: None,
             height: None,
             favorite: false,
+            hidden: false,
             tags: vec![],
             suggested: vec![],
             rating: 0,

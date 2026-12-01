@@ -6,6 +6,11 @@
   "assets": "Recursos",
   "groupInfo_one": "{{count}} archivo · {{size}}",
   "groupInfo_other": "{{count}} archivos · {{size}}",
+  "hideSelection": "Ocultar selección ({{count}})",
+  "unhideSelection": "Dejar de ocultar la selección ({{count}})",
+  "hiddenFiles": "Recursos ocultos ({{count}})",
+  "expandHidden": "Mostrar recursos ocultos de esta carpeta",
+  "collapseHidden": "Contraer recursos ocultos de esta carpeta",
   "columns": {
     "name": "Nombre",
     "type": "Tipo",

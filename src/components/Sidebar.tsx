@@ -341,7 +341,7 @@ function FolderTree() {
     const Icon = active ? FolderOpen : Folder;
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
-      <div key={n.key} role="listitem" className="group relative flex items-center">
+      <div key={n.key} data-library-folder={n.key} role="listitem" className="group relative flex items-center">
         <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 14 }}>
           {n.children.length > 0 && (
             <button

@@ -6,6 +6,11 @@
   "assets": "Assets",
   "groupInfo_one": "{{count}} Datei · {{size}}",
   "groupInfo_other": "{{count}} Dateien · {{size}}",
+  "hideSelection": "Auswahl ausblenden ({{count}})",
+  "unhideSelection": "Auswahl einblenden ({{count}})",
+  "hiddenFiles": "Ausgeblendete Assets ({{count}})",
+  "expandHidden": "Ausgeblendete Assets dieses Ordners anzeigen",
+  "collapseHidden": "Ausgeblendete Assets dieses Ordners einklappen",
   "columns": {
     "name": "Name",
     "type": "Typ",

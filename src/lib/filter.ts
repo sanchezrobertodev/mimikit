@@ -339,3 +339,45 @@ export function groupByFolder(list: Asset[], roots: Root[], base: FolderFilter |
   }
   return [...groups.values()].sort((a, b) => collator.compare(a.label, b.label));
 }
+
+export type BrowserBlock =
+  | { type: "head"; group: Group }
+  | { type: "items"; items: Asset[] }
+  | { type: "fold"; key: string; label: string; count: number; expanded: boolean };
+
+export interface BrowserContents {
+  blocks: BrowserBlock[];
+  order: Asset[];
+  rowSizes: number[];
+  folderCount: number;
+}
+
+/** Keep navigation, range selection and the virtualized rows in the same order. */
+export function browserContents(list: Asset[], roots: Root[], base: FolderFilter | null, grouped: boolean, expanded: Set<string>): BrowserContents {
+  const blocks: BrowserBlock[] = [];
+  const order: Asset[] = [];
+  const rowSizes: number[] = [];
+  function addItems(items: Asset[]) {
+    if (!items.length) return;
+    blocks.push({ type: "items", items });
+    rowSizes.push(items.length);
+    for (const asset of items) order.push(asset);
+  }
+
+  // A flat or ranked view keeps its original order above the folder disclosures.
+  if (!grouped) addItems(list.filter((a) => !a.hidden));
+  const groups = groupByFolder(grouped ? list : list.filter((a) => a.hidden), roots, base);
+  for (const group of groups) {
+    if (grouped) {
+      blocks.push({ type: "head", group });
+      addItems(group.items.filter((a) => !a.hidden));
+    }
+    const hidden = grouped ? group.items.filter((a) => a.hidden) : group.items;
+    if (hidden.length) {
+      const open = expanded.has(group.key);
+      blocks.push({ type: "fold", key: group.key, label: group.label, count: hidden.length, expanded: open });
+      if (open) addItems(hidden);
+    }
+  }
+  return { blocks, order, rowSizes, folderCount: grouped ? groups.length : 0 };
+}

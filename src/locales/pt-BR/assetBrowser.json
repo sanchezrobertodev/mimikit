@@ -8,6 +8,11 @@
   "groupInfo_zero": "{{count}} arquivos · {{size}}",
   "groupInfo_one": "{{count}} arquivo · {{size}}",
   "groupInfo_other": "{{count}} arquivos · {{size}}",
+  "hideSelection": "Ocultar seleção ({{count}})",
+  "unhideSelection": "Reexibir seleção ({{count}})",
+  "hiddenFiles": "Recursos ocultos ({{count}})",
+  "expandHidden": "Mostrar recursos ocultos desta pasta",
+  "collapseHidden": "Recolher recursos ocultos desta pasta",
   "columns": {
     "name": "Nome",
     "type": "Tipo",

@@ -16,6 +16,7 @@ const asset = (id: number, relPath: string, size = 10): Asset => ({
   width: null,
   height: null,
   favorite: false,
+  hidden: false,
   tags: [],
   rating: 0,
   durationMs: null,

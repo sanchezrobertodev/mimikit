@@ -5,7 +5,7 @@ import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { noFilters, parseQuery, ruleMembers, type Filters, type Looks } from "./lib/filter";
-import { ancestorKeys, folderKey } from "./lib/folders";
+import { ancestorKeys, assetFolderKey, folderKey } from "./lib/folders";
 import type { TextureFilters } from "./lib/textureFilter";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
@@ -146,6 +146,9 @@ interface State extends Prefs {
   setFull: (open: boolean) => void;
   setPalette: (open: boolean) => void;
   setModal: (modal: State["modal"]) => void;
+  expandedHidden: Set<string>;
+  setHiddenExpanded: (key: string, open: boolean) => void;
+  setHidden: (ids: number[], hidden: boolean) => Promise<void>;
   setFavorite: (ids: number[], favorite: boolean) => Promise<void>;
   addTag: (ids: number[], tag: string) => Promise<void>;
   removeTag: (ids: number[], tag: string) => Promise<void>;
@@ -312,6 +315,19 @@ export const useStore = create<State>((set, get, store) => {
     const types = parseQuery(query).types ? [] : kinds.map((k) => `type:${k}`);
     return { query: [query.trim(), ...types].filter(Boolean).join(" "), filters };
   };
+  function foldFolders(s: State, keys: Set<string>, assets = s.assets) {
+    const expandedHidden = new Set(s.expandedHidden);
+    for (const key of keys) expandedHidden.delete(key);
+    const selected = new Set(s.selected);
+    let activeId = s.activeId;
+    for (const a of assets) {
+      if (a.hidden && keys.has(assetFolderKey(a))) {
+        selected.delete(a.id);
+        if (activeId === a.id) activeId = null;
+      }
+    }
+    return { expandedHidden, selected, activeId, peek: activeId !== null && s.peek, full: activeId !== null && s.full };
+  }
   /** Forgets selection, the active asset, duplicate entries and cached slicings for assets that are gone. */
   const keepOnly = (s: State, has: (id: number) => boolean): Partial<State> => {
     const kept = s.activeId === null || has(s.activeId);
@@ -862,6 +878,23 @@ export const useStore = create<State>((set, get, store) => {
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
+    expandedHidden: new Set(),
+    setHiddenExpanded: (key, open) => set((s) => open
+      ? { expandedHidden: new Set(s.expandedHidden).add(key) }
+      : foldFolders(s, new Set([key]))),
+    setHidden: async (ids, hidden) => {
+      if (!(await write(() => api.setHidden(ids, hidden)))) return;
+      const changed = new Set(ids);
+      set((s) => {
+        const folders = new Set<string>();
+        const assets = s.assets.map((a) => {
+          if (!changed.has(a.id)) return a;
+          folders.add(assetFolderKey(a));
+          return { ...a, hidden };
+        });
+        return hidden ? { assets, ...foldFolders(s, folders, assets) } : { assets };
+      });
+    },
     setFavorite: async (ids, favorite) => {
       patchAssets(ids, (a) => ({ ...a, favorite }));
       if (!(await write(() => api.setFavorite(ids, favorite)))) return;

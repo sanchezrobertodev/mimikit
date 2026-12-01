@@ -4,6 +4,11 @@
   "stars_other": "{{count}} 星",
   "assets": "资源",
   "groupInfo_other": "{{count}} 个文件 · {{size}}",
+  "hideSelection": "折叠隐藏所选素材（{{count}}）",
+  "unhideSelection": "取消隐藏（{{count}}）",
+  "hiddenFiles": "已隐藏素材（{{count}}）",
+  "expandHidden": "展开本层隐藏的素材",
+  "collapseHidden": "收起本层隐藏的素材",
   "columns": {
     "name": "名称",
     "type": "类型",

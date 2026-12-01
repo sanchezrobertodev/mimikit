@@ -31,6 +31,9 @@ CREATE TABLE IF NOT EXISTS assets (
   UNIQUE (root_id, rel_path)
 );
 CREATE INDEX IF NOT EXISTS assets_size ON assets(size);
+CREATE TABLE IF NOT EXISTS hidden_assets (
+  asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE
+);
 CREATE TABLE IF NOT EXISTS asset_tags (
   asset_id INTEGER NOT NULL REFERENCES assets(id) ON DELETE CASCADE,
   tag TEXT NOT NULL,
@@ -173,6 +176,7 @@ pub struct Asset {
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
+    pub hidden: bool,
     pub tags: Vec<String>,
     /// Tags Claude suggested that the user hasn't accepted or rejected yet (tagging.rs).
     pub suggested: Vec<String>,
@@ -238,7 +242,8 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
         "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id)
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id),
+                EXISTS (SELECT 1 FROM hidden_assets h WHERE h.asset_id = a.id)
          FROM assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
          LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.mtime
          WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
@@ -266,6 +271,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
+            hidden: r.get(18)?,
             tags: split(r.get(11)?),
             suggested: split(r.get(17)?),
             rating: r.get(12)?,
@@ -293,6 +299,16 @@ pub fn asset(conn: &Connection, id: i64) -> std::result::Result<Asset, String> {
         .map_err(|e| e.to_string())?
         .pop()
         .ok_or_else(|| "That asset is no longer in the library. It may have been moved or deleted.".into())
+}
+
+pub fn set_hidden(conn: &Connection, ids: &[i64], hidden: bool) -> Result<()> {
+    let sql = if hidden {
+        "INSERT OR IGNORE INTO hidden_assets(asset_id) SELECT id FROM assets WHERE id IN (SELECT value FROM json_each(?1))"
+    } else {
+        "DELETE FROM hidden_assets WHERE asset_id IN (SELECT value FROM json_each(?1))"
+    };
+    conn.execute(sql, [serde_json::to_string(ids).unwrap_or_default()])?;
+    Ok(())
 }
 
 pub fn set_favorite(conn: &Connection, ids: &[i64], favorite: bool) -> Result<()> {
@@ -537,6 +553,22 @@ mod tests {
             .unwrap();
         }
         conn
+    }
+
+    #[test]
+    fn hidden_assets_follow_the_indexed_file() {
+        let conn = with_assets(3);
+        set_hidden(&conn, &[1, 2, 2, 99], true).unwrap();
+        set_hidden(&conn, &[2], false).unwrap();
+        assert!(asset(&conn, 1).unwrap().hidden);
+        assert!(!asset(&conn, 2).unwrap().hidden);
+        conn.execute("UPDATE assets SET mtime=42 WHERE id=1", []).unwrap();
+        assert!(delta(&conn, &[1]).unwrap().0[0].hidden);
+        conn.execute("DELETE FROM assets WHERE id=1", []).unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT count(*) FROM hidden_assets", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
     }
 
     #[test]
