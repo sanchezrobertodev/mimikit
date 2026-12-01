@@ -15,6 +15,12 @@
     "nearest": "Nächster Nachbar (scharf)",
     "linear": "Linear (weich)"
   },
+  "summon": {
+    "label": "Mimikit in den Vordergrund holen",
+    "hint": "Eine Tastenkombination eingeben. Sie funktioniert auch im Infobereich. Standard: {{shortcut}}.",
+    "invalid": "Gib eine gültige Tastenkombination ein, z. B. Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} ist nicht verfügbar. Wähle eine andere Kombination oder gib sie frei und speichere erneut."
+  },
   "closeWindow": {
     "label": "Beim Schließen des Fensters",
     "ask": "Jedes Mal fragen",

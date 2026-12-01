@@ -1129,7 +1129,12 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(tray::SummonShortcut::default());
+    builder
         .manage(bridge::Bridge::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
@@ -1199,6 +1204,8 @@ pub fn run() {
         .invoke_handler(tauri::generate_handler![
             #[cfg(windows)]
             tray::hide_to_tray,
+            #[cfg(windows)]
+            tray::set_summon_shortcut,
             list_roots,
             list_texture_filters,
             set_texture_filter,

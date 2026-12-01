@@ -15,6 +15,12 @@
     "nearest": "Vizinho mais próximo (nítido)",
     "linear": "Linear (suave)"
   },
+  "summon": {
+    "label": "Trazer o Mimikit para a frente",
+    "hint": "Digite uma combinação de teclas. Ela também funciona na bandeja do sistema. Padrão: {{shortcut}}.",
+    "invalid": "Digite uma combinação válida, como Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} está indisponível. Use outra combinação ou libere o atalho e salve novamente."
+  },
   "closeWindow": {
     "label": "Ao fechar a janela",
     "ask": "Perguntar sempre",

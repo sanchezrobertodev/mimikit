@@ -66,6 +66,7 @@ sha2 = "0.10"
 # Whether an agent's relay is still running (bridge.rs `relays_alive`), and whether the Visual C++ runtime ONNX Runtime
 # needs is installed (meaning.rs `vc_runtime`). Both were already in the build through Tauri.
 [target.'cfg(windows)'.dependencies]
+tauri-plugin-global-shortcut = "2"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
 

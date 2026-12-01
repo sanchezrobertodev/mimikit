@@ -27,6 +27,7 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding }),
   listTextureFilters: () => invoke<Record<string, boolean>>("list_texture_filters"),
   setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => invoke<void>("set_texture_filter", { rootId, path, nearest }),
   hideToTray: () => invoke<void>("hide_to_tray", { showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") }),

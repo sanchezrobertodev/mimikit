@@ -15,6 +15,12 @@
     "nearest": "最近邻（像素清晰）",
     "linear": "线性（平滑）"
   },
+  "summon": {
+    "label": "全局唤回快捷键",
+    "hint": "输入组合键即可更改。从托盘也能唤回主窗口。默认使用 {{shortcut}}。",
+    "invalid": "请输入有效的组合键，例如 Ctrl+Shift+M。",
+    "unavailable": "{{shortcut}} 已被占用或不可用。请更换组合键，或释放后重新保存。"
+  },
   "closeWindow": {
     "label": "关闭窗口时",
     "ask": "每次询问",

@@ -15,6 +15,12 @@
     "nearest": "Nearest neighbor (sharp)",
     "linear": "Linear (smooth)"
   },
+  "summon": {
+    "label": "Bring Mimikit to the foreground",
+    "hint": "Type a key combination. It also works from the system tray. Default: {{shortcut}}.",
+    "invalid": "Enter a key combination such as Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} is unavailable. Try another combination or release it and save again."
+  },
   "closeWindow": {
     "label": "When closing the window",
     "ask": "Ask every time",

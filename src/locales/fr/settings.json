@@ -15,6 +15,12 @@
     "nearest": "Plus proche voisin (net)",
     "linear": "Linéaire (lissé)"
   },
+  "summon": {
+    "label": "Afficher Mimikit au premier plan",
+    "hint": "Saisissez un raccourci. Il fonctionne aussi depuis la zone de notification. Par défaut : {{shortcut}}.",
+    "invalid": "Saisissez un raccourci valide, par exemple Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} est indisponible. Essayez une autre combinaison ou libérez-la puis enregistrez à nouveau."
+  },
   "closeWindow": {
     "label": "À la fermeture de la fenêtre",
     "ask": "Toujours demander",

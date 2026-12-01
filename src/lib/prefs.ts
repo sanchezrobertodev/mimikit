@@ -15,6 +15,7 @@ export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
 export type StartView = "home" | "library";
 export type CloseBehavior = "ask" | "tray" | "quit";
+export const DEFAULT_SUMMON_SHORTCUT = "Ctrl+Shift+M";
 export const supportsTray = typeof window !== "undefined" && isTauri() && navigator.platform.startsWith("Win");
 /** The left sidebar: full, or a rail of section icons. */
 export type SidebarMode = "expanded" | "collapsed";
@@ -44,6 +45,7 @@ export interface Prefs {
   startView: StartView;
   spaceOpensFull: boolean;
   closeBehavior: CloseBehavior;
+  summonShortcut: string;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
   /** Group the library by folder, as in the design. */
@@ -74,6 +76,7 @@ const defaults: Prefs = {
   startView: "home",
   spaceOpensFull: false,
   closeBehavior: "ask",
+  summonShortcut: DEFAULT_SUMMON_SHORTCUT,
   recentFolders: [],
   grouped: true,
   subfolders: true,
@@ -100,6 +103,7 @@ export function loadPrefs(): Prefs {
     if (!["home", "library"].includes(p.startView)) p.startView = defaults.startView;
     p.spaceOpensFull = saved.spaceOpensFull === true;
     if (!["tray", "quit"].includes(p.closeBehavior)) p.closeBehavior = "ask";
+    if (typeof p.summonShortcut !== "string" || !p.summonShortcut.trim()) p.summonShortcut = DEFAULT_SUMMON_SHORTCUT;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.
