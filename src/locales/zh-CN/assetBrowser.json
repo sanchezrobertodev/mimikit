@@ -1,4 +1,11 @@
 {
+  "visible": "可见",
+  "entire": "整个合集",
+  "preserve": "保留文件夹结构",
+  "renamed": "{{count}} 项重命名",
+  "missing": "{{count}} 项不可用",
+  "stale": "文件列表已更改。请检查更新后的预览。",
+  "more": "显示更多",
   "clearSelection": "清除选择",
   "favoriteAction": "添加到收藏",
   "unfavoriteAction": "取消收藏",

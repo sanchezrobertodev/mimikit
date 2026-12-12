@@ -1,4 +1,11 @@
 {
+  "visible": "Sichtbar",
+  "entire": "Ganze Sammlung",
+  "preserve": "Ordner beibehalten",
+  "renamed": "{{count}} umbenannt",
+  "missing": "{{count}} nicht verfügbar",
+  "stale": "Die Liste hat sich geändert. Vorschau prüfen.",
+  "more": "Mehr anzeigen",
   "clearSelection": "Auswahl aufheben",
   "favoriteAction": "Favorisieren",
   "unfavoriteAction": "Favorit entfernen",

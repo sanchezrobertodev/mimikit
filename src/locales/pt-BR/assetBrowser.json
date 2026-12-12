@@ -1,4 +1,11 @@
 {
+  "visible": "Visíveis",
+  "entire": "Coleção inteira",
+  "preserve": "Preservar pastas",
+  "renamed": "{{count}} renomeados",
+  "missing": "{{count}} indisponíveis",
+  "stale": "A lista mudou. Revise a prévia atualizada.",
+  "more": "Mostrar mais",
   "clearSelection": "Limpar seleção",
   "favoriteAction": "Favoritar",
   "unfavoriteAction": "Desfavoritar",

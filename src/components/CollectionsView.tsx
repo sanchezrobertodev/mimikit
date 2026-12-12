@@ -8,6 +8,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { LooksNote } from "./Analysis";
 import { AssetBrowser } from "./AssetBrowser";
+import { CopyDialog } from "./CopyDialog";
 import { BrowseBar } from "./Header";
 import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
@@ -28,6 +29,7 @@ export function CollectionsView({ items, selected, groups, scopeAssets }: { item
   const [name, setName] = useState(current?.name ?? "");
   // Deleting a collection that holds assets asks first.
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [copy, setCopy] = useState(false);
   useEffect(() => setName(current?.name ?? ""), [current?.id, current?.name]);
   // A new collection's default name is selected, so typing replaces it. Waits until the field shows that name.
   const nameField = useRef<HTMLInputElement>(null);
@@ -152,12 +154,13 @@ export function CollectionsView({ items, selected, groups, scopeAssets }: { item
             <Button variant="danger" onClick={() => (all.length ? setConfirmDelete(true) : void s.deleteCollection(current.id))}>
               {t("collectionsView.delete")}
             </Button>
-            <Button variant="accent" disabled={!all.length} onClick={() => void s.copyCollection(current.id)}>
+            <Button variant="accent" disabled={!all.length} onClick={() => setCopy(true)}>
               {t("collectionsView.copyToFolder")}
             </Button>
           </div>
           {current.rule && <RuleSummary query={current.rule.query} filters={activeFilterCount({ ...noFilters, ...current.rule.filters })} />}
           </div>
+          {copy && <CopyDialog selected={selected} visible={items} all={all} close={() => setCopy(false)} />}
           {confirmDelete && (
             <Modal
               title={t("collectionsView.deleteConfirm.title", { name: current.name })}

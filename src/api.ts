@@ -11,6 +11,11 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface CopyPlan {
+  token: string;
+  entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number }[];
+}
+
 export interface AppUpdate {
   version: string;
   currentVersion: string;
@@ -62,7 +67,9 @@ export const api = {
   setInCollection: (collection: number, ids: number[], member: boolean) =>
     invoke<void>("set_in_collection", { collection, ids, member }),
   renameCollection: (id: number, name: string) => invoke<string>("rename_collection", { id, name }),
-  copyCollection: (ids: number[], dest: string) => invoke<{ copied: number; failed: string[] }>("copy_collection", { ids, dest }),
+  previewCopy: (ids: number[], dest: string, tree: boolean) => invoke<CopyPlan>("preview_copy", { ids, dest, tree }),
+  copyCollection: (ids: number[], dest: string, tree = false, token?: string) =>
+    invoke<{ copied: number; failed: string[] }>("copy_collection", { ids, dest, tree, token }),
   /** Cuts a sprite sheet's frames into PNGs in `dest` (a multi-frame Aseprite file's own frames, ignoring the grid); existing files are never replaced. */
   exportFrames: (id: number, cols: number, rows: number, skipEmpty: boolean, dest: string) =>
     invoke<{ written: number; failed: string[]; first: string | null }>("export_frames", { id, cols, rows, skipEmpty, dest }),
