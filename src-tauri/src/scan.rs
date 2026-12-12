@@ -133,8 +133,9 @@ pub fn upsert_file(
         None
     };
     let id = conn.query_row(
-        "INSERT INTO assets (root_id, rel_path, name, ext, kind, size, mtime, width, height, seen)
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
+        "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen)
+         VALUES ((SELECT max(asset, coalesce((SELECT max(id) FROM assets), 0)) + 1 FROM deleted_ids),
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10)
          ON CONFLICT (root_id, rel_path) DO UPDATE SET
            name = excluded.name, ext = excluded.ext, kind = excluded.kind, size = excluded.size,
            mtime = excluded.mtime, width = excluded.width, height = excluded.height, seen = excluded.seen,
@@ -766,6 +767,32 @@ pub mod tests {
             &[r.join("moved/a.png")],
         );
         assert!(t.is_empty());
+    }
+
+    #[test]
+    fn stale_undo_cannot_edit_a_replacement_in_the_same_watcher_batch() {
+        let (dir, mut conn, root) = setup();
+        let r = dir.path();
+        let path = r.join("old.txt");
+        fs::write(&path, "old").unwrap();
+        scan(&mut conn, root, r);
+        let old = db::assets(&conn, None).unwrap()[0].id;
+        let collection = db::create_collection(&conn, "Loot", None).unwrap();
+
+        let mut touched = Vec::new();
+        let tx = conn.transaction().unwrap();
+        fs::remove_file(&path).unwrap();
+        refresh_path(&tx, root, r, &path, &mut touched).unwrap();
+        fs::write(&path, "new").unwrap();
+        refresh_path(&tx, root, r, &path, &mut touched).unwrap();
+        tx.commit().unwrap();
+
+        // A delayed Undo can arrive before the UI even receives this batch.
+        db::set_favorite(&conn, &[old], true).unwrap();
+        db::set_in_collection(&conn, collection, &[old], true).unwrap();
+        assert!(!db::assets(&conn, None).unwrap()[0].favorite);
+        assert!(db::collections(&conn).unwrap()[0].asset_ids.is_empty());
+        assert_eq!(delta(&conn, &touched), (vec!["old.txt".into()], vec![old]));
     }
 
     #[test]
