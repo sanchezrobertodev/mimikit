@@ -118,7 +118,13 @@ END;
 ";
 
 // Each entry upgrades user_version N to N+1. Append future migrations here.
-const MIGRATIONS: &[&[&str]] = &[&[SCHEMA, crate::analysis::SCHEMA]];
+const MIGRATIONS: &[&[&str]] = &[
+    &[SCHEMA, crate::analysis::SCHEMA],
+    &[
+        "ALTER TABLE assets ADD COLUMN file_identity TEXT",
+        "ALTER TABLE assets ADD COLUMN created_ns INTEGER",
+    ],
+];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
     let version: i64 = conn
@@ -139,6 +145,7 @@ pub fn validate(conn: &Connection) -> Result<()> {
     // Exercise the same columns used by the library without loading every asset on startup.
     roots(conn)?;
     assets(conn, Some(&[]))?;
+    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
     notes(conn)?;
     collections(conn)?;
     ignored_folders(conn)?;
@@ -614,6 +621,49 @@ mod tests {
         );
         migrate(&mut conn, 0, MIGRATIONS).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
+
+    #[test]
+    fn upgrading_v1_preserves_metadata_and_backs_up_before_adding_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        let old = Connection::open(&db).unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.execute_batch(crate::analysis::SCHEMA).unwrap();
+        old.execute_batch(SESSION).unwrap();
+        old.execute_batch(
+            "
+            PRAGMA user_version = 1;
+            INSERT INTO roots VALUES (1, 'pack');
+            INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime,hash)
+              VALUES (42,1,'hero.png','hero.png','png','image',123,456,'digest');
+        ",
+        )
+        .unwrap();
+        add_tag(&old, &[42], "player").unwrap();
+        set_rating(&old, &[42], 4).unwrap();
+        let collection = create_collection(&old, "Heroes", None).unwrap();
+        set_in_collection(&old, collection, &[42], true).unwrap();
+        drop(old);
+
+        for _ in 0..2 {
+            let upgraded = open_library(&db, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&upgraded).unwrap(), MIGRATIONS.len());
+            let hero = asset(&upgraded, 42).unwrap();
+            assert_eq!(hero.tags, ["player"]);
+            assert_eq!(hero.rating, 4);
+            assert_eq!(collections(&upgraded).unwrap()[0].asset_ids, [42]);
+            assert!(upgraded.prepare(
+                "SELECT 1 FROM assets WHERE id = 42 AND hash = 'digest' AND file_identity IS NULL AND created_ns IS NULL"
+            ).unwrap().exists([]).unwrap());
+        }
+        let mut copies = std::fs::read_dir(backups).unwrap();
+        let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(schema_version(&saved).unwrap(), 1);
+        assert_eq!(asset(&saved, 42).unwrap().tags, ["player"]);
+        assert!(copies.next().is_none());
     }
 
     fn with_assets(n: i64) -> Connection {
