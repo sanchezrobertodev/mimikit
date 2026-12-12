@@ -1087,9 +1087,8 @@ pub fn run() {
                 Ok(false) => None,
                 r => Some(r.map(|_| ())),
             };
-            let conn = db::open(&db_path)?;
+            let conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
             db::reclassify(&conn)?;
-            conn.execute_batch(analysis::SCHEMA)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
             let roots = db::roots(&conn)?;
             // Before the catch-up scans below, so they skip the user's ignored folders too.

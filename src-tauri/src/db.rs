@@ -5,8 +5,6 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 
 const SCHEMA: &str = "
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS roots (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS assets (
   id INTEGER PRIMARY KEY,
@@ -31,16 +29,6 @@ CREATE TABLE IF NOT EXISTS asset_tags (
   PRIMARY KEY (asset_id, tag)
 );
 CREATE TABLE IF NOT EXISTS collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
-/* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
-   Keep new ids above deleted ones for this connection only. No migration of existing libraries. */
-CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER);
-INSERT INTO deleted_ids VALUES (0, 0);
-CREATE TEMP TRIGGER asset_deleted AFTER DELETE ON main.assets BEGIN
-  UPDATE deleted_ids SET asset = OLD.id WHERE asset < OLD.id;
-END;
-CREATE TEMP TRIGGER collection_deleted AFTER DELETE ON main.collections BEGIN
-  UPDATE deleted_ids SET collection = OLD.id WHERE collection < OLD.id;
-END;
 CREATE TABLE IF NOT EXISTS ignored_dups (hash TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS collection_assets (
   collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -115,10 +103,89 @@ WHEN OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime BEGIN
 END;
 ";
 
-pub fn open(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
-    conn.execute_batch(SCHEMA)?;
+// Per-connection objects must also exist on launches that have no schema work to do.
+const SESSION: &str = "
+/* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
+   Keep new ids above deleted ones for this connection only. No migration of existing libraries. */
+CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER);
+INSERT INTO deleted_ids VALUES (0, 0);
+CREATE TEMP TRIGGER asset_deleted AFTER DELETE ON main.assets BEGIN
+  UPDATE deleted_ids SET asset = OLD.id WHERE asset < OLD.id;
+END;
+CREATE TEMP TRIGGER collection_deleted AFTER DELETE ON main.collections BEGIN
+  UPDATE deleted_ids SET collection = OLD.id WHERE collection < OLD.id;
+END;
+";
+
+// Each entry upgrades user_version N to N+1. Append future migrations here.
+const MIGRATIONS: &[&[&str]] = &[&[SCHEMA, crate::analysis::SCHEMA]];
+
+pub fn schema_version(conn: &Connection) -> Result<usize, String> {
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(crate::err)?;
+    if !(0..=MIGRATIONS.len() as i64).contains(&version) {
+        return Err(format!(
+            "Unsupported library version {version}. Open it with a compatible version of Mimikit."
+        ));
+    }
+    Ok(version as usize)
+}
+
+pub fn validate(conn: &Connection) -> Result<()> {
+    if conn.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    // Exercise the same columns used by the library without loading every asset on startup.
+    roots(conn)?;
+    assets(conn, Some(&[]))?;
+    notes(conn)?;
+    collections(conn)?;
+    ignored_folders(conn)?;
+    sprite_sheet(conn, 0)?;
+    Ok(())
+}
+
+fn migrate(conn: &mut Connection, from: usize, steps: &[&[&str]]) -> Result<()> {
+    let tx = conn.transaction()?;
+    for (i, statements) in steps.iter().enumerate().skip(from) {
+        for sql in *statements {
+            tx.execute_batch(sql)?;
+        }
+        tx.pragma_update(None, "user_version", i as i64 + 1)?;
+    }
+    validate(&tx)?;
+    tx.commit()
+}
+
+/// A staged restore already has an untouched source. Live upgrades require their own recovery copy.
+pub fn open_library(path: &Path, backups: Option<&Path>) -> Result<Connection, String> {
+    let mut conn = Connection::open(path).map_err(crate::err)?;
+    let version = schema_version(&conn)?;
+    if version < MIGRATIONS.len() {
+        let existing: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(crate::err)?;
+        if existing && let Some(dir) = backups {
+            crate::backup::before_upgrade(&conn, dir)?;
+        }
+    }
+    conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
+        .map_err(crate::err)?;
+    if version < MIGRATIONS.len() {
+        migrate(&mut conn, version, MIGRATIONS).map_err(crate::err)?;
+    }
+    conn.execute_batch(SESSION).map_err(crate::err)?;
     Ok(conn)
+}
+
+#[cfg(test)]
+pub fn open(path: &Path) -> Result<Connection, String> {
+    open_library(path, None)
 }
 
 /// Files indexed before their extension had a kind stay "other", since scans skip unchanged files: gives them their kind.
@@ -148,9 +215,7 @@ pub fn reclassify(conn: &Connection) -> Result<()> {
 
 #[cfg(test)]
 pub fn open_memory() -> Connection {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(SCHEMA).unwrap();
-    conn
+    open(Path::new(":memory:")).unwrap()
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -533,6 +598,23 @@ pub fn set_sprite_sheet(conn: &Connection, id: i64, s: SpriteSheet) -> std::resu
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn failed_upgrade_rolls_back_every_step_and_its_version() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let steps: &[&[&str]] = &[&[SCHEMA], &["CREATE TABLE partial (id INTEGER)", "INVALID SQL"]];
+        assert!(migrate(&mut conn, 0, steps).is_err());
+        assert_eq!(schema_version(&conn).unwrap(), 0);
+        assert!(
+            !conn
+                .prepare("SELECT 1 FROM sqlite_master WHERE name IN ('roots','partial')")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        migrate(&mut conn, 0, MIGRATIONS).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
 
     fn with_assets(n: i64) -> Connection {
         let conn = open_memory();
