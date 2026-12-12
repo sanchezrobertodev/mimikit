@@ -3,6 +3,8 @@ import { hasColor, parseColor, type LabSwatch } from "./colors.ts";
 import { folderOf, rootLabel } from "./format.ts";
 import type { SortKey } from "./prefs";
 
+const DAY_MS = 86_400_000;
+
 /** Extra filters from the Filters panel. null / empty means "any". */
 export interface Filters {
   exts: string[];
@@ -79,7 +81,7 @@ export function matchesFilters(a: Asset, f: Filters, now = Date.now(), palettes?
   if (f.minBytes !== null && a.size < f.minBytes) return false;
   if (f.maxBytes !== null && a.size > f.maxBytes) return false;
   if (!inRange(a.durationMs, f.minMs, f.maxMs)) return false;
-  if (f.days !== null && a.mtime < now - f.days * 86_400_000) return false;
+  if (f.days !== null && a.mtime < now - f.days * DAY_MS) return false;
   if (f.untagged && a.tags.length) return false;
   if (f.suggested && !a.suggested.length) return false;
   if (f.anyTags.length && !a.tags.some((t) => f.anyTags.includes(t))) return false;
@@ -266,9 +268,21 @@ export const rulesWantColors = (collections: Collection[]) =>
 export const ruleLooks = (collections: Collection[]) => collections.flatMap((c) => (c.rule ? parseQuery(c.rule.query).looks : []));
 
 /** Each smart collection's current members, by collection id. */
-export function smartMembers(collections: Collection[], assets: Asset[], notes: Notes, palettes?: Palettes | null, looks?: Looks | null): Map<number, Asset[]> {
-  const now = Date.now();
+export function smartMembers(collections: Collection[], assets: Asset[], notes: Notes, palettes?: Palettes | null, looks?: Looks | null, now = Date.now()): Map<number, Asset[]> {
   return new Map(collections.flatMap((c) => (c.rule ? [[c.id, ruleMembers(c.rule, assets, notes, now, palettes, looks)] as const] : [])));
+}
+
+/** First millisecond outside any saved date window. The cutoff itself is inclusive. */
+export function nextSmartExpiry(collections: Collection[], members: ReadonlyMap<number, Asset[]>): number | null {
+  let next = Infinity;
+  for (const c of collections) {
+    const days = c.rule?.filters.days;
+    if (days == null) continue;
+    for (const a of members.get(c.id) ?? []) {
+      next = Math.min(next, a.mtime + days * DAY_MS + 1);
+    }
+  }
+  return Number.isFinite(next) ? next : null;
 }
 
 /** Assets the current view shows, after type chips, folder, search and Filters panel, sorted (unless `sort` is null). */

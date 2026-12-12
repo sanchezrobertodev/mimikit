@@ -22,7 +22,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, parseQuery, ruleLooks, rulesWantColors, smartMembers, visibleAssets } from "./lib/filter";
+import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers, visibleAssets } from "./lib/filter";
 import { parentOf } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
@@ -162,10 +162,18 @@ export default function App() {
   const lookRules = useMemo(() => ruleLooks(s.collections), [s.collections]);
   const rulePalettes = colorRules ? s.palettes : null;
   const ruleScores = lookRules.length ? s.looks : null;
+  const [dateRevision, refreshDates] = useState(0);
   const smart = useMemo(
     () => smartMembers(s.collections, s.assets, s.notes, rulePalettes, ruleScores),
-    [s.collections, s.assets, s.notes, rulePalettes, ruleScores],
+    [s.collections, s.assets, s.notes, rulePalettes, ruleScores, dateRevision],
   );
+  useEffect(() => {
+    const expiry = nextSmartExpiry(s.collections, smart);
+    if (expiry === null) return;
+    // Long windows can exceed the browser's signed 32-bit timer limit.
+    const timer = window.setTimeout(() => refreshDates((n) => n + 1), Math.min(expiry - Date.now(), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [s.collections, smart]);
   const wantsColors = !!s.filters.color || parseQuery(s.query).colors.length > 0 || colorRules;
   // Colours only matter to a colour filter; otherwise their updates during an analysis pass mustn't re-sort the list.
   const palettes = wantsColors ? s.palettes : null;
