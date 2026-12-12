@@ -303,25 +303,27 @@ export default function App() {
       }
       if ((!navigable && !st.full) || ownsKey(e.target, e.key)) return;
       const i = order.findIndex((a) => a.id === st.activeId);
-      const ensureActive = () => {
-        if (i < 0 && order.length) st.select(details?.id ?? order[0].id);
-        return order.length > 0;
+      const selectFirstIfEmpty = () => {
+        // A filtered-out selection is still a selection. Never replace it to open a preview.
+        if (st.selected.size || !order.length) return false;
+        if (i < 0) st.select(order[0].id);
+        return true;
       };
       if (e.key === " " && (e.ctrlKey || e.metaKey) && !st.full) {
         e.preventDefault();
-        if (i < 0 || st.activeId === null) ensureActive();
+        if (i < 0 || st.activeId === null) selectFirstIfEmpty();
         else st.select(st.activeId, "toggle");
       } else if (e.key === " ") {
         e.preventDefault();
         if (st.full) st.setFull(false);
-        else if (details || ensureActive()) {
+        else if (details || selectFirstIfEmpty()) {
           if (details && !active) useStore.setState({ activeId: details.id });
           st.setPeek(!peekOn);
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
         if (details) st.setFull(true, details.id);
-        else if (!st.selected.size && ensureActive()) st.setFull(true);
+        else if (selectFirstIfEmpty()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
