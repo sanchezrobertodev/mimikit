@@ -13,7 +13,7 @@ import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
 
 /** `items` is the open collection's members after the type chips, search and filters, in display order. */
-export function CollectionsView({ items, groups, scopeAssets }: { items: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
+export function CollectionsView({ items, selected, groups, scopeAssets }: { items: Asset[]; selected: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
   const s = useStore();
   const byId = useMemo(() => new Map(s.assets.map((a) => [a.id, a])), [s.assets]);
   // Colours only matter to a colour rule; otherwise each batch of analysed images would recount every collection.
@@ -24,7 +24,7 @@ export function CollectionsView({ items, groups, scopeAssets }: { items: Asset[]
   const current = s.collections.find((c) => c.id === s.colSel) ?? null;
   const all = current ? (smart.get(current.id) ?? current.assetIds.map((id) => byId.get(id)).filter((a): a is Asset => !!a)) : [];
   // Selected assets shown in a plain collection, for "Remove". Ones hidden by the search or filters stay put.
-  const removable = current && !current.rule ? items.filter((a) => s.selected.has(a.id)).map((a) => a.id) : [];
+  const removable = current && !current.rule ? selected.map((a) => a.id) : [];
   const [name, setName] = useState(current?.name ?? "");
   // Deleting a collection that holds assets asks first.
   const [confirmDelete, setConfirmDelete] = useState(false);

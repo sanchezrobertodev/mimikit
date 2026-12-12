@@ -1,4 +1,6 @@
 {
+  "hidden": "{{count}} hidden",
+  "clearHidden": "Deselect hidden",
   "dragFailed": "Couldn't start the drag: {{error}}",
   "favorite": "favorite",
   "stars_one": "{{count}} star",

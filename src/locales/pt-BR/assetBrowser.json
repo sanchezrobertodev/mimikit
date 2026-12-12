@@ -1,4 +1,6 @@
 {
+  "hidden": "{{count}} ocultos",
+  "clearHidden": "Desmarcar ocultos",
   "dragFailed": "Não foi possível começar a arrastar: {{error}}",
   "favorite": "favorito",
   "stars_zero": "{{count}} estrelas",
