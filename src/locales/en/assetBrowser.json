@@ -1,4 +1,8 @@
 {
+  "clearSelection": "Clear selection",
+  "favoriteAction": "Favorite",
+  "unfavoriteAction": "Unfavorite",
+  "copy": "Copy",
   "hidden": "{{count}} hidden",
   "clearHidden": "Deselect hidden",
   "dragFailed": "Couldn't start the drag: {{error}}",

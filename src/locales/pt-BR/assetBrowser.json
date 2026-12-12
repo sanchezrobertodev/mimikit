@@ -1,4 +1,8 @@
 {
+  "clearSelection": "Limpar seleção",
+  "favoriteAction": "Favoritar",
+  "unfavoriteAction": "Desfavoritar",
+  "copy": "Copiar",
   "hidden": "{{count}} ocultos",
   "clearHidden": "Desmarcar ocultos",
   "dragFailed": "Não foi possível começar a arrastar: {{error}}",

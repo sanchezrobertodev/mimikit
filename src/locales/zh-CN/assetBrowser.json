@@ -1,4 +1,8 @@
 {
+  "clearSelection": "清除选择",
+  "favoriteAction": "添加到收藏",
+  "unfavoriteAction": "取消收藏",
+  "copy": "复制",
   "hidden": "已隐藏 {{count}} 项",
   "clearHidden": "取消选择隐藏项",
   "dragFailed": "无法开始拖动：{{error}}",

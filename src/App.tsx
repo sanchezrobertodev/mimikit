@@ -68,7 +68,7 @@ function Toast() {
   const { toast, dismissToast, holdToast, undo } = useStore();
   // Always mounted, so screen readers announce each message as it appears.
   return (
-    <div aria-live={toast?.error ? "assertive" : "polite"} className="pointer-events-none absolute inset-x-0 bottom-6 z-[80] flex justify-center">
+    <div aria-live={toast?.error ? "assertive" : "polite"} className="pointer-events-none absolute inset-x-0 bottom-[72px] z-[80] flex justify-center">
       {toast && (
         <div
           key={toast.id}
@@ -381,7 +381,7 @@ export default function App() {
               <BrowseBar count={visible.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />
               <div className="min-h-0 flex-1">
                 {visible.length ? (
-                  <AssetBrowser assets={order} groups={groups} />
+                  <AssetBrowser assets={order} selected={selection.items} groups={groups} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.folder && !s.subfolders && !hasDirectFiles ? (
@@ -413,7 +413,7 @@ export default function App() {
           {s.view === "home" && s.roots.length > 0 && <HomeView />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
-          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && (
+          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
             <div className="pointer-events-none absolute bottom-3.5 left-[calc(var(--sidebar-w)+16px)] z-[5] flex h-[30px] max-w-[calc(100%-var(--sidebar-w)-32px)] flex-wrap content-start items-center gap-x-3.5 gap-y-4 overflow-hidden rounded-[9px] border border-line-soft bg-bg/90 px-3 py-1.5 text-xs whitespace-nowrap text-faint">
               <span>

@@ -13,6 +13,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
+import { AssetActions } from "./AssetActions";
 import { KindPill, ThumbBadges } from "./ui";
 
 const GAP = 16;
@@ -138,10 +139,14 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 }
 
 /** `assets` is the display order (already grouped); `groups` is null when not grouping by folder. */
-export function AssetBrowser({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+export function AssetBrowser({ assets, selected, groups }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
-  return layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />;
+  return (
+    <AssetActions order={assets} selected={selected}>
+      {layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />}
+    </AssetActions>
+  );
 }
 
 

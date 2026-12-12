@@ -1,4 +1,8 @@
 {
+  "clearSelection": "Désélectionner",
+  "favoriteAction": "Ajouter aux favoris",
+  "unfavoriteAction": "Retirer des favoris",
+  "copy": "Copier",
   "hidden": "{{count}} masqués",
   "clearHidden": "Désélectionner les éléments masqués",
   "dragFailed": "Impossible de lancer le glisser-déposer : {{error}}",

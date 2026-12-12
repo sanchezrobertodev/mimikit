@@ -159,6 +159,7 @@ interface State extends Prefs {
   deleteCollection: (id: number) => Promise<void>;
   setInCollection: (collection: number, ids: number[], member: boolean) => Promise<void>;
   copyCollection: (id: number) => Promise<void>;
+  copyAssets: (ids: number[], name: string) => Promise<void>;
   findDuplicates: () => Promise<void>;
   ignoreDuplicate: (hash: string) => Promise<void>;
   trashDuplicates: (keep: number, remove: number[]) => Promise<void>;
@@ -975,8 +976,11 @@ export const useStore = create<State>((set, get, store) => {
       const c = get().collections.find((x) => x.id === id);
       if (!c) return;
       const ids = c.rule ? ruleMembers(c.rule, get().assets, get().notes, undefined, get().palettes, get().looks).map((a) => a.id) : c.assetIds;
+      await get().copyAssets(ids, c.name);
+    },
+    copyAssets: async (ids, name) => {
       if (!ids.length) return;
-      const dest = await api.pickFolder(t("store.copyTo", { name: c.name }));
+      const dest = await api.pickFolder(t("store.copyTo", { name }));
       if (!dest) return;
       try {
         const r = await api.copyCollection(ids, dest);
