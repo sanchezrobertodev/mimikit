@@ -810,7 +810,11 @@ export const useStore = create<State>((set, get, store) => {
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
-    setFavorite: async (ids, favorite) => {
+    setFavorite: async (selection, favorite) => {
+      // Only invert what this edit changed. Recompute on Undo too, since files can disappear.
+      const wanted = new Set(selection);
+      const ids = get().assets.filter((a) => wanted.has(a.id) && a.favorite !== favorite).map((a) => a.id);
+      if (!ids.length) return;
       patchAssets(ids, (a) => ({ ...a, favorite }));
       if (!(await write(() => api.setFavorite(ids, favorite)))) return;
       get().showToast(
@@ -944,15 +948,20 @@ export const useStore = create<State>((set, get, store) => {
         set({ colSel: nid });
       });
     },
-    setInCollection: async (collection, ids, member) => {
-      const name = get().collections.find((c) => c.id === collection)?.name ?? t("store.unnamedCollection");
-      const rm = new Set(ids);
+    setInCollection: async (collection, selection, member) => {
+      const current = get().collections.find((c) => c.id === collection);
+      if (!current || current.rule) return;
+      const { name } = current;
+      const members = new Set(current.assetIds);
+      const wanted = new Set(selection);
+      const ids = get().assets.filter((a) => wanted.has(a.id) && members.has(a.id) !== member).map((a) => a.id);
+      if (!ids.length) return;
+      for (const id of ids) {
+        if (member) members.add(id);
+        else members.delete(id);
+      }
       set((s) => ({
-        collections: s.collections.map((c) =>
-          c.id !== collection
-            ? c
-            : { ...c, assetIds: member ? [...new Set([...c.assetIds, ...ids])] : c.assetIds.filter((id) => !rm.has(id)) },
-        ),
+        collections: s.collections.map((c) => (c.id === collection ? { ...c, assetIds: [...members] } : c)),
       }));
       if (!(await write(() => api.setInCollection(collection, ids, member)))) return;
       get().showToast(
