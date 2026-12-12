@@ -5,6 +5,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [0.16.1] - 2026-12-12
+
 ### Fixed
 
 - Undoing a bulk favorite or collection change now restores each asset's previous state. Assets that already
