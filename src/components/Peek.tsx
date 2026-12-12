@@ -356,8 +356,9 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
       <Label>{t("peek.collections.label")}</Label>
       {collections.map((c) => {
         const on = ids.every((id) => c.members.has(id));
+        const mixed = !on && ids.some((id) => c.members.has(id));
         return (
-          <button key={c.id} type="button" role="checkbox" aria-checked={on} onClick={() => void setInCollection(c.id, ids, !on)} className="flex items-center gap-2.5 py-1 text-left">
+          <button key={c.id} type="button" role="checkbox" aria-checked={mixed ? "mixed" : on} onClick={() => void setInCollection(c.id, ids, !on)} className="flex items-center gap-2.5 py-1 text-left">
             <span
               aria-hidden
               className={clsx(
@@ -365,7 +366,7 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
                 on ? "border-accent bg-accent text-accent-fg" : "border-line-x",
               )}
             >
-              {on ? "✓" : ""}
+              {on ? "✓" : mixed ? "−" : ""}
             </span>
             <span className="text-fg-2">{c.name}</span>
           </button>

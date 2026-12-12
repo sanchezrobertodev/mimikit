@@ -1,4 +1,8 @@
 {
+  "clearSelection": "Auswahl aufheben",
+  "favoriteAction": "Favorisieren",
+  "unfavoriteAction": "Favorit entfernen",
+  "copy": "Kopieren",
   "hidden": "{{count}} ausgeblendet",
   "clearHidden": "Ausgeblendete abwählen",
   "dragFailed": "Ziehen konnte nicht gestartet werden: {{error}}",

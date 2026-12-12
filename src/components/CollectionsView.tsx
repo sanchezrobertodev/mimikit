@@ -185,7 +185,7 @@ export function CollectionsView({ items, selected, groups, scopeAssets }: { item
           {all.length > 0 && <BrowseBar count={items.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
           <div className="min-h-0 flex-1">
             {items.length > 0 ? (
-              <AssetBrowser assets={items} groups={groups} />
+              <AssetBrowser assets={items} selected={selected} groups={groups} />
             ) : all.length > 0 ? (
               <Hint title={t("collectionsView.noMatch.title")} body={t("collectionsView.noMatch.body")}>
                 <Button onClick={s.clearFilters}>{t("collectionsView.noMatch.clear")}</Button>

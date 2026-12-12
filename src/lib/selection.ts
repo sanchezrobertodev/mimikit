@@ -12,3 +12,11 @@ export function resolveSelection(order: Asset[], selected: ReadonlySet<number>, 
 export function cardTargets(order: Asset[], selected: ReadonlySet<number>, card: Asset) {
   return selected.has(card.id) ? resolveSelection(order, selected, null).items : [card];
 }
+
+export function menuIndex(key: string, current: number, length: number) {
+  if (key === "Home") return 0;
+  if (key === "End") return length - 1;
+  if (key === "ArrowDown") return (current + 1) % length;
+  if (key === "ArrowUp") return (current + length - 1) % length;
+  return null;
+}

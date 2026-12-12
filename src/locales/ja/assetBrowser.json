@@ -1,4 +1,8 @@
 {
+  "clearSelection": "選択を解除",
+  "favoriteAction": "お気に入りに追加",
+  "unfavoriteAction": "お気に入りを解除",
+  "copy": "コピー",
   "hidden": "{{count}} 件非表示",
   "clearHidden": "非表示の選択を解除",
   "dragFailed": "ドラッグを開始できませんでした：{{error}}",

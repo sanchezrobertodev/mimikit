@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { cardTargets, resolveSelection } from "./selection.ts";
+import { cardTargets, menuIndex, resolveSelection } from "./selection.ts";
 import type { Asset } from "../types";
 
 const all = Array.from({ length: 11 }, (_, id) => ({ id }) as Asset);
@@ -16,4 +16,9 @@ assert.deepEqual(resolveSelection(visible, new Set(), 5).targets, []);
 assert.deepEqual(resolveSelection(visible, new Set(), 4).targets, [all[4]]);
 assert.deepEqual(resolveSelection([], selected, null).items, []);
 assert.equal(selected.size, 10);
+assert.equal(menuIndex("ArrowUp", 0, 4), 3);
+assert.equal(menuIndex("ArrowDown", 3, 4), 0);
+assert.equal(menuIndex("Home", 2, 4), 0);
+assert.equal(menuIndex("End", 1, 4), 3);
+assert.equal(menuIndex("Enter", 1, 4), null);
 console.log("selection: hidden targets, focus and card actions passed");
