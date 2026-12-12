@@ -31,6 +31,16 @@ CREATE TABLE IF NOT EXISTS asset_tags (
   PRIMARY KEY (asset_id, tag)
 );
 CREATE TABLE IF NOT EXISTS collections (id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+/* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
+   Keep new ids above deleted ones for this connection only. No migration of existing libraries. */
+CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER);
+INSERT INTO deleted_ids VALUES (0, 0);
+CREATE TEMP TRIGGER asset_deleted AFTER DELETE ON main.assets BEGIN
+  UPDATE deleted_ids SET asset = OLD.id WHERE asset < OLD.id;
+END;
+CREATE TEMP TRIGGER collection_deleted AFTER DELETE ON main.collections BEGIN
+  UPDATE deleted_ids SET collection = OLD.id WHERE collection < OLD.id;
+END;
 CREATE TABLE IF NOT EXISTS ignored_dups (hash TEXT PRIMARY KEY);
 CREATE TABLE IF NOT EXISTS collection_assets (
   collection_id INTEGER NOT NULL REFERENCES collections(id) ON DELETE CASCADE,
@@ -437,8 +447,12 @@ fn collection_name(conn: &Connection, name: &str, except: Option<i64>) -> std::r
 pub fn create_collection(conn: &Connection, name: &str, rule: Option<&Rule>) -> std::result::Result<i64, String> {
     let name = collection_name(conn, name, None)?;
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    tx.execute("INSERT INTO collections (name) VALUES (?1)", [&name])
-        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO collections (id, name)
+         SELECT max(collection, coalesce((SELECT max(id) FROM collections), 0)) + 1, ?1 FROM deleted_ids",
+        [&name],
+    )
+    .map_err(|e| e.to_string())?;
     let id = tx.last_insert_rowid();
     if let Some(rule) = rule {
         set_rule(&tx, id, rule)?;
@@ -594,6 +608,17 @@ mod tests {
                 .unwrap()
         };
         assert_eq!((dims("b.dds"), dims("g.dds")), (None::<i64>, Some(4)));
+    }
+
+    #[test]
+    fn undo_cannot_add_assets_to_a_replacement_collection() {
+        let conn = with_assets(1);
+        let old = create_collection(&conn, "Loot", None).unwrap();
+        conn.execute("DELETE FROM collections WHERE id = ?1", [old]).unwrap();
+        let new = create_collection(&conn, "Loot", None).unwrap();
+        assert_ne!(old, new);
+        assert!(set_in_collection(&conn, old, &[1], true).is_err());
+        assert!(collections(&conn).unwrap()[0].asset_ids.is_empty());
     }
 
     #[test]
