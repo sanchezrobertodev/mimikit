@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
-import { activeFilterCount, groupByFolder, matchesFilters, matchesQuery, MEANING_TOP, noFilters, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, visibleAssets, type Scope } from "./filter.ts";
+import { activeFilterCount, groupByFolder, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
 const day = 86_400_000;
@@ -131,11 +131,25 @@ assert.deepEqual(inCol({ query: "type:image" }), [1, 2]);
 assert.deepEqual(inCol({ filters: f({ minRating: 5 }) }), [1]);
 // Smart collections: members are whatever matches the saved search now; the current search narrows them further.
 const smart = (query: string, filters = {}) => ({ id: 2, name: "s", assetIds: [], rule: { query, filters } });
+// A relative date includes the exact cutoff. No asset or rule update is needed to age out.
+const recent = smart("", { days: 1 });
+const ordinary = { ...smart(""), id: 4 };
+const saved = [ordinary, recent];
+const recentAssets = [sprite, texture, { ...sound, mtime: now }];
+const at = (time: number) => smartMembers(saved, recentAssets, {}, null, null, time);
+assert.equal(nextSmartExpiry(saved, at(now)), now + 1);
+assert.deepEqual(at(now + 1).get(recent.id)?.map((a) => a.id), [3]);
+assert.equal(nextSmartExpiry(saved, at(now + 1)), now + day + 1);
+assert.equal(nextSmartExpiry(saved, at(now + day + 1)), null);
+assert.equal(nextSmartExpiry([ordinary], at(now)), null);
+
 const members = (c: ReturnType<typeof smart>, o: Partial<Scope> = {}) =>
   visibleAssets(all, scope({ view: "collections", collection: c, ...o }), null).map((a) => a.id);
 assert.deepEqual(members(smart("rating:>=3"), { kinds: ["audio"] }), []);
 assert.deepEqual(members(smart("rating:>=3"), { query: "type:image" }), [1, 2]);
 assert.deepEqual(members(smart("rating:>=3")), [1, 2]);
+assert.deepEqual(members(smart(""), { members: [] }), [], "a cached empty collection stays empty");
+assert.deepEqual(members(smart(""), { members: [texture, sound], kinds: ["image"] }), [2]);
 assert.deepEqual(members(smart("", { minRating: 5 })), [1]);
 assert.deepEqual(members(smart("type:image", { exts: ["tga"] })), [2]);
 assert.deepEqual(members(smart("note:loud"), { notes }), [3]);

@@ -22,7 +22,7 @@ import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, parseQuery, ruleLooks, rulesWantColors, visibleAssets } from "./lib/filter";
+import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers, visibleAssets } from "./lib/filter";
 import { parentOf } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
@@ -157,34 +157,53 @@ export default function App() {
   // Search by meaning or Find related: only scored images, best first.
   const meaning = s.meaningQuery?.scores ?? null;
   const related = s.meaningQuery?.id !== undefined;
-  const wantsColors = !!s.filters.color || parseQuery(s.query).colors.length > 0 || rulesWantColors(s.collections);
+  // The sidebar, Home, collection cards and open collection share one pass per saved search.
+  const colorRules = useMemo(() => rulesWantColors(s.collections), [s.collections]);
+  const lookRules = useMemo(() => ruleLooks(s.collections), [s.collections]);
+  const rulePalettes = colorRules ? s.palettes : null;
+  const ruleScores = lookRules.length ? s.looks : null;
+  const [dateRevision, refreshDates] = useState(0);
+  const smart = useMemo(
+    () => smartMembers(s.collections, s.assets, s.notes, rulePalettes, ruleScores),
+    [s.collections, s.assets, s.notes, rulePalettes, ruleScores, dateRevision],
+  );
+  useEffect(() => {
+    const expiry = nextSmartExpiry(s.collections, smart);
+    if (expiry === null) return;
+    // Long windows can exceed the browser's signed 32-bit timer limit.
+    const timer = window.setTimeout(() => refreshDates((n) => n + 1), Math.min(expiry - Date.now(), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [s.collections, smart]);
+  const wantsColors = !!s.filters.color || parseQuery(s.query).colors.length > 0 || colorRules;
   // Colours only matter to a colour filter; otherwise their updates during an analysis pass mustn't re-sort the list.
   const palettes = wantsColors ? s.palettes : null;
   // `looks:` words in the search and in smart collections (the sidebar counts them all), scored once each.
-  const looksKey = JSON.stringify([...parseQuery(s.query).looks, ...ruleLooks(s.collections)]);
+  const looksKey = JSON.stringify([...parseQuery(s.query).looks, ...lookRules]);
   const meaningOn = s.meaning.on && s.meaning.installed;
   useEffect(() => {
     const st = useStore.getState();
     st.resolveLooks("window", JSON.parse(looksKey)).catch(st.setError);
   }, [looksKey, meaningOn]);
   const looks = looksKey !== "[]" ? s.looks : null;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, notes: s.notes, similar, meaning, related, palettes, looks };
+  const browse = s.view === "library" || s.view === "favorites";
+  const navigable = browse || s.view === "collections";
+  const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
+  const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
+  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, meaning, related, palettes, looks };
   const visible = useMemo(
-    () => visibleAssets(s.assets, scope, s.sort),
+    () => showResults ? visibleAssets(s.assets, scope, navigable ? s.sort : null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, s.notes, s.sort, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, meaning, related, palettes, looks],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
-    () => visibleAssets(s.assets, { ...scope, kinds: [] }, null),
+    () => showResults ? visibleAssets(s.assets, { ...scope, kinds: [] }, null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, s.notes, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, meaning, related, palettes, looks],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
   }, [wantsColors]);
-  const browse = s.view === "library" || s.view === "favorites";
-  const navigable = browse || s.view === "collections";
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
   const groups = useMemo(
@@ -359,7 +378,7 @@ export default function App() {
       >
         {t("app.skipToAssets")}
       </button>
-      <Sidebar />
+      <Sidebar smart={smart} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header />
@@ -409,9 +428,9 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
-          {s.view === "home" && s.roots.length > 0 && <HomeView />}
+          {s.view === "home" && s.roots.length > 0 && <HomeView smart={smart} />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
           {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (

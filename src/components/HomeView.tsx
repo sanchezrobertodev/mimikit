@@ -3,7 +3,6 @@ import clsx from "clsx";
 import { ArrowRight, Copy, Folder, ImageOff, LayoutGrid, Search, Sparkles, Tag, Unplug, X } from "lucide-react";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import changelog from "../../CHANGELOG.md?raw";
-import { ruleLooks, rulesWantColors, smartMembers } from "../lib/filter";
 import { baseName, rootLabel } from "../lib/format";
 import { ago, bytes, kindLabel, num } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -92,7 +91,7 @@ function News() {
 }
 
 /** The start page: search, where you were, what the library holds, what changed and what needs a look. */
-export function HomeView() {
+export function HomeView({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const s = useStore();
   const rootName = (id: number) => rootLabel(s.roots, id);
 
@@ -114,11 +113,7 @@ export function HomeView() {
     return { total, kinds, recent, favorites, topTags, untagged };
   }, [s.assets]);
 
-  // Only the four collections shown; colours only when a rule needs them, as in the sidebar.
-  const shown = useMemo(() => s.collections.slice(0, 4), [s.collections]);
-  const palettes = rulesWantColors(shown) ? s.palettes : null;
-  const looks = ruleLooks(shown).length ? s.looks : null;
-  const smart = useMemo(() => smartMembers(shown, s.assets, s.notes, palettes, looks), [shown, s.assets, s.notes, palettes, looks]);
+  const shown = s.collections.slice(0, 4);
   const byId = useMemo(() => new Map(s.assets.map((a) => [a.id, a])), [s.assets]);
   // A folder emptied or deleted since it was opened isn't worth going back to.
   const folders = s.recentFolders
