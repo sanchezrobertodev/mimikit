@@ -60,6 +60,18 @@ async function undo(viaToast = false) {
   await setImmediate();
 }
 
+test("opening the displayed asset in full screen preserves the entire selection", () => {
+  state().select(1);
+  state().setSelected([1, 2]);
+  // A filter hides the active asset, so the panel displays asset 2.
+  state().setFull(true, 2);
+  assert.equal(state().activeId, 2);
+  assert.equal(state().full, true);
+  state().setFull(false);
+  assert.equal(state().peek, true);
+  assert.deepEqual([...state().selected], [1, 2]);
+});
+
 for (const value of [true, false]) {
   const changed = value ? 2 : 1;
   test(`favorite=${value} restores a mixed selection via keyboard Undo`, async () => {

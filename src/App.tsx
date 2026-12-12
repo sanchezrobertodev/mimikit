@@ -22,11 +22,12 @@ import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, parseQuery, ruleLooks, rulesWantColors, visibleAssets } from "./lib/filter";
+import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers, visibleAssets } from "./lib/filter";
 import { parentOf } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
+import { resolveSelection } from "./lib/selection";
 import { t } from "./lib/i18n";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
 import { isMac, shortcut } from "./lib/shortcuts";
@@ -67,7 +68,7 @@ function Toast() {
   const { toast, dismissToast, holdToast, undo } = useStore();
   // Always mounted, so screen readers announce each message as it appears.
   return (
-    <div aria-live={toast?.error ? "assertive" : "polite"} className="pointer-events-none absolute inset-x-0 bottom-6 z-[80] flex justify-center">
+    <div aria-live={toast?.error ? "assertive" : "polite"} className="pointer-events-none absolute inset-x-0 bottom-[72px] z-[80] flex justify-center">
       {toast && (
         <div
           key={toast.id}
@@ -156,34 +157,53 @@ export default function App() {
   // Search by meaning or Find related: only scored images, best first.
   const meaning = s.meaningQuery?.scores ?? null;
   const related = s.meaningQuery?.id !== undefined;
-  const wantsColors = !!s.filters.color || parseQuery(s.query).colors.length > 0 || rulesWantColors(s.collections);
+  // The sidebar, Home, collection cards and open collection share one pass per saved search.
+  const colorRules = useMemo(() => rulesWantColors(s.collections), [s.collections]);
+  const lookRules = useMemo(() => ruleLooks(s.collections), [s.collections]);
+  const rulePalettes = colorRules ? s.palettes : null;
+  const ruleScores = lookRules.length ? s.looks : null;
+  const [dateRevision, refreshDates] = useState(0);
+  const smart = useMemo(
+    () => smartMembers(s.collections, s.assets, s.notes, rulePalettes, ruleScores),
+    [s.collections, s.assets, s.notes, rulePalettes, ruleScores, dateRevision],
+  );
+  useEffect(() => {
+    const expiry = nextSmartExpiry(s.collections, smart);
+    if (expiry === null) return;
+    // Long windows can exceed the browser's signed 32-bit timer limit.
+    const timer = window.setTimeout(() => refreshDates((n) => n + 1), Math.min(expiry - Date.now(), 2_147_483_647));
+    return () => window.clearTimeout(timer);
+  }, [s.collections, smart]);
+  const wantsColors = !!s.filters.color || parseQuery(s.query).colors.length > 0 || colorRules;
   // Colours only matter to a colour filter; otherwise their updates during an analysis pass mustn't re-sort the list.
   const palettes = wantsColors ? s.palettes : null;
   // `looks:` words in the search and in smart collections (the sidebar counts them all), scored once each.
-  const looksKey = JSON.stringify([...parseQuery(s.query).looks, ...ruleLooks(s.collections)]);
+  const looksKey = JSON.stringify([...parseQuery(s.query).looks, ...lookRules]);
   const meaningOn = s.meaning.on && s.meaning.installed;
   useEffect(() => {
     const st = useStore.getState();
     st.resolveLooks("window", JSON.parse(looksKey)).catch(st.setError);
   }, [looksKey, meaningOn]);
   const looks = looksKey !== "[]" ? s.looks : null;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, notes: s.notes, similar, meaning, related, palettes, looks };
+  const browse = s.view === "library" || s.view === "favorites";
+  const navigable = browse || s.view === "collections";
+  const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
+  const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
+  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, meaning, related, palettes, looks };
   const visible = useMemo(
-    () => visibleAssets(s.assets, scope, s.sort),
+    () => showResults ? visibleAssets(s.assets, scope, navigable ? s.sort : null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, s.notes, s.sort, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, meaning, related, palettes, looks],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
-    () => visibleAssets(s.assets, { ...scope, kinds: [] }, null),
+    () => showResults ? visibleAssets(s.assets, { ...scope, kinds: [] }, null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, s.notes, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, meaning, related, palettes, looks],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
   }, [wantsColors]);
-  const browse = s.view === "library" || s.view === "favorites";
-  const navigable = browse || s.view === "collections";
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
   const groups = useMemo(
@@ -197,10 +217,15 @@ export default function App() {
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
   const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
-  const active = s.assets.find((a) => a.id === s.activeId) ?? null;
+  const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
+  const active = selection.active;
+  const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];
+  useEffect(() => {
+    if (s.full && !active) s.setFull(false);
+  }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const peekOn = s.peek && !!active && (navigable || s.full);
+  const peekOn = s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
   const lastView = useRef(s.view);
@@ -278,21 +303,27 @@ export default function App() {
       }
       if ((!navigable && !st.full) || ownsKey(e.target, e.key)) return;
       const i = order.findIndex((a) => a.id === st.activeId);
-      const ensureActive = () => {
-        if (st.activeId === null && order.length) st.select(order[0].id);
-        return st.activeId !== null || order.length > 0;
+      const selectFirstIfEmpty = () => {
+        // A filtered-out selection is still a selection. Never replace it to open a preview.
+        if (st.selected.size || !order.length) return false;
+        if (i < 0) st.select(order[0].id);
+        return true;
       };
       if (e.key === " " && (e.ctrlKey || e.metaKey) && !st.full) {
         e.preventDefault();
-        if (st.activeId === null) ensureActive();
+        if (i < 0 || st.activeId === null) selectFirstIfEmpty();
         else st.select(st.activeId, "toggle");
       } else if (e.key === " ") {
         e.preventDefault();
         if (st.full) st.setFull(false);
-        else if (ensureActive()) st.setPeek(!st.peek);
+        else if (details || selectFirstIfEmpty()) {
+          if (details && !active) useStore.setState({ activeId: details.id });
+          st.setPeek(!peekOn);
+        }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (ensureActive()) st.setFull(true);
+        if (details) st.setFull(true, details.id);
+        else if (selectFirstIfEmpty()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
@@ -315,12 +346,10 @@ export default function App() {
           st.select(next);
         }
       } else if (letter(e) === "f" && !e.ctrlKey && !e.metaKey) {
-        const ids = st.selected.size ? [...st.selected] : st.activeId !== null ? [st.activeId] : [];
-        const want = new Set(ids);
-        const items = st.assets.filter((a) => want.has(a.id));
-        if (items.length) void st.setFavorite(ids, !items.every((a) => a.favorite));
+        const items = st.full && active ? [active] : selection.targets;
+        if (items.length) void st.setFavorite(items.map((a) => a.id), !items.every((a) => a.favorite));
       } else if (digit(e) !== null && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const ids = st.selected.size ? [...st.selected] : st.activeId !== null ? [st.activeId] : [];
+        const ids = st.full && active ? [active.id] : selection.targets.map((a) => a.id);
         if (ids.length) void st.setRating(ids, digit(e)!);
       } else if (letter(e) === "a" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
@@ -329,7 +358,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable]);
+  }, [order, groups, navigable, selection, active, details, peekOn]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!meaning;
@@ -351,10 +380,19 @@ export default function App() {
       >
         {t("app.skipToAssets")}
       </button>
-      <Sidebar />
+      <Sidebar smart={smart} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header />
+          {navigable && selection.hidden > 0 && (
+            <div className="flex items-center gap-3 border-b border-line px-7 py-1 text-xs text-muted">
+              <span role="status">{t("assetBrowser.hidden", { count: selection.hidden })}</span>
+              <Button size="sm" variant="ghost" onClick={() => {
+                s.setSelected(selection.items.map((a) => a.id));
+                focusAssets();
+              }}>{t("assetBrowser.clearHidden")}</Button>
+            </div>
+          )}
           {(browse || s.view === "home" || s.view === "insights" || s.view === "ai" || s.view === "duplicates") && !s.roots.length && (
             <div className="min-h-0 flex-1">
               <Welcome />
@@ -365,7 +403,7 @@ export default function App() {
               <BrowseBar count={visible.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />
               <div className="min-h-0 flex-1">
                 {visible.length ? (
-                  <AssetBrowser assets={order} groups={groups} />
+                  <AssetBrowser assets={order} selected={selection.items} groups={groups} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.folder && !s.subfolders && !hasDirectFiles ? (
@@ -392,12 +430,12 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView items={order} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
-          {s.view === "home" && s.roots.length > 0 && <HomeView />}
+          {s.view === "home" && s.roots.length > 0 && <HomeView smart={smart} />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
-          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && (
+          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
             <div className="pointer-events-none absolute bottom-3.5 left-[calc(var(--sidebar-w)+16px)] z-[5] flex h-[30px] max-w-[calc(100%-var(--sidebar-w)-32px)] flex-wrap content-start items-center gap-x-3.5 gap-y-4 overflow-hidden rounded-[9px] border border-line-soft bg-bg/90 px-3 py-1.5 text-xs whitespace-nowrap text-faint">
               <span>
@@ -412,7 +450,7 @@ export default function App() {
           )}
           <ScanStatus />
         </main>
-        {peekOn && <Peek list={order} />}
+        {peekOn && <Peek list={order} selectedAssets={selection.items} asset={details} />}
       </div>
 
       {s.full && active && <FullView list={order} />}

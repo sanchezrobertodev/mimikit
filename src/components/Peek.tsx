@@ -356,8 +356,9 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
       <Label>{t("peek.collections.label")}</Label>
       {collections.map((c) => {
         const on = ids.every((id) => c.members.has(id));
+        const mixed = !on && ids.some((id) => c.members.has(id));
         return (
-          <button key={c.id} type="button" role="checkbox" aria-checked={on} onClick={() => void setInCollection(c.id, ids, !on)} className="flex items-center gap-2.5 py-1 text-left">
+          <button key={c.id} type="button" role="checkbox" aria-checked={mixed ? "mixed" : on} onClick={() => void setInCollection(c.id, ids, !on)} className="flex items-center gap-2.5 py-1 text-left">
             <span
               aria-hidden
               className={clsx(
@@ -365,7 +366,7 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
                 on ? "border-accent bg-accent text-accent-fg" : "border-line-x",
               )}
             >
-              {on ? "✓" : ""}
+              {on ? "✓" : mixed ? "−" : ""}
             </span>
             <span className="text-fg-2">{c.name}</span>
           </button>
@@ -380,10 +381,8 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
   );
 }
 
-export function Peek({ list }: { list: Asset[] }) {
+export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset: Asset; selectedAssets: Asset[] }) {
   const s = useStore();
-  const selectedAssets = useMemo(() => s.assets.filter((a) => s.selected.has(a.id)), [s.assets, s.selected]);
-  const a = s.assets.find((x) => x.id === s.activeId);
   // Closing the panel (Esc) while focus is in it hands focus back to the asset list instead of dropping it.
   useEffect(
     () => () => {
@@ -391,7 +390,6 @@ export function Peek({ list }: { list: Asset[] }) {
     },
     [],
   );
-  if (!a) return null;
   const multi = selectedAssets.length > 1;
   const mixedRating = selectedAssets.some((x) => x.rating !== selectedAssets[0].rating);
   const sharedRating = multi && !mixedRating ? selectedAssets[0].rating : 0;
@@ -408,7 +406,7 @@ export function Peek({ list }: { list: Asset[] }) {
           <ArrowRight className="size-4" />
         </IconButton>
         <span className="ml-1 font-mono text-xs text-faint">{i >= 0 ? t("peek.position", { index: i + 1, total: list.length }) : ""}</span>
-        <Button size="sm" className="ml-auto" onClick={() => s.setFull(true)}>
+        <Button size="sm" className="ml-auto" onClick={() => s.setFull(true, a.id)}>
           {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
         </Button>
         <IconButton label={t("peek.close", { key: shortcut("back").keys })} onClick={() => s.setPeek(false)}>
@@ -443,7 +441,7 @@ export function Peek({ list }: { list: Asset[] }) {
       ) : (
         <>
           <div
-            onDoubleClick={() => s.setFull(true)}
+            onDoubleClick={() => s.setFull(true, a.id)}
             className={clsx("flex h-[250px] flex-none items-center justify-center border-b border-line-soft px-[22px] py-4", a.kind === "image" ? "checker" : "bg-bg")}
           >
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}

@@ -33,7 +33,6 @@ import { TaggingProgress } from "./SuggestTags";
 import { UpdateNotice } from "./AppUpdate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { ruleLooks, rulesWantColors, smartMembers } from "../lib/filter";
 import { treeFor, type FolderNode } from "../lib/folders";
 import { baseName, rootLabel } from "../lib/format";
 import { bytes, kindLabel, num } from "../lib/fmt";
@@ -42,7 +41,7 @@ import type { Theme } from "../lib/prefs";
 import { shortcut } from "../lib/shortcuts";
 import { themeName } from "../lib/themes";
 import { sidebarRail, useStore } from "../store";
-import { KINDS, type ViewName } from "../types";
+import { KINDS, type Asset, type ViewName } from "../types";
 import { api } from "../api";
 import { Beta, Button, IconButton, Label, Modal, T } from "./ui";
 import logo24 from "../../icon/24.png";
@@ -133,7 +132,7 @@ function Row({ active, onClick, title, children, trailing }: { active: boolean; 
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const s = useStore();
   const { favorites, byKind, total } = useMemo(() => {
     const byKind = new Map<string, number>();
@@ -146,10 +145,6 @@ export function Sidebar() {
     }
     return { favorites, byKind, total };
   }, [s.assets]);
-  // Colours only matter to a colour rule; otherwise each batch of analysed images would recount every collection.
-  const palettes = rulesWantColors(s.collections) ? s.palettes : null;
-  const looks = ruleLooks(s.collections).length ? s.looks : null;
-  const smart = useMemo(() => smartMembers(s.collections, s.assets, s.notes, palettes, looks), [s.collections, s.assets, s.notes, palettes, looks]);
 
   const nav: { view: ViewName; label: string; icon: LucideIcon; count?: number; badge?: number; beta?: boolean }[] = [
     { view: "home", label: t("sidebar.home"), icon: House },

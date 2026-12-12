@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
-import { noFilters, parseQuery, ruleMembers, type Filters, type Looks } from "./lib/filter";
+import { noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
 import { ancestorKeys } from "./lib/folders";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
@@ -135,7 +135,7 @@ interface State extends Prefs {
   select: (id: number, mode?: "replace" | "toggle" | "range", order?: number[]) => void;
   setSelected: (ids: number[]) => void;
   setPeek: (open: boolean) => void;
-  setFull: (open: boolean) => void;
+  setFull: (open: boolean, assetId?: number) => void;
   setPalette: (open: boolean) => void;
   setModal: (modal: State["modal"]) => void;
   setFavorite: (ids: number[], favorite: boolean) => Promise<void>;
@@ -158,7 +158,6 @@ interface State extends Prefs {
   renameCollection: (id: number, name: string) => Promise<boolean>;
   deleteCollection: (id: number) => Promise<void>;
   setInCollection: (collection: number, ids: number[], member: boolean) => Promise<void>;
-  copyCollection: (id: number) => Promise<void>;
   findDuplicates: () => Promise<void>;
   ignoreDuplicate: (hash: string) => Promise<void>;
   trashDuplicates: (keep: number, remove: number[]) => Promise<void>;
@@ -806,7 +805,10 @@ export const useStore = create<State>((set, get, store) => {
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
     setPeek: (peek) => set((s) => ({ peek: peek && s.activeId !== null, full: peek && s.full })),
-    setFull: (full) => set((s) => ({ full: full && s.activeId !== null, peek: s.peek || full })),
+    setFull: (full, assetId) => set((s) => {
+      const activeId = assetId ?? s.activeId;
+      return { activeId, full: full && activeId !== null, peek: s.peek || full };
+    }),
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
@@ -970,24 +972,6 @@ export const useStore = create<State>((set, get, store) => {
           : about(ids, "store.removedFrom", "store.removedFromCount", { collection: name }),
         () => get().setInCollection(collection, ids, !member),
       );
-    },
-    copyCollection: async (id) => {
-      const c = get().collections.find((x) => x.id === id);
-      if (!c) return;
-      const ids = c.rule ? ruleMembers(c.rule, get().assets, get().notes, undefined, get().palettes, get().looks).map((a) => a.id) : c.assetIds;
-      if (!ids.length) return;
-      const dest = await api.pickFolder(t("store.copyTo", { name: c.name }));
-      if (!dest) return;
-      try {
-        const r = await api.copyCollection(ids, dest);
-        if (r.failed.length)
-          get().setError(
-            t("store.copyFailed", { copied: t("store.copiedPart", { count: r.copied }), count: r.failed.length, errors: r.failed.slice(0, 3).join("; ") }),
-          );
-        else get().showToast(t("store.copied", { count: r.copied, folder: dest }));
-      } catch (e) {
-        get().setError(e);
-      }
     },
 
     findDuplicates: async () => {

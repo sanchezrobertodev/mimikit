@@ -1,9 +1,10 @@
 import clsx from "clsx";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
 import type { Group } from "../lib/filter";
 import { folderOf } from "../lib/format";
+import { cardTargets } from "../lib/selection";
 import { ago, bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { reducedMotion, type SortKey } from "../lib/prefs";
@@ -12,6 +13,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
+import { AssetActions } from "./AssetActions";
 import { KindPill, ThumbBadges } from "./ui";
 
 const GAP = 16;
@@ -27,7 +29,7 @@ let dragIcon: Promise<string> | null = null;
 async function dragOut(e: DragEvent, asset: Asset, all: Asset[]) {
   e.preventDefault();
   const { selected } = useStore.getState();
-  const items = selected.has(asset.id) ? all.filter((a) => selected.has(a.id)) : [asset];
+  const items = cardTargets(all, selected, asset);
   dragIcon ??= api.dragIcon();
   const icon = (await thumbnailFor(asset)) ?? (await dragIcon);
   try {
@@ -65,11 +67,13 @@ function hoverPlay(a: Asset | null) {
 }
 
 function useHandlers(assets: Asset[]) {
-  const { select, setPeek, setFull } = useStore();
+  const select = useStore((s) => s.select);
+  const setPeek = useStore((s) => s.setPeek);
+  const setFull = useStore((s) => s.setFull);
   return (a: Asset) => ({
     onClick: (e: MouseEvent) => {
       const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "replace";
-      select(a.id, mode, assets.map((x) => x.id));
+      select(a.id, mode, mode === "range" ? assets.map((x) => x.id) : undefined);
       if (mode === "replace") setPeek(true);
     },
     onDoubleClick: () => {
@@ -137,12 +141,15 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 }
 
 /** `assets` is the display order (already grouped); `groups` is null when not grouping by folder. */
-export function AssetBrowser({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
-  return layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />;
-}
-
+  return (
+    <AssetActions order={assets} selected={selected}>
+      {layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />}
+    </AssetActions>
+  );
+});
 
 function GroupHead({ group }: { group: Group }) {
   return (
@@ -176,7 +183,11 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
 function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const { thumbSize, selected, activeId, peek, pixelated } = useStore();
+  const thumbSize = useStore((s) => s.thumbSize);
+  const selected = useStore((s) => s.selected);
+  const activeId = useStore((s) => s.activeId);
+  const peek = useStore((s) => s.peek);
+  const pixelated = useStore((s) => s.pixelated);
   const handlers = useHandlers(assets);
   // Where the active asset sat on screen before a reflow (the side panel opening, the size slider), so it stays there.
   const anchor = useRef<{ id: number; top: number } | null>(null);
@@ -260,7 +271,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
               ) : (
                 <div className="flex" style={{ gap: GAP }}>
                   {l.items.map((a) => {
-                    const isSel = selected.has(a.id) || (a.id === activeId && peek);
+                    const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
                     return (
                       <div
                         key={a.id}
@@ -327,7 +338,10 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
 
 function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { selected, activeId, peek, pixelated } = useStore();
+  const selected = useStore((s) => s.selected);
+  const activeId = useStore((s) => s.activeId);
+  const peek = useStore((s) => s.peek);
+  const pixelated = useStore((s) => s.pixelated);
   const handlers = useHandlers(assets);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const order = assets;
@@ -379,7 +393,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                 </div>
               );
             const a = l.items[0];
-            const isSel = selected.has(a.id) || (a.id === activeId && peek);
+            const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
             return (
               <div
                 key={row.key}
