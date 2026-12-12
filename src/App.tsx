@@ -301,7 +301,8 @@ export default function App() {
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (ensureActive()) st.setFull(true);
+        if (details) st.setFull(true, details.id);
+        else if (!st.selected.size && ensureActive()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;

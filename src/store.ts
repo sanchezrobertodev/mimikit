@@ -135,7 +135,7 @@ interface State extends Prefs {
   select: (id: number, mode?: "replace" | "toggle" | "range", order?: number[]) => void;
   setSelected: (ids: number[]) => void;
   setPeek: (open: boolean) => void;
-  setFull: (open: boolean) => void;
+  setFull: (open: boolean, assetId?: number) => void;
   setPalette: (open: boolean) => void;
   setModal: (modal: State["modal"]) => void;
   setFavorite: (ids: number[], favorite: boolean) => Promise<void>;
@@ -806,7 +806,10 @@ export const useStore = create<State>((set, get, store) => {
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
     setPeek: (peek) => set((s) => ({ peek: peek && s.activeId !== null, full: peek && s.full })),
-    setFull: (full) => set((s) => ({ full: full && s.activeId !== null, peek: s.peek || full })),
+    setFull: (full, assetId) => set((s) => {
+      const activeId = assetId ?? s.activeId;
+      return { activeId, full: full && activeId !== null, peek: s.peek || full };
+    }),
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
