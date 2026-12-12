@@ -1,4 +1,11 @@
 {
+  "visible": "Visibles",
+  "entire": "Colección completa",
+  "preserve": "Conservar carpetas",
+  "renamed": "{{count}} renombrados",
+  "missing": "{{count}} no disponibles",
+  "stale": "La lista cambió. Revisa la vista previa actualizada.",
+  "more": "Ver más",
   "clearSelection": "Borrar selección",
   "favoriteAction": "Marcar favorito",
   "unfavoriteAction": "Quitar favorito",

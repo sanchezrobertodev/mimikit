@@ -1,4 +1,11 @@
 {
+  "visible": "Visible",
+  "entire": "Entire collection",
+  "preserve": "Preserve folders",
+  "renamed": "{{count}} renamed",
+  "missing": "{{count}} unavailable",
+  "stale": "The file list changed. Review the updated preview.",
+  "more": "Show more",
   "clearSelection": "Clear selection",
   "favoriteAction": "Favorite",
   "unfavoriteAction": "Unfavorite",

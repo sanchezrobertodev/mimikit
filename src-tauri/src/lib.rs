@@ -5,6 +5,7 @@ mod audio;
 mod backup;
 mod blend;
 mod bridge;
+mod copy;
 mod db;
 mod dupes;
 mod kind;
@@ -713,43 +714,36 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap()
 }
 
-fn copy_into(files: &[Asset], dest: &Path) -> (usize, Vec<String>) {
-    let mut failed = Vec::new();
-    let mut copied = 0;
-    for a in files {
-        let target = free_path(dest, &a.name);
-        let r = std::fs::File::open(&a.path).and_then(|mut src| {
-            let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&target)?;
-            std::io::copy(&mut src, &mut out)
-        });
-        match r {
-            Ok(_) => copied += 1,
-            Err(e) => failed.push(format!("{}: {e}", a.name)),
-        }
-    }
-    (copied, failed)
-}
-
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CopyResult {
-    copied: usize,
-    failed: Vec<String>,
-}
-
-/// Copies a collection's files (`ids`: the UI knows a smart collection's members) into `dest`. Originals are only read;
-/// existing files in `dest` are never replaced.
 #[tauri::command]
-async fn copy_collection(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> Result<CopyResult, String> {
-    let dest = PathBuf::from(dest);
-    if !dest.is_dir() {
-        return Err(format!("{} is not a folder.", dest.display()));
-    }
+async fn preview_copy(
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    dest: String,
+    tree: bool,
+) -> Result<copy::Plan, String> {
     let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
-    let (copied, failed) = tauri::async_runtime::spawn_blocking(move || copy_into(&files, &dest))
+    tauri::async_runtime::spawn_blocking(move || copy::plan(&files, &ids, Path::new(&dest), tree))
         .await
-        .map_err(err)?;
-    Ok(CopyResult { copied, failed })
+        .map_err(err)?
+}
+
+/// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
+#[tauri::command]
+async fn copy_collection(
+    state: State<'_, AppState>,
+    ids: Vec<i64>,
+    dest: String,
+    tree: Option<bool>,
+    token: Option<String>,
+) -> Result<copy::ResultSummary, String> {
+    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = Path::new(&dest);
+        let plan = copy::plan(&files, &ids, dest, tree.unwrap_or(false))?;
+        copy::execute(plan, dest, token)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// The files an export wrote and the frames that failed.
@@ -1170,6 +1164,7 @@ pub fn run() {
             set_duplicate_ignored,
             trash_duplicates,
             rename_collection,
+            preview_copy,
             copy_collection,
             export_frames,
             reveal,
@@ -1246,11 +1241,49 @@ mod tests {
             channels: None,
             bits: None,
         };
-        let (copied, failed) = super::copy_into(&[a.clone(), a], &dest);
-        assert_eq!((copied, failed.len()), (2, 0));
+        let files = [
+            a.clone(),
+            crate::db::Asset {
+                id: 2,
+                root_id: 2,
+                ..a.clone()
+            },
+        ];
+        let plan = super::copy::plan(&files, &[1, 2, 404], &dest, false).unwrap();
+        let result = super::copy::execute(plan, &dest, None).unwrap();
+        assert_eq!((result.copied, result.failed.len()), (2, 1));
         assert_eq!(std::fs::read_to_string(dest.join("hero.png")).unwrap(), "old");
         assert_eq!(std::fs::read_to_string(dest.join("hero (2).png")).unwrap(), "new");
         assert!(dest.join("hero (3).png").exists());
+
+        let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
+        let token = plan.token.clone();
+        assert!(!dest.join("src (1)").exists());
+        assert!(super::copy::execute(plan, &dest, Some("stale".into())).is_err());
+        let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
+        let result = super::copy::execute(plan, &dest, Some(token)).unwrap();
+        assert_eq!(result.copied, 2);
+        for id in [1, 2] {
+            assert_eq!(
+                std::fs::read_to_string(dest.join(format!("src ({id})/hero.png"))).unwrap(),
+                "new"
+            );
+        }
+
+        let plan = super::copy::plan(&files, &[1], &dest, false).unwrap();
+        std::fs::write(src.join("hero.png"), "changed").unwrap();
+        let result = super::copy::execute(plan, &dest, None).unwrap();
+        assert_eq!(result.failed.len(), 1);
+        assert!(!dest.join("hero (4).png").exists());
+
+        let unsafe_path = crate::db::Asset {
+            rel_path: "../escape.png".into(),
+            size: 7,
+            ..a
+        };
+        let plan = super::copy::plan(&[unsafe_path], &[1], &dest, true).unwrap();
+        assert_eq!(super::copy::execute(plan, &dest, None).unwrap().copied, 0);
+        assert!(!dir.path().join("escape.png").exists());
     }
 
     #[test]

@@ -6,10 +6,11 @@ import { menuIndex, resolveSelection } from "../lib/selection";
 import { useStore } from "../store";
 import type { Asset } from "../types";
 import { CollectionChecks, revealAsset, TagEditor } from "./Peek";
+import { CopyDialog } from "./CopyDialog";
 import { Button, focusAssets, IconButton, Modal } from "./ui";
 
 type Position = { x: number; y: number };
-type Editor = "tags" | "collections";
+type Editor = "tags" | "collections" | "copy";
 
 /** Keep the menu inside the window, including after a right click on the bottom row. */
 function Menu({ at, close, children }: { at: Position; close: () => void; children: ReactNode }) {
@@ -62,7 +63,7 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
       run: () => void useStore.getState().setFavorite(ids, !all) },
     { icon: Tags, label: t("peek.tags.label"), run: () => setEditor("tags") },
     { icon: Layers, label: t("peek.collections.label"), run: () => setEditor("collections") },
-    { icon: Copy, label: t("assetBrowser.copy"), run: () => void useStore.getState().copyAssets(ids, count) },
+    { icon: Copy, label: t("assetBrowser.copy"), run: () => setEditor("copy") },
   ];
   const buttons = (popup: boolean) => actions.map(({ icon: Icon, label, run }) => (
     <Button key={label} size="sm" variant="ghost" role={popup ? "menuitem" : undefined} title={label} aria-label={label}
@@ -119,7 +120,8 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
           </Button>}
         </Menu>
       )}
-      {editor && ids.length > 0 && (
+      {editor === "copy" && <CopyDialog selected={selected} close={() => setEditor(null)} />}
+      {editor && editor !== "copy" && ids.length > 0 && (
         <Modal title={count} onClose={() => setEditor(null)}>
           {editor === "tags" ? <TagEditor items={selected} /> : <CollectionChecks items={selected} />}
         </Modal>
