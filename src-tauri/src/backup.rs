@@ -55,12 +55,16 @@ fn check_library(path: &Path) -> Result<(), String> {
         return Err("it isn't a Mimikit library, or it's damaged".into());
     }
     drop(conn);
-    let conn = crate::db::open(path).map_err(|e| e.to_string())?;
-    conn.execute_batch(crate::analysis::SCHEMA).map_err(|e| e.to_string())?;
-    crate::db::roots(&conn).map_err(|e| e.to_string())?;
+    let conn = crate::db::open_library(path, None)?;
+    crate::db::validate(&conn).map_err(crate::err)?;
     crate::db::assets(&conn, None).map_err(|e| e.to_string())?;
-    crate::db::ignored_folders(&conn).map_err(|e| e.to_string())?;
     Ok(())
+}
+
+/// Kept separately from the five rolling backups. A failed backup aborts the upgrade.
+pub fn before_upgrade(conn: &Connection, dir: &Path) -> Result<(), String> {
+    let dest = crate::free_path(dir, &format!("before-upgrade-{}.db", stamp(conn)?));
+    vacuum_into(conn, &dest)
 }
 
 /// Saves a copy of the library at `db` into `dir`, next to anything already there. Returns the new file.
@@ -97,6 +101,7 @@ pub fn auto(db: &Path, dir: &Path) -> Result<(), String> {
 pub fn stage(src: &Path, pending: &Path) -> Result<(), String> {
     let refused = || "That file isn't a Mimikit backup, or it's damaged.".to_string();
     let conn = read_only(src).map_err(|_| refused())?;
+    crate::db::schema_version(&conn)?;
     // Fails on a file that isn't SQLite at all, so it gets this message rather than a copy error.
     conn.query_row("SELECT count(*) FROM sqlite_master", [], |r| r.get::<_, i64>(0))
         .map_err(|_| refused())?;
@@ -117,6 +122,10 @@ pub fn stage(src: &Path, pending: &Path) -> Result<(), String> {
 pub fn apply_pending(db: &Path, pending: &Path, dir: &Path) -> Result<bool, String> {
     if !pending.exists() {
         return Ok(false);
+    }
+    // Never replace a newer live library, even with a valid older staged backup.
+    if db.exists() {
+        crate::db::schema_version(&read_only(db)?)?;
     }
     let result = (|| {
         check_library(pending)
@@ -144,6 +153,66 @@ mod tests {
         let conn = Connection::open(path).unwrap();
         let mut stmt = conn.prepare("SELECT path FROM roots").unwrap();
         stmt.query_map([], |r| r.get(0)).unwrap().map(|r| r.unwrap()).collect()
+    }
+
+    #[test]
+    fn legacy_upgrade_backs_up_once_and_restores_from_an_unmodified_source() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        // Unversioned library with the original fields and a manual collection.
+        let legacy = Connection::open(&live).unwrap();
+        legacy.execute_batch("
+            CREATE TABLE roots(id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
+            CREATE TABLE assets(id INTEGER PRIMARY KEY, root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+                rel_path TEXT NOT NULL, name TEXT NOT NULL, ext TEXT NOT NULL, kind TEXT NOT NULL, size INTEGER NOT NULL,
+                mtime INTEGER NOT NULL, width INTEGER, height INTEGER, hash TEXT, favorite INTEGER NOT NULL DEFAULT 0,
+                seen INTEGER NOT NULL DEFAULT 0, UNIQUE(root_id, rel_path));
+            CREATE TABLE asset_tags(asset_id INTEGER REFERENCES assets(id) ON DELETE CASCADE, tag TEXT, PRIMARY KEY(asset_id, tag));
+            INSERT INTO roots VALUES (1, 'sprites');
+            INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime,favorite) VALUES (5,1,'A.png','A.png','png','image',16,2,1);
+            INSERT INTO asset_tags VALUES(5, 'player');
+            CREATE TABLE collections(id INTEGER PRIMARY KEY, name TEXT NOT NULL UNIQUE);
+            CREATE TABLE collection_assets(collection_id INTEGER REFERENCES collections(id) ON DELETE CASCADE,
+                asset_id INTEGER REFERENCES assets(id) ON DELETE CASCADE, PRIMARY KEY(collection_id, asset_id));
+            INSERT INTO collections VALUES(1, 'Loot');
+            INSERT INTO collection_assets VALUES(1, 5);
+        ").unwrap();
+        drop(legacy);
+        assert!(db::open_library(&live, Some(&dir.path().join("missing"))).is_err());
+        assert_eq!(db::schema_version(&read_only(&live).unwrap()).unwrap(), 0);
+        for _ in 0..2 {
+            let conn = db::open_library(&live, Some(&backups)).unwrap();
+            let a = db::asset(&conn, 5).unwrap();
+            assert!(a.favorite);
+            assert_eq!(a.tags, ["player"]);
+            assert_eq!(db::collections(&conn).unwrap()[0].asset_ids, [5]);
+            assert!(db::schema_version(&conn).unwrap() > 0);
+        }
+        let mut entries = std::fs::read_dir(&backups).unwrap();
+        let saved = entries.next().unwrap().unwrap().path();
+        assert!(entries.next().is_none());
+        let pending = dir.path().join("restore.db");
+        stage(&saved, &pending).unwrap();
+        assert_eq!(db::schema_version(&read_only(&saved).unwrap()).unwrap(), 0);
+        assert!(apply_pending(&live, &pending, &backups).unwrap());
+        assert_eq!(db::asset(&db::open(&live).unwrap(), 5).unwrap().tags, ["player"]);
+    }
+
+    #[test]
+    fn new_and_future_libraries_are_never_migrated_as_legacy() {
+        let dir = tempfile::tempdir().unwrap();
+        let live = dir.path().join("live.db");
+        let pending = dir.path().join("restore.db");
+        let conn = db::open_library(&live, Some(&dir.path().join("missing"))).unwrap();
+        conn.pragma_update(None, "user_version", 9999).unwrap();
+        drop(conn);
+        assert!(db::open_library(&live, Some(dir.path())).is_err());
+        assert!(stage(&live, &pending).is_err());
+        library(&pending, "older");
+        assert!(apply_pending(&live, &pending, dir.path()).is_err());
+        assert!(db::schema_version(&read_only(&live).unwrap()).is_err());
     }
 
     #[test]

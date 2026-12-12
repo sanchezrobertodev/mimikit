@@ -86,6 +86,10 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 - **Backups**: **Settings → Backups and storage** saves a copy of the library (folders, tags, ratings, notes,
   collections, sprite grids) wherever you like, and restores one. Mimikit also keeps a backup a day, the last 5.
   Restoring saves the current library first, so you can switch back.
+  Before a database upgrade, Mimikit also saves a separate `before-upgrade-*.db` in the backups folder.
+  If an upgrade fails, keep that file and the original database. Free space or fix folder permissions and retry.
+  To go back, restore the pre-upgrade copy in the previous compatible version using **Backups and storage**.
+  Changes made after that copy are absent from it. Backups contain library metadata, so keep your source files separately.
 
 ### Clean up
 
