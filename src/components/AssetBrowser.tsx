@@ -4,6 +4,7 @@ import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, 
 import { api, audioUrl, errorText } from "../api";
 import type { Group } from "../lib/filter";
 import { folderOf } from "../lib/format";
+import { cardTargets } from "../lib/selection";
 import { ago, bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { reducedMotion, type SortKey } from "../lib/prefs";
@@ -27,7 +28,7 @@ let dragIcon: Promise<string> | null = null;
 async function dragOut(e: DragEvent, asset: Asset, all: Asset[]) {
   e.preventDefault();
   const { selected } = useStore.getState();
-  const items = selected.has(asset.id) ? all.filter((a) => selected.has(a.id)) : [asset];
+  const items = cardTargets(all, selected, asset);
   dragIcon ??= api.dragIcon();
   const icon = (await thumbnailFor(asset)) ?? (await dragIcon);
   try {
@@ -260,7 +261,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
               ) : (
                 <div className="flex" style={{ gap: GAP }}>
                   {l.items.map((a) => {
-                    const isSel = selected.has(a.id) || (a.id === activeId && peek);
+                    const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
                     return (
                       <div
                         key={a.id}
@@ -379,7 +380,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                 </div>
               );
             const a = l.items[0];
-            const isSel = selected.has(a.id) || (a.id === activeId && peek);
+            const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
             return (
               <div
                 key={row.key}

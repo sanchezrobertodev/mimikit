@@ -1,4 +1,6 @@
 {
+  "hidden": "{{count}} ausgeblendet",
+  "clearHidden": "Ausgeblendete abwählen",
   "dragFailed": "Ziehen konnte nicht gestartet werden: {{error}}",
   "favorite": "Favorit",
   "stars_one": "{{count}} Stern",

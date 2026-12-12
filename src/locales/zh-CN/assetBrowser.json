@@ -1,4 +1,6 @@
 {
+  "hidden": "已隐藏 {{count}} 项",
+  "clearHidden": "取消选择隐藏项",
   "dragFailed": "无法开始拖动：{{error}}",
   "favorite": "已收藏",
   "stars_other": "{{count}} 星",

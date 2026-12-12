@@ -27,6 +27,7 @@ import { parentOf } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, folderOf, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
+import { resolveSelection } from "./lib/selection";
 import { t } from "./lib/i18n";
 import { applyTheme, onSystemThemeChange } from "./lib/prefs";
 import { isMac, shortcut } from "./lib/shortcuts";
@@ -197,10 +198,15 @@ export default function App() {
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
   const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
-  const active = s.assets.find((a) => a.id === s.activeId) ?? null;
+  const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
+  const active = selection.active;
+  const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];
+  useEffect(() => {
+    if (s.full && !active) s.setFull(false);
+  }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const peekOn = s.peek && !!active && (navigable || s.full);
+  const peekOn = s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
   const lastView = useRef(s.view);
@@ -279,20 +285,24 @@ export default function App() {
       if ((!navigable && !st.full) || ownsKey(e.target, e.key)) return;
       const i = order.findIndex((a) => a.id === st.activeId);
       const ensureActive = () => {
-        if (st.activeId === null && order.length) st.select(order[0].id);
-        return st.activeId !== null || order.length > 0;
+        if (i < 0 && order.length) st.select(details?.id ?? order[0].id);
+        return order.length > 0;
       };
       if (e.key === " " && (e.ctrlKey || e.metaKey) && !st.full) {
         e.preventDefault();
-        if (st.activeId === null) ensureActive();
+        if (i < 0 || st.activeId === null) ensureActive();
         else st.select(st.activeId, "toggle");
       } else if (e.key === " ") {
         e.preventDefault();
         if (st.full) st.setFull(false);
-        else if (ensureActive()) st.setPeek(!st.peek);
+        else if (details || ensureActive()) {
+          if (details && !active) useStore.setState({ activeId: details.id });
+          st.setPeek(!peekOn);
+        }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (ensureActive()) st.setFull(true);
+        if (details) st.setFull(true, details.id);
+        else if (!st.selected.size && ensureActive()) st.setFull(true);
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
@@ -315,12 +325,10 @@ export default function App() {
           st.select(next);
         }
       } else if (letter(e) === "f" && !e.ctrlKey && !e.metaKey) {
-        const ids = st.selected.size ? [...st.selected] : st.activeId !== null ? [st.activeId] : [];
-        const want = new Set(ids);
-        const items = st.assets.filter((a) => want.has(a.id));
-        if (items.length) void st.setFavorite(ids, !items.every((a) => a.favorite));
+        const items = st.full && active ? [active] : selection.targets;
+        if (items.length) void st.setFavorite(items.map((a) => a.id), !items.every((a) => a.favorite));
       } else if (digit(e) !== null && !e.ctrlKey && !e.metaKey && !e.altKey) {
-        const ids = st.selected.size ? [...st.selected] : st.activeId !== null ? [st.activeId] : [];
+        const ids = st.full && active ? [active.id] : selection.targets.map((a) => a.id);
         if (ids.length) void st.setRating(ids, digit(e)!);
       } else if (letter(e) === "a" && (e.ctrlKey || e.metaKey)) {
         e.preventDefault();
@@ -329,7 +337,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable]);
+  }, [order, groups, navigable, selection, active, details, peekOn]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!meaning;
@@ -355,6 +363,15 @@ export default function App() {
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header />
+          {navigable && selection.hidden > 0 && (
+            <div className="flex items-center gap-3 border-b border-line px-7 py-1 text-xs text-muted">
+              <span role="status">{t("assetBrowser.hidden", { count: selection.hidden })}</span>
+              <Button size="sm" variant="ghost" onClick={() => {
+                s.setSelected(selection.items.map((a) => a.id));
+                focusAssets();
+              }}>{t("assetBrowser.clearHidden")}</Button>
+            </div>
+          )}
           {(browse || s.view === "home" || s.view === "insights" || s.view === "ai" || s.view === "duplicates") && !s.roots.length && (
             <div className="min-h-0 flex-1">
               <Welcome />
@@ -392,7 +409,7 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView items={order} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
           {s.view === "home" && s.roots.length > 0 && <HomeView />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
@@ -412,7 +429,7 @@ export default function App() {
           )}
           <ScanStatus />
         </main>
-        {peekOn && <Peek list={order} />}
+        {peekOn && <Peek list={order} selectedAssets={selection.items} asset={details} />}
       </div>
 
       {s.full && active && <FullView list={order} />}

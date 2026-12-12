@@ -1,4 +1,6 @@
 {
+  "hidden": "{{count}} masqués",
+  "clearHidden": "Désélectionner les éléments masqués",
   "dragFailed": "Impossible de lancer le glisser-déposer : {{error}}",
   "favorite": "favori",
   "stars_one": "{{count}} étoile",
