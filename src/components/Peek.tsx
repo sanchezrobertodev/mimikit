@@ -41,7 +41,7 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
 
   componentDidUpdate(prev: { asset: Asset }) {
     const a = this.props.asset;
-    if (this.state.failed && (prev.asset.id !== a.id || prev.asset.mtime !== a.mtime)) this.setState({ failed: false, message: null });
+    if (this.state.failed && (prev.asset.id !== a.id || prev.asset.mtime !== a.mtime || prev.asset.cacheStamp !== a.cacheStamp)) this.setState({ failed: false, message: null });
   }
 
   render() {

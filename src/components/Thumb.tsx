@@ -46,7 +46,7 @@ export function Thumb({
     setSrc(asset.kind === "image" && asset.ext === "svg" ? assetUrl(asset) : null);
     setFamily(null);
     setFailed(false);
-  }, [asset.id, asset.mtime, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
   // Ask only while the card is on screen (or about to be), and withdraw when it leaves: a fast scroll or a long
   // non-virtualized list (collections, duplicates, filmstrip) then costs only the thumbnails you can actually see.
@@ -63,7 +63,7 @@ export function Thumb({
       withdraw();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onScreen, asset.id, asset.mtime, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [onScreen, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
   const picture = src && !failed;
   return (

@@ -118,7 +118,17 @@ END;
 ";
 
 // Each entry upgrades user_version N to N+1. Append future migrations here.
-const MIGRATIONS: &[&[&str]] = &[&[SCHEMA, crate::analysis::SCHEMA]];
+const MIGRATIONS: &[&[&str]] = &[
+    &[SCHEMA, crate::analysis::SCHEMA],
+    &[
+        "ALTER TABLE assets ADD COLUMN file_identity TEXT",
+        "ALTER TABLE assets ADD COLUMN created_ns INTEGER",
+        // Keep real dates for filtering. Derived caches use a separate version when a
+        // replacement preserves both the timestamp and size of its predecessor.
+        "ALTER TABLE assets ADD COLUMN replacement INTEGER",
+        "ALTER TABLE assets ADD COLUMN cache_stamp INTEGER GENERATED ALWAYS AS (coalesce(replacement, mtime)) VIRTUAL",
+    ],
+];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
     let version: i64 = conn
@@ -139,6 +149,7 @@ pub fn validate(conn: &Connection) -> Result<()> {
     // Exercise the same columns used by the library without loading every asset on startup.
     roots(conn)?;
     assets(conn, Some(&[]))?;
+    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
     notes(conn)?;
     collections(conn)?;
     ignored_folders(conn)?;
@@ -239,6 +250,7 @@ pub struct Asset {
     pub kind: String,
     pub size: i64,
     pub mtime: i64,
+    pub cache_stamp: i64,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
@@ -307,9 +319,9 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
         "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id)
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
          FROM assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
-         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.mtime
+         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp
          WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
     )?;
     let only = only.map(|ids| serde_json::to_string(ids).unwrap_or_default());
@@ -332,6 +344,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             kind: r.get(5)?,
             size: r.get(6)?,
             mtime: r.get(7)?,
+            cache_stamp: r.get(18)?,
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
@@ -614,6 +627,55 @@ mod tests {
         );
         migrate(&mut conn, 0, MIGRATIONS).unwrap();
         assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
+
+    #[test]
+    fn upgrading_v1_preserves_metadata_and_backs_up_before_adding_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        let old = Connection::open(&db).unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.execute_batch(crate::analysis::SCHEMA).unwrap();
+        old.execute_batch(SESSION).unwrap();
+        old.execute_batch(
+            "
+            PRAGMA user_version = 1;
+            INSERT INTO roots VALUES (1, 'pack');
+            INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime,hash)
+              VALUES (42,1,'hero.png','hero.png','png','image',123,456,'digest');
+        ",
+        )
+        .unwrap();
+        add_tag(&old, &[42], "player").unwrap();
+        set_rating(&old, &[42], 4).unwrap();
+        let collection = create_collection(&old, "Heroes", None).unwrap();
+        set_in_collection(&old, collection, &[42], true).unwrap();
+        drop(old);
+
+        for _ in 0..2 {
+            let upgraded = open_library(&db, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&upgraded).unwrap(), MIGRATIONS.len());
+            let hero = asset(&upgraded, 42).unwrap();
+            assert_eq!(hero.tags, ["player"]);
+            assert_eq!(hero.rating, 4);
+            assert_eq!(collections(&upgraded).unwrap()[0].asset_ids, [42]);
+            assert!(upgraded.prepare(
+                "SELECT 1 FROM assets WHERE id = 42 AND hash = 'digest' AND file_identity IS NULL AND created_ns IS NULL"
+            ).unwrap().exists([]).unwrap());
+        }
+        let mut copies = std::fs::read_dir(backups).unwrap();
+        let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(schema_version(&saved).unwrap(), 1);
+        assert_eq!(
+            saved
+                .query_row("SELECT tag FROM asset_tags WHERE asset_id=42", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "player"
+        );
+        assert!(copies.next().is_none());
     }
 
     fn with_assets(n: i64) -> Connection {

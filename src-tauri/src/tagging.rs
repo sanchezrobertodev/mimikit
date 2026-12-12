@@ -221,11 +221,11 @@ impl Batcher {
 /// The picture an asset sends: its thumbnail (made now for an image that has none), or the preview the window rendered
 /// for a model, video or font. None for the rest, and for audio, which is tagged from its label.
 fn picture(dir: &Path, a: &Asset) -> Option<Vec<u8>> {
-    let cached = dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+    let cached = dir.join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
     let file = match a.kind.as_str() {
         "image" if kind::decodable(&a.ext) => thumbs::thumbnail(Path::new(&a.path), &a.ext, &cached).ok()?,
         "model" | "video" => cached,
-        "font" => dir.join(thumbs::sample_name(&a.path, a.size, a.mtime)),
+        "font" => dir.join(thumbs::sample_name(&a.path, a.size, a.cache_stamp)),
         _ => return None,
     };
     std::fs::read(file).ok()
@@ -262,7 +262,7 @@ fn build(
         let id = format!("r{r}");
         let req = request(&id, prompt, model, effort, blocks, chunk.len());
         let len = serde_json::to_vec(&req).map_or(0, |v| v.len());
-        let sent = chunk.iter().map(|a| (a.id, a.size, a.mtime)).collect();
+        let sent = chunk.iter().map(|a| (a.id, a.size, a.cache_stamp)).collect();
         if let Some(b) = batcher.push(id, req, sent, len)
             && !send(b)
         {
@@ -651,7 +651,7 @@ fn store(conn: &Connection, batch: &str, model: &str, answers: &[Answer], usage:
     let mut touched = Vec::new();
     for a in answers {
         let current: i64 = tx.query_row(
-            "SELECT count(*) FROM assets WHERE id = ?1 AND size = ?2 AND mtime = ?3",
+            "SELECT count(*) FROM assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
             params![a.id, a.size, a.mtime],
             |r| r.get(0),
         )?;
@@ -794,12 +794,12 @@ pub async fn cancel_tagging(app: AppHandle) -> Result<(), String> {
 /// version is pending counts as new: that result will be dropped as stale.
 fn asked(conn: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<i64>> {
     conn.prepare(
-        "SELECT a.id FROM assets a JOIN ai_asked k ON k.asset_id = a.id AND k.size = a.size AND k.mtime = a.mtime
+        "SELECT a.id FROM assets a JOIN ai_asked k ON k.asset_id = a.id AND k.size = a.size AND k.mtime = a.cache_stamp
          WHERE a.id IN (SELECT value FROM json_each(?1))
          UNION
          SELECT a.id FROM ai_batches b, json_each(b.items) r, json_each(r.value) v
          JOIN assets a ON a.id = json_extract(v.value, '$[0]') AND a.size = json_extract(v.value, '$[1]')
-           AND a.mtime = json_extract(v.value, '$[2]')
+           AND a.cache_stamp = json_extract(v.value, '$[2]')
          WHERE b.done = 0 AND a.id IN (SELECT value FROM json_each(?1))",
     )?
     .query_map([serde_json::to_string(ids).unwrap_or_default()], |r| r.get(0))?
