@@ -406,7 +406,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
           <ArrowRight className="size-4" />
         </IconButton>
         <span className="ml-1 font-mono text-xs text-faint">{i >= 0 ? t("peek.position", { index: i + 1, total: list.length }) : ""}</span>
-          <Button size="sm" className="ml-auto" onClick={() => { s.select(a.id); s.setFull(true); }}>
+        <Button size="sm" className="ml-auto" onClick={() => s.setFull(true, a.id)}>
           {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
         </Button>
         <IconButton label={t("peek.close", { key: shortcut("back").keys })} onClick={() => s.setPeek(false)}>
@@ -441,7 +441,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
       ) : (
         <>
           <div
-            onDoubleClick={() => { s.select(a.id); s.setFull(true); }}
+            onDoubleClick={() => s.setFull(true, a.id)}
             className={clsx("flex h-[250px] flex-none items-center justify-center border-b border-line-soft px-[22px] py-4", a.kind === "image" ? "checker" : "bg-bg")}
           >
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}
