@@ -200,9 +200,16 @@ and relaunches. Windows, macOS and the Linux AppImage update themselves; a `.deb
 | <kbd>F</kbd> | Favorite |
 | <kbd>1</kbd>–<kbd>5</kbd>, <kbd>0</kbd> | Rate, clear the rating |
 | <kbd>Shift</kbd>/<kbd>Ctrl</kbd>-click, <kbd>Ctrl+A</kbd> | Select |
+| <kbd>Shift+F10</kbd> or the Menu key | Open actions in the grid or list |
 | <kbd>Ctrl+Z</kbd> | Undo |
 | <kbd>Esc</kbd> | Step back |
 | <kbd>?</kbd> | All shortcuts |
+
+Filters keep hidden selections, but actions and drags only include selected assets in the current results.
+Use **Deselect hidden** to drop the rest. Right-click an asset or use the selection bar to edit tags, favorites
+and collections or copy files. In a collection, **Copy to folder…** lets you choose the selection, current results
+or whole collection. Review names and unavailable files before copying. **Preserve folders** keeps relative paths
+and separates different source roots.
 
 ## Your files are safe
 
@@ -292,6 +299,9 @@ Run `make check` before every push. It typechecks and bundles the frontend, then
 errors) and the Rust tests. These local checks replace CI on push: the only GitHub workflow is **Release**, started by
 hand to publish the macOS and Linux builds. [Publishing a release](docs/releasing.md) has the steps.
 
+- Run `node --experimental-strip-types scripts/bench-library.mjs` for in-memory filtering, sorting and 20 saved
+  searches on 10,000 and 100,000 generated assets. Add `--stress` for 500,000 instead. Compare median and p95
+  on the same machine. These timings exclude disk scans, IPC and rendering.
 - The app icon's artwork lives in `icon/`. After changing it, `make icons` rebuilds `src-tauri/icons`.
 - The agent tools are defined in `src/agent/tools.ts` and run in the window (`src/agent/run.ts`); `mimikit mcp`
   (`src-tauri/src/mcp.rs`) lists a copy, `src-tauri/agent-tools.json`, so it can answer while Mimikit is closed.

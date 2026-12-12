@@ -136,6 +136,8 @@ const members = (c: ReturnType<typeof smart>, o: Partial<Scope> = {}) =>
 assert.deepEqual(members(smart("rating:>=3"), { kinds: ["audio"] }), []);
 assert.deepEqual(members(smart("rating:>=3"), { query: "type:image" }), [1, 2]);
 assert.deepEqual(members(smart("rating:>=3")), [1, 2]);
+assert.deepEqual(members(smart(""), { members: [] }), [], "a cached empty collection stays empty");
+assert.deepEqual(members(smart(""), { members: [texture, sound], kinds: ["image"] }), [2]);
 assert.deepEqual(members(smart("", { minRating: 5 })), [1]);
 assert.deepEqual(members(smart("type:image", { exts: ["tga"] })), [2]);
 assert.deepEqual(members(smart("note:loud"), { notes }), [3]);

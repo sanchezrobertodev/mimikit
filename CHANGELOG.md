@@ -5,6 +5,18 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- A selection bar and right-click menu for favorites, tags, collections and copying. Open the menu from the grid
+  or list with Shift+F10.
+- A copy preview with file counts, renamed files, unavailable sources and an option to preserve folders.
+- Automatic backups before upgrading an existing library. Restoring an older backup upgrades a temporary copy first.
+
+### Changed
+
+- Bulk actions and dragging skip selected assets hidden by the current filters. The hidden count includes a way to deselect them.
+- Home, the sidebar and Collections share smart collection results. Views that don't display a sorted asset list skip the sort.
+
 ## [0.16.1] - 2026-12-12
 
 ### Fixed

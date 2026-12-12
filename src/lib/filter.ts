@@ -208,6 +208,8 @@ export interface Scope {
   filters: Filters;
   /** The open collection, for the Collections view. */
   collection: Collection | null;
+  /** Already evaluated for this smart collection by the desktop app. Other callers evaluate on demand. */
+  members?: Asset[];
   notes: Notes;
   /** "Find similar" results, closest first: only these are shown, in this order. */
   similar?: number[] | null;
@@ -273,7 +275,7 @@ export function smartMembers(collections: Collection[], assets: Asset[], notes: 
 export function visibleAssets(assets: Asset[], s: Scope, sort: { key: SortKey; desc: boolean } | null): Asset[] {
   const now = Date.now();
   const rule = s.view === "collections" && s.collection?.rule ? s.collection.rule : null;
-  const smart = rule ? ruleMembers(rule, assets, s.notes, now, s.palettes, s.looks) : null;
+  const smart = rule ? s.members ?? ruleMembers(rule, assets, s.notes, now, s.palettes, s.looks) : null;
   const members = s.view === "collections" ? new Set(smart?.map((a) => a.id) ?? s.collection?.assetIds ?? []) : null;
   // "Find similar" keeps its order, and so does a smart collection searching by meaning (best first).
   const order = s.similar ?? (rule && parseQuery(rule.query).looks.length ? smart!.map((a) => a.id) : null);

@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { Sparkles } from "lucide-react";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
-import { activeFilterCount, noFilters, parseQuery, ruleLooks, rulesWantColors, smartMembers, type Group } from "../lib/filter";
+import { activeFilterCount, noFilters, parseQuery, type Group } from "../lib/filter";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
@@ -14,13 +14,9 @@ import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
 
 /** `items` is the open collection's members after the type chips, search and filters, in display order. */
-export function CollectionsView({ items, selected, groups, scopeAssets }: { items: Asset[]; selected: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
+export function CollectionsView({ items, selected, groups, scopeAssets, smart }: { smart: ReadonlyMap<number, Asset[]>; items: Asset[]; selected: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
   const s = useStore();
   const byId = useMemo(() => new Map(s.assets.map((a) => [a.id, a])), [s.assets]);
-  // Colours only matter to a colour rule; otherwise each batch of analysed images would recount every collection.
-  const palettes = rulesWantColors(s.collections) ? s.palettes : null;
-  const looks = ruleLooks(s.collections).length ? s.looks : null;
-  const smart = useMemo(() => smartMembers(s.collections, s.assets, s.notes, palettes, looks), [s.collections, s.assets, s.notes, palettes, looks]);
   const searching = s.query.trim() !== "" || s.kinds.length > 0 || activeFilterCount(s.filters) > 0;
   const current = s.collections.find((c) => c.id === s.colSel) ?? null;
   const all = current ? (smart.get(current.id) ?? current.assetIds.map((id) => byId.get(id)).filter((a): a is Asset => !!a)) : [];

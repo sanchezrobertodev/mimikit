@@ -48,6 +48,13 @@ function Menu({ at, close, children }: { at: Position; close: () => void; childr
 export function AssetActions({ order, selected, children }: { order: Asset[]; selected: Asset[]; children: ReactNode }) {
   const [menu, setMenu] = useState<Position | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  // A filter or rescan can remove the last target while an editor is open.
+  useLayoutEffect(() => {
+    if (!selected.length) {
+      setMenu(null);
+      setEditor((current) => current === "copy" ? current : null);
+    }
+  }, [selected.length]);
   const close = () => { setMenu(null); focusAssets(); };
   const show = (card: Asset, at: Position) => {
     const s = useStore.getState();
