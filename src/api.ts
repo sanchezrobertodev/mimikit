@@ -44,7 +44,7 @@ export const api = {
   thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
@@ -155,7 +155,7 @@ export const api = {
   removeAiTags: () => invoke<number>("remove_ai_tags"),
   /** Saves the line of text `a` (a font) drew, which Suggest tags sends as its preview. */
   saveFontSample: (a: Asset, png: Uint8Array) =>
-    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   pickFolder: async (title = t("api.importTitle")) => {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
@@ -214,7 +214,7 @@ export function fileUrl(path: string): string {
 }
 
 /** {@link fileUrl} for this version of an asset, so the webview loads it again after the file changes. */
-export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.mtime}-${a.size}`;
+export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.cacheStamp ?? a.mtime}-${a.size}`;
 
 /** Where a sound plays from: its file, or for AIFF (kind::needs_wav) a WAV copy the webview can play. */
 export const audioUrl = async (a: Asset) =>

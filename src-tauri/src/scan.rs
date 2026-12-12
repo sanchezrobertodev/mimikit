@@ -258,7 +258,9 @@ fn upsert_file(
          ON CONFLICT (root_id, rel_path) DO UPDATE SET
            name = excluded.name, ext = excluded.ext, kind = excluded.kind, size = excluded.size,
            mtime = excluded.mtime, width = excluded.width, height = excluded.height, seen = excluded.seen,
-           hash = NULL, file_identity = excluded.file_identity, created_ns = excluded.created_ns
+           hash = NULL, file_identity = excluded.file_identity, created_ns = excluded.created_ns,
+           replacement = CASE WHEN assets.mtime = excluded.mtime AND assets.size = excluded.size
+                              THEN -1 - (random() & 4503599627370495) END
          RETURNING id")?.query_row(
         params![
             root_id,
@@ -698,6 +700,8 @@ pub mod tests {
                 .unwrap()
         );
         let asset = db::asset(&conn, id).unwrap();
+        assert_eq!(asset.mtime, old.mtime);
+        assert_ne!(asset.cache_stamp, old.mtime);
         assert!(asset.suggested.is_empty());
         assert_eq!(asset.tags, ["keep"]);
         touched.clear();

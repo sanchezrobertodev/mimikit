@@ -362,7 +362,9 @@ fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
 #[tauri::command]
 async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
     let a = asset(&state, id)?;
-    let out = state.thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+    let out = state
+        .thumbs_dir
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
     if !out.exists() {
         if !kind::drawable(&a.ext) {
             return Ok(None);
@@ -383,7 +385,7 @@ fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, pn
     let a = asset(&state, id)?;
     let out = state
         .thumbs_dir
-        .join(thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?);
+        .join(thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?);
     thumbs::save_png(&png, &out)?;
     Ok(out.display().to_string())
 }
@@ -392,7 +394,7 @@ fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, pn
 #[tauri::command]
 fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<(), String> {
     let a = asset(&state, id)?;
-    thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?;
+    thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
     thumbs::save_png(&png, &state.thumbs_dir.join(thumbs::sample_name(&a.path, size, mtime)))
 }
 
@@ -403,7 +405,9 @@ async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> 
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
     }
-    let out = state.previews_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+    let out = state
+        .previews_dir
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
     if out.exists() {
         return Ok(out.display().to_string());
     }
@@ -431,7 +435,7 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
     }
     let out = state
         .previews_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.mtime))
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("strip.png");
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -457,7 +461,7 @@ async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, S
     }
     let out = state
         .previews_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.mtime))
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("wav");
     if !out.exists() {
         let _permit = state.thumb_permits.acquire().await.map_err(err)?;
@@ -605,7 +609,9 @@ async fn find_similar(
             if a.kind != "image" || !kind::decodable(&a.ext) {
                 return Err("Find similar works on PNG, JPEG, GIF, WebP, BMP, TGA, PSD, TIFF, ICO, DDS, EXR, HDR, QOI and Aseprite images.".into());
             }
-            let thumb = state.thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+            let thumb = state
+                .thumbs_dir
+                .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
             let _permit = state.thumb_permits.acquire().await.map_err(err)?;
             let (path, ext) = (a.path.clone(), a.ext.clone());
             let f = tauri::async_runtime::spawn_blocking(move || analysis::features(Path::new(&path), &ext, &thumb))
@@ -614,7 +620,7 @@ async fn find_similar(
                 .map_err(|e| format!("Couldn't read {}: {e}", a.name))?;
             let hash = f.dhash;
             with_db(&state, |c| {
-                analysis::store(c, &[(a.id, a.size, a.mtime, Some(f))])?;
+                analysis::store(c, &[(a.id, a.size, a.cache_stamp, Some(f))])?;
                 analysis::emit_status(&app, c);
                 Ok(())
             })?;
@@ -1229,6 +1235,7 @@ mod tests {
             kind: "image".into(),
             size: 3,
             mtime: 0,
+            cache_stamp: 0,
             width: None,
             height: None,
             favorite: false,

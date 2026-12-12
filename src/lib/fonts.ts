@@ -12,7 +12,7 @@ const fonts = new Map<string, { face: Promise<FontFace | null>; users: number }>
  * function to call when the font isn't shown anymore.
  */
 export function holdFont(a: Asset, url: string, onReady: (family: string | null) => void): () => void {
-  const family = `asset-font-${a.id}-${a.mtime}`;
+  const family = `asset-font-${a.id}-${a.cacheStamp ?? a.mtime}`;
   const entry = fonts.get(family) ?? {
     users: 0,
     face: new FontFace(family, `url("${url}")`)

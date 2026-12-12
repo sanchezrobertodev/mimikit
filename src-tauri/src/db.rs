@@ -123,6 +123,10 @@ const MIGRATIONS: &[&[&str]] = &[
     &[
         "ALTER TABLE assets ADD COLUMN file_identity TEXT",
         "ALTER TABLE assets ADD COLUMN created_ns INTEGER",
+        // Keep real dates for filtering. Derived caches use a separate version when a
+        // replacement preserves both the timestamp and size of its predecessor.
+        "ALTER TABLE assets ADD COLUMN replacement INTEGER",
+        "ALTER TABLE assets ADD COLUMN cache_stamp INTEGER GENERATED ALWAYS AS (coalesce(replacement, mtime)) VIRTUAL",
     ],
 ];
 
@@ -246,6 +250,7 @@ pub struct Asset {
     pub kind: String,
     pub size: i64,
     pub mtime: i64,
+    pub cache_stamp: i64,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
@@ -314,9 +319,9 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
         "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id)
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
          FROM assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
-         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.mtime
+         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp
          WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
     )?;
     let only = only.map(|ids| serde_json::to_string(ids).unwrap_or_default());
@@ -339,6 +344,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             kind: r.get(5)?,
             size: r.get(6)?,
             mtime: r.get(7)?,
+            cache_stamp: r.get(18)?,
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
@@ -662,7 +668,13 @@ mod tests {
         let mut copies = std::fs::read_dir(backups).unwrap();
         let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
         assert_eq!(schema_version(&saved).unwrap(), 1);
-        assert_eq!(asset(&saved, 42).unwrap().tags, ["player"]);
+        assert_eq!(
+            saved
+                .query_row("SELECT tag FROM asset_tags WHERE asset_id=42", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "player"
+        );
         assert!(copies.next().is_none());
     }
 

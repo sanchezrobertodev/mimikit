@@ -13,7 +13,7 @@ const SAME_SIZE: &str = "SELECT size FROM assets WHERE size > 0 GROUP BY size HA
 /// Same-size files that still need a hash: id, size, mtime and path.
 pub fn unhashed(conn: &Connection) -> Result<Vec<(i64, i64, i64, PathBuf)>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT a.id, a.size, a.mtime, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id
          WHERE a.hash IS NULL AND a.size IN ({SAME_SIZE})"
     ))?;
     stmt.query_map([], |r| {
@@ -34,7 +34,7 @@ pub fn hash_file(path: &Path) -> std::io::Result<String> {
 pub fn store(conn: &Connection, hashes: &[(i64, i64, i64, String)]) -> Result<()> {
     for (id, size, mtime, hash) in hashes {
         conn.execute(
-            "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND mtime = ?3",
+            "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
             params![id, size, mtime, hash],
         )?;
     }
