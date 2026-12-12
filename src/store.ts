@@ -472,7 +472,9 @@ export const useStore = create<State>((set, get, store) => {
         pending = setTimeout(async () => {
           applyIncoming();
           try {
-            set({ collections: await api.listCollections() });
+            // A previously missing asset can return with notes and collection memberships.
+            const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
+            set({ collections, notes });
           } catch (e) {
             get().setError(e);
           }

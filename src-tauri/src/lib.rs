@@ -304,7 +304,7 @@ struct RelinkCheck {
 fn check_relink(state: State<'_, AppState>, id: i64, path: String) -> Result<RelinkCheck, String> {
     let dir = PathBuf::from(root_path(&state, &path, Some(id))?);
     let rels: Vec<String> = with_db(&state, |c| {
-        c.prepare("SELECT rel_path FROM assets WHERE root_id = ?1 ORDER BY random() LIMIT 200")?
+        c.prepare("SELECT rel_path FROM available_assets WHERE root_id = ?1 ORDER BY random() LIMIT 200")?
             .query_map([id], |r| r.get(0))?
             .collect()
     })?;
@@ -507,6 +507,36 @@ fn set_favorite(state: State<'_, AppState>, ids: Vec<i64>, favorite: bool) -> Re
 #[tauri::command]
 fn set_rating(state: State<'_, AppState>, ids: Vec<i64>, rating: u8) -> Result<(), String> {
     db::set_rating(&state.db.lock().unwrap(), &ids, rating)
+}
+
+#[tauri::command]
+fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
+    with_db(&state, scan::recovery::list)
+}
+
+#[tauri::command]
+fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
+    with_db(&state, |c| scan::recovery::forget(c, id))
+}
+
+#[tauri::command]
+fn relink_asset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    target: i64,
+    path: String,
+    stamp: i64,
+) -> Result<(), String> {
+    let ids = [id, target];
+    {
+        let mut conn = state.db.lock().unwrap();
+        scan::recovery::relink(&mut conn, id, target, &path, stamp)?;
+        emit_delta(&app, &conn, &ids);
+    }
+    analysis::changed(&app, &ids);
+    meaning::changed(&app, &ids);
+    Ok(())
 }
 
 #[tauri::command]
@@ -1147,6 +1177,9 @@ pub fn run() {
             read_text,
             set_favorite,
             set_rating,
+            missing_assets,
+            relink_asset,
+            forget_missing,
             list_notes,
             set_note,
             add_tag,

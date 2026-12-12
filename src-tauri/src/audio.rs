@@ -83,7 +83,7 @@ fn probe(path: &Path, ext: &str) -> Option<AudioInfo> {
 pub fn store(conn: &Connection, id: i64, size: i64, mtime: i64, i: &AudioInfo) -> Result<()> {
     conn.execute(
         "INSERT OR REPLACE INTO audio_info (asset_id, size, mtime, duration_ms, sample_rate, channels, bits)
-         SELECT id, ?2, ?3, ?4, ?5, ?6, ?7 FROM assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
+         SELECT id, ?2, ?3, ?4, ?5, ?6, ?7 FROM available_assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
         params![id, size, mtime, i.duration_ms, i.sample_rate, i.channels, i.bits],
     )
     .map(|_| ())
@@ -230,7 +230,7 @@ pub fn fill_audio(
     let todo: Vec<(i64, String, String, i64, i64)> = {
         let conn = db.lock().unwrap();
         let mut stmt = conn.prepare(
-            "SELECT a.id, a.rel_path, a.ext, a.size, a.cache_stamp FROM assets a
+            "SELECT a.id, a.rel_path, a.ext, a.size, a.cache_stamp FROM available_assets a
              LEFT JOIN audio_info i ON i.asset_id = a.id
              WHERE a.root_id = ?1 AND a.kind = 'audio' AND (i.asset_id IS NULL OR i.size != a.size OR i.mtime != a.cache_stamp)",
         )?;

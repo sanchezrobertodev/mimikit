@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Arquivos ausentes",
+  "findMissing": "Filtrar pelo caminho original",
+  "findReplacement": "Buscar arquivos indexados pelo caminho",
+  "connectFile": "Revincular",
+  "forget": "Esquecer",
+  "forgetHint": "Remover este registro e seus metadados para sempre? Os arquivos no disco ficam intactos.",
+  "chooseHint": "Escolha o arquivo movido na biblioteca para restaurar os metadados. Escolha um arquivo sem edições para evitar conflitos.",
+  "missingHint": "Estes arquivos não estão no local original. Os metadados ficam salvos até você revincular ou esquecer os arquivos.",
   "home": "Início",
   "library": "Biblioteca",
   "favorites": "Favoritos",

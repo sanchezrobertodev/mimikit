@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Missing files",
+  "findMissing": "Filter by original path",
+  "findReplacement": "Search indexed files by path",
+  "connectFile": "Relink",
+  "forget": "Forget",
+  "forgetHint": "Remove this record and its saved metadata permanently? Files on disk stay untouched.",
+  "chooseHint": "Choose the moved file in your library. Relinking restores the saved metadata. Choose a file without edits to avoid conflicts.",
+  "missingHint": "These files are missing from their original locations. Their metadata is saved until you relink or forget them.",
   "home": "Home",
   "library": "Library",
   "favorites": "Favorites",

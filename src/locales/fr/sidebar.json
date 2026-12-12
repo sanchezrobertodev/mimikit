@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Fichiers manquants",
+  "findMissing": "Filtrer par chemin d’origine",
+  "findReplacement": "Rechercher par chemin dans la bibliothèque",
+  "connectFile": "Relier",
+  "forget": "Oublier",
+  "forgetHint": "Supprimer définitivement cette entrée et ses métadonnées ? Les fichiers sur disque restent intacts.",
+  "chooseHint": "Choisissez le fichier déplacé dans la bibliothèque pour restaurer ses métadonnées. Sélectionnez un fichier sans modifications pour éviter les conflits.",
+  "missingHint": "Ces fichiers sont introuvables à leur emplacement initial. Leurs métadonnées sont conservées jusqu’à ce que vous les reliiez ou les oubliiez.",
   "home": "Accueil",
   "library": "Bibliothèque",
   "favorites": "Favoris",

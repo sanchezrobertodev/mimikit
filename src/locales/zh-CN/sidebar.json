@@ -1,4 +1,12 @@
 {
+  "missingFiles": "丢失的文件",
+  "findMissing": "按原路径筛选",
+  "findReplacement": "按路径搜索已索引的文件",
+  "connectFile": "重新关联",
+  "forget": "忘记",
+  "forgetHint": "永久移除这条记录及其元数据？磁盘上的文件不会改变。",
+  "chooseHint": "选择库中移动后的文件以恢复保存的元数据。请选择未经编辑的文件以避免冲突。",
+  "missingHint": "这些文件已不在原位置。重新关联或忘记之前，系统会保留其元数据。",
   "home": "主页",
   "library": "资源库",
   "favorites": "收藏",
