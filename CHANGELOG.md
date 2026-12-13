@@ -5,6 +5,20 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [0.18.0] - 2026-12-12
+
+### Added
+
+- Moved or renamed a file within a library folder while Mimikit was closed? Rescan to reconnect unique matches.
+  Open Missing files to relink other files and restore their tags, ratings, notes and collection memberships.
+- Create a pack from a folder and browse it from the sidebar. Add a cover, creator, source link, version and tags.
+- Set a license for a pack and override it for individual assets. Export credits as plain text or Markdown.
+
+### Fixed
+
+- Replacing a file with one of the same size and modification time could leave an outdated preview or analysis.
+  Mimikit now checks the file's identity when refreshing cached results.
+
 ## [0.17.0] - 2026-12-12
 
 ### Added
