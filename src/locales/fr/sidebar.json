@@ -4,6 +4,8 @@
   "noGodot": "Aucun fichier project.godot dans ce dossier.",
   "checkedGodot": "Fichiers vérifiés · {{files}} · Chemins référencés · {{paths}}",
   "partialGodot": "Certains fichiers n’ont pas pu être vérifiés.",
+  "mergeProjects": "Fusionner et reconnecter",
+  "mergeProjectHint": "Ce dossier contient des données. Fusionner les présélections et historiques sans déplacer les fichiers ?",
   "shortlist": "Présélection",
   "addShortlist": "Ajouter à la présélection",
   "removeShortlist": "Retirer de la présélection",

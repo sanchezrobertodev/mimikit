@@ -95,7 +95,7 @@ export const api = {
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
   listProjects: () => invoke<Project[]>("list_projects"),
   registerProject: (path: string) => invoke<number>("register_project", { path }),
-  relinkProject: (project: number, path: string) => invoke<void>("relink_project", { project, path }),
+  relinkProject: (project: number, path: string, combine = false) => invoke<boolean>("relink_project", { project, path, combine }),
   projectItems: (project: number, exports: boolean) => invoke<ProjectItem[]>("project_items", { project, exports }),
   setShortlist: (project: number, ids: number[], add: boolean) => invoke<void>("set_shortlist", { project, ids, add }),
   forgetProject: (id: number) => invoke<void>("forget_project", { id }),

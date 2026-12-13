@@ -86,6 +86,7 @@ function History({ project }: { project: Project }) {
 }
 
 export function Projects({ selection, close }: { selection?: Asset[]; close: () => void }) {
+  const [mergePath, setMergePath] = useState("");
   const [targets] = useState(() => selection?.map((a) => a.id) ?? []);
   const [section, setSection] = useState<"history" | "shortlist" | "reviewExports">(targets.length ? "shortlist" : "history");
   const [revision, setRevision] = useState(0);
@@ -118,7 +119,7 @@ export function Projects({ selection, close }: { selection?: Asset[]; close: () 
         const path = await api.pickFolder(t(action === "add" ? "sidebar.addProject" : "sidebar.moveProject"));
         if (!path) return;
         if (action === "add") setSelected(await api.registerProject(path));
-        else await api.relinkProject(current.id, path);
+        else if (!await api.relinkProject(current.id, path)) setMergePath(path);
       }
       setItems(await api.listProjects());
     } catch (e) {
@@ -127,6 +128,27 @@ export function Projects({ selection, close }: { selection?: Asset[]; close: () 
       setBusy(false);
     }
   };
+  if (mergePath && current) return (
+    <Modal title={t("sidebar.moveProject")} onClose={() => !busy && setMergePath("")}
+      footer={<>
+        <Button data-autofocus disabled={busy} onClick={() => setMergePath("")}>{t("sidebar.cancel")}</Button>
+        <Button variant="accent" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            await api.relinkProject(current.id, mergePath, true);
+            setItems(await api.listProjects());
+          } catch (e) {
+            setError(errorText(e));
+          } finally {
+            setBusy(false);
+            setMergePath("");
+          }
+        }}>{t("sidebar.mergeProjects")}</Button>
+      </>}>
+      <p>{t("sidebar.mergeProjectHint")}</p>
+      <p className="mt-2 break-all">{current.path} → {mergePath}</p>
+    </Modal>
+  );
   if (preview) return <Preview items={preview.map((item) => ({
     id: item.assetId ?? -1, relPath: item.path.replaceAll("\\", "/"),
   }))} close={() => setPreview(undefined)} />;

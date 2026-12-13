@@ -4,6 +4,8 @@
   "noGodot": "No project.godot file found in this folder.",
   "checkedGodot": "Files checked · {{files}} · Referenced paths · {{paths}}",
   "partialGodot": "Some files could not be checked.",
+  "mergeProjects": "Combine and reconnect",
+  "mergeProjectHint": "This folder has saved project data. Combine both shortlists and export histories? Files stay in place.",
   "shortlist": "Shortlist",
   "addShortlist": "Add to shortlist",
   "removeShortlist": "Remove from shortlist",

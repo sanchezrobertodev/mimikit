@@ -542,9 +542,14 @@ async fn register_project(app: AppHandle, path: String) -> Result<i64, String> {
 }
 
 #[tauri::command]
-async fn relink_project(app: AppHandle, project: i64, path: String) -> Result<(), String> {
+async fn relink_project(app: AppHandle, project: i64, path: String, combine: Option<bool>) -> Result<bool, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        projects::workspace::relink(&app.state::<AppState>().db.lock().unwrap(), project, &path)
+        projects::workspace::relink(
+            &app.state::<AppState>().db.lock().unwrap(),
+            project,
+            &path,
+            combine.unwrap_or(false),
+        )
     })
     .await
     .map_err(err)?
