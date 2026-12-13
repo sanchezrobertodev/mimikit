@@ -1,4 +1,9 @@
 {
+  "checkGodot": "检查 Godot 引用",
+  "godotHint": "检查 .tscn 和 .tres 中的导出路径。脚本、二进制文件和仅含 UID 的引用可能还使用其他资源。",
+  "noGodot": "此文件夹中没有 project.godot。",
+  "checkedGodot": "已检查文件 · {{files}} · 引用路径 · {{paths}}",
+  "partialGodot": "部分文件无法检查。",
   "mergeProjects": "合并并重新连接",
   "mergeProjectHint": "此文件夹已有项目数据。要合并候选清单与导出历史吗？文件不会移动。",
   "shortlist": "候选清单",

@@ -99,6 +99,8 @@ export const api = {
   projectItems: (project: number, exports: boolean) => invoke<ProjectItem[]>("project_items", { project, exports }),
   setShortlist: (project: number, ids: number[], add: boolean) => invoke<void>("set_shortlist", { project, ids, add }),
   forgetProject: (id: number) => invoke<void>("forget_project", { id }),
+  checkGodot: (project: number) =>
+    invoke<{ godot: boolean; partial: boolean; checked: number; references: Record<string, string[]> }>("check_godot", { project }),
   compareExport: (project: number, receipt: number) =>
     invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),

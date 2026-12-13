@@ -1,4 +1,5 @@
-//! User-selected destinations are separate from library roots. Never crawl them.
+//! Registration is independent of library roots. Godot checks run only on demand.
+pub mod godot;
 pub mod workspace;
 use crate::db;
 use notify_debouncer_full::file_id::get_file_id;

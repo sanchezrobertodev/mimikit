@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Verificar referências do Godot",
+  "godotHint": "Verifica caminhos exportados em .tscn e .tres. Scripts, binários e links apenas por UID podem usar outros recursos.",
+  "noGodot": "Arquivo project.godot não encontrado nesta pasta.",
+  "checkedGodot": "Arquivos verificados · {{files}} · Caminhos referenciados · {{paths}}",
+  "partialGodot": "Não foi possível verificar alguns arquivos.",
   "mergeProjects": "Combinar e reconectar",
   "mergeProjectHint": "A pasta contém dados salvos. Combinar as pré-seleções e históricos sem mover arquivos?",
   "shortlist": "Pré-seleção",

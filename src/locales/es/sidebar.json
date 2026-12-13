@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Buscar referencias de Godot",
+  "godotHint": "Comprueba rutas exportadas en .tscn y .tres. Los scripts, binarios y enlaces solo por UID pueden usar otros recursos.",
+  "noGodot": "No se encontró project.godot en esta carpeta.",
+  "checkedGodot": "Archivos revisados · {{files}} · Rutas referenciadas · {{paths}}",
+  "partialGodot": "No se pudieron comprobar algunos archivos.",
   "mergeProjects": "Combinar y reconectar",
   "mergeProjectHint": "Esta carpeta tiene datos guardados. ¿Combinar las preselecciones e historiales sin mover archivos?",
   "shortlist": "Preselección",

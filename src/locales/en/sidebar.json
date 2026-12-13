@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Check Godot references",
+  "godotHint": "Checks exported paths in .tscn and .tres files. Scripts, binary files and UID-only links may use other assets.",
+  "noGodot": "No project.godot file found in this folder.",
+  "checkedGodot": "Files checked · {{files}} · Referenced paths · {{paths}}",
+  "partialGodot": "Some files could not be checked.",
   "mergeProjects": "Combine and reconnect",
   "mergeProjectHint": "This folder has saved project data. Combine both shortlists and export histories? Files stay in place.",
   "shortlist": "Shortlist",

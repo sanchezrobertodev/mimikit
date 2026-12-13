@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Godot の参照を確認",
+  "godotHint": " .tscn と .tres の書き出し先パスを確認します。スクリプト、バイナリ、UID のみの参照は対象外です。",
+  "noGodot": "このフォルダーに project.godot がありません。",
+  "checkedGodot": "確認済みファイル · {{files}} · 参照パス · {{paths}}",
+  "partialGodot": "確認できないファイルがあります。",
   "mergeProjects": "統合して再接続",
   "mergeProjectHint": "保存済みの候補と書き出し履歴を統合しますか？ファイルは移動しません。",
   "shortlist": "候補リスト",
