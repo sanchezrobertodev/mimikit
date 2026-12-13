@@ -998,7 +998,18 @@ export const useStore = create<State>((set, get, store) => {
     trashDuplicates: async (keep, remove) => {
       const message = about(remove, "store.trashed", "store.trashedCount");
       try {
-        await api.trashDuplicates(keep, remove);
+        try {
+          await api.trashDuplicates(keep, remove);
+        } finally {
+          // A partial batch can also transfer a saved grid. Drop cached null
+          // before reading so a failed refresh cannot enable automatic guessing.
+          set((s) => {
+            const sheets = { ...s.sheets };
+            delete sheets[keep];
+            return { sheets };
+          });
+          await get().loadSheet(keep);
+        }
         await get().reload();
         await get().findDuplicates();
         get().showToast(message);
