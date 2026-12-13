@@ -47,7 +47,8 @@ export interface MissingAsset {
 
 export interface CopyPlan {
   token: string;
-  entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number }[];
+  entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number; required: boolean }[];
+  bundle: { folder: string; problems: string[]; warnings: string[] } | null;
 }
 
 export interface AppUpdate {
@@ -113,9 +114,9 @@ export const api = {
   setInCollection: (collection: number, ids: number[], member: boolean) =>
     invoke<void>("set_in_collection", { collection, ids, member }),
   renameCollection: (id: number, name: string) => invoke<string>("rename_collection", { id, name }),
-  previewCopy: (ids: number[], dest: string, tree: boolean) => invoke<CopyPlan>("preview_copy", { ids, dest, tree }),
-  copyCollection: (ids: number[], dest: string, tree = false, token?: string) =>
-    invoke<{ copied: number; failed: string[] }>("copy_collection", { ids, dest, tree, token }),
+  previewCopy: (ids: number[], dest: string, tree: boolean, models = false) => invoke<CopyPlan>("preview_copy", { ids, dest, tree, models }),
+  copyCollection: (ids: number[], dest: string, tree = false, token?: string, models = false, credits?: string) =>
+    invoke<{ copied: number; failed: string[] }>("copy_collection", { ids, dest, tree, token, models, credits }),
   /** Cuts a sprite sheet's frames into PNGs in `dest` (a multi-frame Aseprite file's own frames, ignoring the grid); existing files are never replaced. */
   exportFrames: (id: number, cols: number, rows: number, skipEmpty: boolean, dest: string) =>
     invoke<{ written: number; failed: string[]; first: string | null }>("export_frames", { id, cols, rows, skipEmpty, dest }),

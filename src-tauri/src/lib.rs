@@ -792,15 +792,24 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap()
 }
 
+fn copy_plan(app: &AppHandle, ids: &[i64], dest: &Path, tree: bool, models: bool) -> Result<copy::Plan, String> {
+    let state = app.state::<AppState>();
+    if models {
+        return copy::model_plan(&state.db, ids, dest);
+    }
+    let files = with_db(&state, |c| db::assets(c, Some(ids)))?;
+    copy::plan(&files, ids, dest, tree)
+}
+
 #[tauri::command]
 async fn preview_copy(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: bool,
+    models: Option<bool>,
 ) -> Result<copy::Plan, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
-    tauri::async_runtime::spawn_blocking(move || copy::plan(&files, &ids, Path::new(&dest), tree))
+    tauri::async_runtime::spawn_blocking(move || copy_plan(&app, &ids, Path::new(&dest), tree, models.unwrap_or(false)))
         .await
         .map_err(err)?
 }
@@ -808,17 +817,18 @@ async fn preview_copy(
 /// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
 #[tauri::command]
 async fn copy_collection(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: Option<bool>,
     token: Option<String>,
+    models: Option<bool>,
+    credits: Option<String>,
 ) -> Result<copy::ResultSummary, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
     tauri::async_runtime::spawn_blocking(move || {
         let dest = Path::new(&dest);
-        let plan = copy::plan(&files, &ids, dest, tree.unwrap_or(false))?;
-        copy::execute(plan, dest, token)
+        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
+        copy::execute(plan, dest, token, credits)
     })
     .await
     .map_err(err)?
@@ -1338,7 +1348,7 @@ mod tests {
             },
         ];
         let plan = super::copy::plan(&files, &[1, 2, 404], &dest, false).unwrap();
-        let result = super::copy::execute(plan, &dest, None).unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!((result.copied, result.failed.len()), (2, 1));
         assert_eq!(std::fs::read_to_string(dest.join("hero.png")).unwrap(), "old");
         assert_eq!(std::fs::read_to_string(dest.join("hero (2).png")).unwrap(), "new");
@@ -1347,9 +1357,9 @@ mod tests {
         let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
         let token = plan.token.clone();
         assert!(!dest.join("src (1)").exists());
-        assert!(super::copy::execute(plan, &dest, Some("stale".into())).is_err());
+        assert!(super::copy::execute(plan, &dest, Some("stale".into()), None).is_err());
         let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
-        let result = super::copy::execute(plan, &dest, Some(token)).unwrap();
+        let result = super::copy::execute(plan, &dest, Some(token), None).unwrap();
         assert_eq!(result.copied, 2);
         for id in [1, 2] {
             assert_eq!(
@@ -1360,7 +1370,7 @@ mod tests {
 
         let plan = super::copy::plan(&files, &[1], &dest, false).unwrap();
         std::fs::write(src.join("hero.png"), "changed").unwrap();
-        let result = super::copy::execute(plan, &dest, None).unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!(result.failed.len(), 1);
         assert!(!dest.join("hero (4).png").exists());
 
@@ -1370,7 +1380,7 @@ mod tests {
             ..a
         };
         let plan = super::copy::plan(&[unsafe_path], &[1], &dest, true).unwrap();
-        assert_eq!(super::copy::execute(plan, &dest, None).unwrap().copied, 0);
+        assert_eq!(super::copy::execute(plan, &dest, None, None).unwrap().copied, 0);
         assert!(!dir.path().join("escape.png").exists());
     }
 
