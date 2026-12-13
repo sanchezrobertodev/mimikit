@@ -12,6 +12,7 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+mod receipts;
 mod rights;
 mod scan;
 mod tagging;
@@ -33,6 +34,7 @@ use db::{Asset, Collection, Root};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
     drag_icon: PathBuf,
@@ -740,6 +742,13 @@ fn set_duplicate_ignored(state: State<'_, AppState>, hash: String, ignored: bool
     with_db(&state, |c| dupes::set_ignored(c, &hash, ignored))
 }
 
+#[tauri::command]
+async fn review_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result<dupes::Review, String> {
+    tauri::async_runtime::spawn_blocking(move || dupes::review(&app.state::<AppState>().db, keep, remove))
+        .await
+        .map_err(err)?
+}
+
 /// The one command that changes files: moves copies of `keep` to the OS trash (restorable there), after
 /// re-checking byte for byte that they are still identical, and moves their tags, favorite and collections to `keep`.
 #[tauri::command]
@@ -753,10 +762,10 @@ async fn trash_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result
     let paths: Vec<(i64, PathBuf)> = copies.iter().map(|a| (a.id, PathBuf::from(&a.path))).collect();
     let keep_path = PathBuf::from(&kept.path);
     tauri::async_runtime::spawn_blocking(move || {
-        let ids = dupes::trashable((keep, &keep_path), &paths)?;
+        let (ids, digest) = dupes::trashable((keep, &keep_path), &paths)?;
         copies.retain(|a| ids.contains(&a.id));
         let state = app.state::<AppState>();
-        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, |copy| {
+        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, &digest, |copy| {
             trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))
         })
     })
@@ -792,33 +801,50 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap()
 }
 
+fn copy_plan(app: &AppHandle, ids: &[i64], dest: &Path, tree: bool, models: bool) -> Result<copy::Plan, String> {
+    let state = app.state::<AppState>();
+    if models {
+        return copy::model_plan(&state.db, ids, dest);
+    }
+    let files = with_db(&state, |c| db::assets(c, Some(ids)))?;
+    copy::plan(&files, ids, dest, tree)
+}
+
 #[tauri::command]
 async fn preview_copy(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: bool,
+    models: Option<bool>,
 ) -> Result<copy::Plan, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
-    tauri::async_runtime::spawn_blocking(move || copy::plan(&files, &ids, Path::new(&dest), tree))
+    tauri::async_runtime::spawn_blocking(move || copy_plan(&app, &ids, Path::new(&dest), tree, models.unwrap_or(false)))
         .await
         .map_err(err)?
+}
+
+#[tauri::command]
+fn cancel_copy(state: State<'_, AppState>, token: String) {
+    state.copies.cancel(&token);
 }
 
 /// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
 #[tauri::command]
 async fn copy_collection(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: Option<bool>,
     token: Option<String>,
+    models: Option<bool>,
+    credits: Option<String>,
 ) -> Result<copy::ResultSummary, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
+    let job = app.state::<AppState>().copies.start(token.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         let dest = Path::new(&dest);
-        let plan = copy::plan(&files, &ids, dest, tree.unwrap_or(false))?;
-        copy::execute(plan, dest, token)
+        let state = app.state::<AppState>();
+        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
+        copy::execute_job(plan, dest, token, credits, &state.db, &job.cancel)
     })
     .await
     .map_err(err)?
@@ -1165,7 +1191,8 @@ pub fn run() {
                 Ok(false) => None,
                 r => Some(r.map(|_| ())),
             };
-            let conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            let mut conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            dupes::journal::recover(&mut conn, matches!(restored, Some(Ok(()))))?;
             db::reclassify(&conn)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
             let roots = db::roots(&conn)?;
@@ -1173,6 +1200,7 @@ pub fn run() {
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             app.manage(AppState {
                 db: Mutex::new(conn),
+                copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
                 drag_icon,
@@ -1249,10 +1277,12 @@ pub fn run() {
             cancel_analysis,
             set_keep_analysed,
             set_duplicate_ignored,
+            review_duplicates,
             trash_duplicates,
             rename_collection,
             preview_copy,
             copy_collection,
+            cancel_copy,
             export_frames,
             reveal,
             reveal_path,
@@ -1338,7 +1368,7 @@ mod tests {
             },
         ];
         let plan = super::copy::plan(&files, &[1, 2, 404], &dest, false).unwrap();
-        let result = super::copy::execute(plan, &dest, None).unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!((result.copied, result.failed.len()), (2, 1));
         assert_eq!(std::fs::read_to_string(dest.join("hero.png")).unwrap(), "old");
         assert_eq!(std::fs::read_to_string(dest.join("hero (2).png")).unwrap(), "new");
@@ -1347,9 +1377,9 @@ mod tests {
         let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
         let token = plan.token.clone();
         assert!(!dest.join("src (1)").exists());
-        assert!(super::copy::execute(plan, &dest, Some("stale".into())).is_err());
+        assert!(super::copy::execute(plan, &dest, Some("stale".into()), None).is_err());
         let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
-        let result = super::copy::execute(plan, &dest, Some(token)).unwrap();
+        let result = super::copy::execute(plan, &dest, Some(token), None).unwrap();
         assert_eq!(result.copied, 2);
         for id in [1, 2] {
             assert_eq!(
@@ -1360,7 +1390,7 @@ mod tests {
 
         let plan = super::copy::plan(&files, &[1], &dest, false).unwrap();
         std::fs::write(src.join("hero.png"), "changed").unwrap();
-        let result = super::copy::execute(plan, &dest, None).unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!(result.failed.len(), 1);
         assert!(!dest.join("hero (4).png").exists());
 
@@ -1370,7 +1400,7 @@ mod tests {
             ..a
         };
         let plan = super::copy::plan(&[unsafe_path], &[1], &dest, true).unwrap();
-        assert_eq!(super::copy::execute(plan, &dest, None).unwrap().copied, 0);
+        assert_eq!(super::copy::execute(plan, &dest, None, None).unwrap().copied, 0);
         assert!(!dir.path().join("escape.png").exists());
     }
 

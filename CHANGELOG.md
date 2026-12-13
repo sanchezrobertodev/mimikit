@@ -5,6 +5,20 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [0.19.0] - 2026-12-12
+
+### Added
+
+- In Copy to folder, preview the local buffers, textures and materials your glTF and OBJ models need. Copy them
+  together into a new folder, keep relative paths intact and optionally include Markdown credits.
+- Export receipts show which files copied successfully. You can cancel a copy in progress.
+- Duplicate cleanup warns you about files in use before you move them to the trash.
+
+### Fixed
+
+- Duplicate cleanup preserves sprite grids and can recover after an interruption.
+- If a write fails during export, Mimikit removes the incomplete copy of that file.
+
 ## [0.18.0] - 2026-12-12
 
 ### Added

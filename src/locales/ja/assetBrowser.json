@@ -1,4 +1,7 @@
 {
+  "stopped": "コピーをキャンセルしました",
+  "modelFiles": "glTF・OBJ のローカル依存ファイルを新しいフォルダーに含める",
+  "requiredFiles": "必要なファイル",
   "visible": "表示中",
   "entire": "コレクション全体",
   "preserve": "フォルダー構成を維持",

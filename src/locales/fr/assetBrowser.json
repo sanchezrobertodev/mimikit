@@ -1,4 +1,7 @@
 {
+  "stopped": "Copie annulée",
+  "modelFiles": "Inclure les dépendances locales glTF et OBJ dans un nouveau dossier",
+  "requiredFiles": "Fichiers requis",
   "visible": "Visibles",
   "entire": "Toute la collection",
   "preserve": "Conserver les dossiers",

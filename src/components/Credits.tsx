@@ -111,6 +111,18 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
   </Modal>;
 }
 
+function creditLabels() {
+  return {
+    credits: t("sidebar.credits"), unresolved: t("sidebar.unresolved"), needsReview: t("sidebar.needsReview"),
+    missingLicense: t("sidebar.missingLicense"), conflict: t("sidebar.conflict"), checkDocument: t("sidebar.checkDocument"),
+  };
+}
+
+export async function bundleCredits(items: Pick<Asset, "id" | "relPath">[]) {
+  const { packs, records } = await loadRecords();
+  return renderCredits(credits(items, packs, records), true, creditLabels());
+}
+
 export function CreditsButton({ items, collection }: { items: Asset[]; collection?: boolean }) {
   const [open, setOpen] = useState(false);
   return <>
@@ -127,10 +139,7 @@ function Preview({ items, close }: { items: Asset[]; close: () => void }) {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   useEffect(() => { loadRecords().then(setData, (e) => setError(errorText(e))); }, []);
-  const labels = {
-    credits: t("sidebar.credits"), unresolved: t("sidebar.unresolved"), needsReview: t("sidebar.needsReview"),
-    missingLicense: t("sidebar.missingLicense"), conflict: t("sidebar.conflict"), checkDocument: t("sidebar.checkDocument"),
-  };
+  const labels = creditLabels();
   const render = (d: NonNullable<typeof data>) => renderCredits(credits(items, d.packs, d.records), markdown, labels);
   const text = data ? render(data) : "";
   async function exportTo(clipboard: boolean) {

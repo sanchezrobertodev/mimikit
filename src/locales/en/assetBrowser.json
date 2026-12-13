@@ -1,4 +1,7 @@
 {
+  "stopped": "Copy canceled",
+  "modelFiles": "Include local glTF and OBJ dependencies in a new folder",
+  "requiredFiles": "Required files",
   "visible": "Visible",
   "entire": "Entire collection",
   "preserve": "Preserve folders",

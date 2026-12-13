@@ -1,4 +1,7 @@
 {
+  "stopped": "Copia cancelada",
+  "modelFiles": "Incluir dependencias locales de glTF y OBJ en una carpeta nueva",
+  "requiredFiles": "Archivos necesarios",
   "visible": "Visibles",
   "entire": "Colección completa",
   "preserve": "Conservar carpetas",
