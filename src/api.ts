@@ -11,6 +11,22 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface Project {
+  id: number;
+  path: string;
+}
+
+export type FileComparison = "matches" | "changed" | "missing" | "unavailable";
+
+export interface ProjectReceipt {
+  id: number;
+  sourceId: number;
+  sourcePath: string;
+  relativePath: string;
+  fingerprint: string;
+  copiedAt: number;
+}
+
 export interface LicenseRecord {
   packId: number | null;
   assetId: number | null;
@@ -70,6 +86,12 @@ export const api = {
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
+  listProjects: () => invoke<Project[]>("list_projects"),
+  registerProject: (path: string) => invoke<number>("register_project", { path }),
+  forgetProject: (id: number) => invoke<void>("forget_project", { id }),
+  compareExport: (project: number, receipt: number) =>
+    invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
+  projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
@@ -151,7 +173,7 @@ export const api = {
   meaningDrawn: (id: number) => invoke<void>("meaning_drawn", { id }),
   setDuplicateIgnored: (hash: string, ignored: boolean) => invoke<void>("set_duplicate_ignored", { hash, ignored }),
   reviewDuplicates: (keep: number, remove: number[]) =>
-    invoke<{ references: string[]; gridConflict: boolean }>("review_duplicates", { keep, remove }),
+    invoke<{ references: string[]; gridConflict: boolean; protected: boolean }>("review_duplicates", { keep, remove }),
   trashDuplicates: (keep: number, remove: number[]) => invoke<number>("trash_duplicates", { keep, remove }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
