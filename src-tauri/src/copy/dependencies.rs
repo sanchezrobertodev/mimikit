@@ -219,6 +219,93 @@ fn checked_source(root: &Path, asset: &Asset) -> Result<PathBuf, String> {
     Ok(path)
 }
 
+fn direct(db: &Mutex<Connection>, roots: &HashMap<i64, PathBuf>, a: &Asset) -> Result<Resolved, String> {
+    let mut result = Resolved::default();
+    let root = a.root_id;
+    let rel = a.rel_path.clone();
+    let path = match checked_source(roots.get(&root).ok_or("Library root changed")?, a) {
+        Ok(path) => path,
+        Err(e) => return Err(format!("{rel}: {e}")),
+    };
+    if !matches!(a.ext.as_str(), "gltf" | "obj" | "mtl") {
+        return Ok(result);
+    }
+    let (text, hash) = read_text(&path).map_err(|e| format!("{rel}: {e}"))?;
+    result.digests.insert(a.id, hash);
+    let text = text.trim_start_matches('\u{feff}');
+    let uri = a.ext == "gltf";
+    let refs = if uri {
+        gltf(text)
+    } else {
+        wavefront(text, a.ext == "mtl")
+    }
+    .map_err(|e| format!("{rel}: {e}"))?;
+    if a.ext == "obj"
+        && let Some((stem, _)) = rel.rsplit_once('.')
+        && let Some(m) = lookup(db, root, &format!("{stem}.mtl"))?
+    {
+        result.files.push(m);
+    }
+    for reference in refs {
+        if reference.contains("://") || reference.starts_with("//") {
+            result
+                .warnings
+                .push(format!("{rel}: skipped external reference {reference}"));
+            continue;
+        }
+        let target = match local(&rel, &reference, uri) {
+            Ok(rel) => rel,
+            Err(e) => {
+                result.problems.push(format!("{rel}: {e}"));
+                continue;
+            }
+        };
+        match lookup(db, root, &target)? {
+            Some(file) => result.files.push(file),
+            None => result.problems.push(format!("{rel}: missing or unindexed {target}")),
+        }
+    }
+    Ok(result)
+}
+
+/// Inspect each descriptor once, including unselected models. One unreadable
+/// descriptor must not hide known uses from other files.
+pub(crate) fn references(db: &Mutex<Connection>, remove: &[i64]) -> Result<Vec<String>, String> {
+    let (roots, descriptors) = {
+        let c = db.lock().unwrap();
+        let ids = c
+            .prepare(
+                "SELECT id FROM available_assets WHERE ext IN ('obj','mtl','gltf')
+            AND root_id IN (SELECT root_id FROM available_assets WHERE id IN (SELECT value FROM json_each(?1)))",
+            )
+            .map_err(err)?
+            .query_map([serde_json::json!(remove).to_string()], |r| r.get::<_, i64>(0))
+            .map_err(err)?
+            .collect::<rusqlite::Result<Vec<_>>>()
+            .map_err(err)?;
+        if ids.is_empty() {
+            return Ok(vec![]);
+        }
+        (db::roots(&c).map_err(err)?, db::assets(&c, Some(&ids)).map_err(err)?)
+    };
+    let roots = roots.into_iter().map(|r| (r.id, PathBuf::from(r.path))).collect();
+    let remove: HashSet<_> = remove.iter().copied().collect();
+    let mut uses = std::collections::BTreeSet::new();
+    for descriptor in descriptors {
+        if remove.contains(&descriptor.id) {
+            continue;
+        }
+        if let Ok(links) = direct(db, &roots, &descriptor) {
+            for file in links.files {
+                if remove.contains(&file.id) {
+                    uses.insert(format!("{} → {}", descriptor.path, file.rel_path));
+                }
+            }
+        }
+    }
+    Ok(uses.into_iter().collect())
+}
+
 pub(super) fn resolve(db: &Mutex<Connection>, ids: &[i64]) -> Result<Resolved, String> {
     let (roots, selected) = {
         let c = db.lock().unwrap();
@@ -241,52 +328,13 @@ pub(super) fn resolve(db: &Mutex<Connection>, ids: &[i64]) -> Result<Resolved, S
     while i < result.files.len() {
         let a = &result.files[i];
         i += 1;
-        let root = a.root_id;
-        let rel = a.rel_path.clone();
-        let path = match checked_source(roots.get(&root).ok_or("Library root changed")?, a) {
-            Ok(path) => path,
-            Err(e) => return Err(format!("{rel}: {e}")),
-        };
-        if !matches!(a.ext.as_str(), "gltf" | "obj" | "mtl") {
-            continue;
-        }
-        let (text, hash) = read_text(&path).map_err(|e| format!("{rel}: {e}"))?;
-        result.digests.insert(a.id, hash);
-        let text = text.trim_start_matches('\u{feff}');
-        let uri = a.ext == "gltf";
-        let refs = if uri {
-            gltf(text)
-        } else {
-            wavefront(text, a.ext == "mtl")
-        }
-        .map_err(|e| format!("{rel}: {e}"))?;
-        if a.ext == "obj"
-            && let Some((stem, _)) = rel.rsplit_once('.')
-            && let Some(m) = lookup(db, root, &format!("{stem}.mtl"))?
-            && seen.insert(m.id)
-        {
-            result.files.push(m);
-        }
-        for reference in refs {
-            if reference.contains("://") || reference.starts_with("//") {
-                result
-                    .warnings
-                    .push(format!("{rel}: skipped external reference {reference}"));
-                continue;
-            }
-            let target = match local(&rel, &reference, uri) {
-                Ok(rel) => rel,
-                Err(e) => {
-                    result.problems.push(format!("{rel}: {e}"));
-                    continue;
-                }
-            };
-            match lookup(db, root, &target)? {
-                Some(file) if seen.insert(file.id) => result.files.push(file),
-                Some(_) => {}
-                None => result.problems.push(format!("{rel}: missing or unindexed {target}")),
-            }
-        }
+        let links = direct(db, &roots, a)?;
+        result.digests.extend(links.digests);
+        result.problems.extend(links.problems);
+        result.warnings.extend(links.warnings);
+        result
+            .files
+            .extend(links.files.into_iter().filter(|f| seen.insert(f.id)));
     }
     Ok(result)
 }
@@ -294,6 +342,19 @@ pub(super) fn resolve(db: &Mutex<Connection>, ids: &[i64]) -> Result<Resolved, S
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn cyclic_references_terminate() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("loop.obj"), "mtllib loop.obj").unwrap();
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [dir.path().display().to_string()])
+            .unwrap();
+        crate::scan::tests::scan(&mut conn, 1, dir.path());
+        let result = resolve(&Mutex::new(conn), &[1]).unwrap();
+        assert_eq!(result.files.len(), 1);
+        assert!(result.problems.is_empty());
+    }
+
     #[test]
     fn declared_and_basename_materials_follow_the_volume_case_rules() {
         let dir = tempfile::tempdir().unwrap();

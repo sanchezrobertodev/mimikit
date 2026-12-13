@@ -1,4 +1,8 @@
 {
+  "checkingUses": "正在检查模型引用…",
+  "gridConflict": "精灵网格设置不同。请先统一设置再移除副本。",
+  "inUse": "移除这些副本可能导致以下引用失效。",
+  "unknownUses": "仅检查已索引且可读的 glTF、OBJ 和 MTL 文件。其他用途可能无法检测。",
   "sorts": {
     "space": "可释放空间",
     "copies": "副本最多",

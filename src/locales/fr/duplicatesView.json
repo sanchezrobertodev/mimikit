@@ -1,4 +1,8 @@
 {
+  "checkingUses": "Vérification des références des modèles…",
+  "gridConflict": "Les grilles de sprites diffèrent. Harmonisez les réglages avant de supprimer les copies.",
+  "inUse": "La suppression de ces copies risque de rompre ces liens.",
+  "unknownUses": "Seuls les fichiers glTF, OBJ et MTL indexés et lisibles sont vérifiés. D’autres usages sont possibles.",
   "sorts": {
     "space": "Espace libéré",
     "copies": "Nombre de copies",

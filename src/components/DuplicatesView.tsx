@@ -2,6 +2,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import clsx from "clsx";
 import { Maximize2 } from "lucide-react";
 import { memo, useEffect, useMemo, useRef, useState } from "react";
+import { api, errorText } from "../api";
 import { compare } from "../lib/filter";
 import { differingParts } from "../lib/format";
 import { ago, bytes } from "../lib/fmt";
@@ -207,6 +208,21 @@ export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAsset
   const [keepBy, setKeepBy] = useState<Record<string, number>>({});
   // What the Trash dialog was opened for: a check that finishes meanwhile can put another group on screen.
   const [confirming, setConfirming] = useState<{ keep: Asset; remove: Asset[] } | null>(null);
+  const [review, setReview] = useState<{
+    selection: typeof confirming;
+    check?: Awaited<ReturnType<typeof api.reviewDuplicates>>;
+    error?: string;
+  }>();
+  useEffect(() => {
+    if (!confirming) return;
+    let current = true;
+    void api.reviewDuplicates(confirming.keep.id, confirming.remove.map((a) => a.id)).then(
+      (check) => current && setReview({ selection: confirming, check }),
+      (e) => current && setReview({ selection: confirming, error: errorText(e) }),
+    );
+    return () => { current = false; };
+  }, [confirming]);
+  const result = review?.selection === confirming ? review : undefined;
   // The open group stays open through sorting and filtering. Filtered out, the first group opens instead; resolved, the
   // group that took its place in the list does.
   const lastAt = useRef(0);
@@ -353,6 +369,7 @@ export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAsset
               </Button>
               <Button
                 variant="danger"
+                disabled={!result?.check || result.check.gridConflict}
                 onClick={() => {
                   setConfirming(null);
                   void trashDuplicates(confirming.keep.id, confirming.remove.map((a) => a.id));
@@ -370,6 +387,18 @@ export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAsset
               tags={[<span className="text-fg" />]}
             />
           </p>
+          <div className="mt-3 space-y-2 text-sm" aria-live="polite">
+            {!result && <p>{t("duplicatesView.checkingUses")}</p>}
+            {result?.error && <p role="alert">{result.error}</p>}
+            {result?.check?.gridConflict && <p role="alert" className="font-medium text-danger">{t("duplicatesView.gridConflict")}</p>}
+            {!!result?.check?.references.length && <>
+              <p className="font-medium text-fg">{t("duplicatesView.inUse")}</p>
+              <ul className="max-h-36 overflow-auto break-all text-xs">
+                {result.check.references.map((path) => <li key={path}>{path}</li>)}
+              </ul>
+            </>}
+            <p>{t("duplicatesView.unknownUses")}</p>
+          </div>
         </Modal>
       )}
     </div>

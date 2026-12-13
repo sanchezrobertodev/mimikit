@@ -1,4 +1,8 @@
 {
+  "checkingUses": "Modellverweise werden geprüft…",
+  "gridConflict": "Unterschiedliche Sprite-Raster. Gleiche die Einstellungen vor dem Entfernen an.",
+  "inUse": "Das Entfernen kann diese Verweise ungültig machen.",
+  "unknownUses": "Nur lesbare, indexierte glTF-, OBJ- und MTL-Dateien werden geprüft. Weitere Verwendungen sind möglich.",
   "sorts": {
     "space": "Platzersparnis",
     "copies": "Meiste Kopien",

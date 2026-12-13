@@ -150,6 +150,8 @@ export const api = {
   /** Answers onMeaningPreview: asset `id`'s preview is drawn, or couldn't be. */
   meaningDrawn: (id: number) => invoke<void>("meaning_drawn", { id }),
   setDuplicateIgnored: (hash: string, ignored: boolean) => invoke<void>("set_duplicate_ignored", { hash, ignored }),
+  reviewDuplicates: (keep: number, remove: number[]) =>
+    invoke<{ references: string[]; gridConflict: boolean }>("review_duplicates", { keep, remove }),
   trashDuplicates: (keep: number, remove: number[]) => invoke<number>("trash_duplicates", { keep, remove }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),

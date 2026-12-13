@@ -742,6 +742,13 @@ fn set_duplicate_ignored(state: State<'_, AppState>, hash: String, ignored: bool
     with_db(&state, |c| dupes::set_ignored(c, &hash, ignored))
 }
 
+#[tauri::command]
+async fn review_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result<dupes::Review, String> {
+    tauri::async_runtime::spawn_blocking(move || dupes::review(&app.state::<AppState>().db, keep, remove))
+        .await
+        .map_err(err)?
+}
+
 /// The one command that changes files: moves copies of `keep` to the OS trash (restorable there), after
 /// re-checking byte for byte that they are still identical, and moves their tags, favorite and collections to `keep`.
 #[tauri::command]
@@ -755,10 +762,10 @@ async fn trash_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result
     let paths: Vec<(i64, PathBuf)> = copies.iter().map(|a| (a.id, PathBuf::from(&a.path))).collect();
     let keep_path = PathBuf::from(&kept.path);
     tauri::async_runtime::spawn_blocking(move || {
-        let ids = dupes::trashable((keep, &keep_path), &paths)?;
+        let (ids, digest) = dupes::trashable((keep, &keep_path), &paths)?;
         copies.retain(|a| ids.contains(&a.id));
         let state = app.state::<AppState>();
-        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, |copy| {
+        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, &digest, |copy| {
             trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))
         })
     })
@@ -1185,7 +1192,8 @@ pub fn run() {
                 Ok(false) => None,
                 r => Some(r.map(|_| ())),
             };
-            let conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            let mut conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            dupes::journal::recover(&mut conn, matches!(restored, Some(Ok(()))))?;
             db::reclassify(&conn)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
             let roots = db::roots(&conn)?;
@@ -1270,6 +1278,7 @@ pub fn run() {
             cancel_analysis,
             set_keep_analysed,
             set_duplicate_ignored,
+            review_duplicates,
             trash_duplicates,
             rename_collection,
             preview_copy,
