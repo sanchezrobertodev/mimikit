@@ -1,4 +1,11 @@
 {
+  "checkFiles": "Compare with export",
+  "originalFile": "Original",
+  "exportedFile": "Project copy",
+  "matches": "Matches export",
+  "changed": "Changed since export",
+  "missing": "File missing",
+  "unavailable": "Unable to verify",
   "projects": "Projects",
   "addProject": "Add project folder",
   "projectHint": "Save a destination for Copy to folder. Mimikit protects its files from duplicate cleanup without adding it to the library.",

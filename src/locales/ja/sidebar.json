@@ -1,4 +1,11 @@
 {
+  "checkFiles": "書き出し時と比較",
+  "originalFile": "元ファイル",
+  "exportedFile": "プロジェクトのコピー",
+  "matches": "書き出し時と同じ",
+  "changed": "書き出し後に変更",
+  "missing": "ファイルがありません",
+  "unavailable": "確認できません",
   "projects": "プロジェクト",
   "addProject": "プロジェクトフォルダーを追加",
   "projectHint": "コピー先を保存します。ライブラリに追加せずに重複削除からファイルを保護します。",

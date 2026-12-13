@@ -1,4 +1,11 @@
 {
+  "checkFiles": "Comparar com a exportação",
+  "originalFile": "Original",
+  "exportedFile": "Cópia do projeto",
+  "matches": "Igual à exportação",
+  "changed": "Alterado após exportar",
+  "missing": "Arquivo ausente",
+  "unavailable": "Não foi possível verificar",
   "projects": "Projetos",
   "addProject": "Adicionar pasta de projeto",
   "projectHint": "Salve um destino para Copiar para pasta. O Mimikit protege os arquivos na limpeza de duplicatas sem adicionar a pasta à biblioteca.",

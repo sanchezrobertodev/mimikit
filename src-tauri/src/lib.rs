@@ -547,6 +547,15 @@ fn forget_project(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn compare_export(app: AppHandle, project: i64, receipt: i64) -> Result<projects::Comparison, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::compare(&app.state::<AppState>().db, project, receipt).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
 fn project_history(state: State<'_, AppState>, id: i64, before: Option<i64>) -> Result<Vec<projects::Receipt>, String> {
     with_db(&state, |c| projects::history(c, id, before))
 }
@@ -1277,6 +1286,7 @@ pub fn run() {
             register_project,
             forget_project,
             project_history,
+            compare_export,
             list_packs,
             create_pack,
             update_pack,

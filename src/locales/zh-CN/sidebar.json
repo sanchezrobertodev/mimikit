@@ -1,4 +1,11 @@
 {
+  "checkFiles": "与导出时比较",
+  "originalFile": "源文件",
+  "exportedFile": "项目副本",
+  "matches": "与导出时相同",
+  "changed": "导出后已更改",
+  "missing": "文件缺失",
+  "unavailable": "无法验证",
   "projects": "项目",
   "addProject": "添加项目文件夹",
   "projectHint": "保存复制目标。Mimikit 会在清理重复文件时保护此文件夹，无需将其添加到资源库。",

@@ -106,11 +106,126 @@ pub fn protected(conn: &Connection, copies: &[db::Asset]) -> Result<bool> {
     Ok(false)
 }
 
+#[derive(Debug, PartialEq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum Status {
+    Matches,
+    Changed,
+    Missing,
+    Unavailable,
+}
+
+#[derive(Serialize)]
+pub struct Comparison {
+    source: Status,
+    destination: Status,
+}
+
+/// A missing or unreadable volume is not evidence that an individual file was deleted.
+fn compare_file(base: &Path, rel: &Path, digest: &str) -> Status {
+    use std::path::Component;
+    if !base.is_absolute()
+        || !base.is_dir()
+        || rel.file_name().is_none()
+        || rel.components().any(|c| !matches!(c, Component::Normal(_)))
+    {
+        return Status::Unavailable;
+    }
+    let mut path = base.to_owned();
+    for part in rel.components() {
+        path.push(part);
+        match std::fs::symlink_metadata(&path) {
+            Ok(m) if m.is_symlink() => return Status::Unavailable,
+            Ok(_) => (),
+            Err(e) if e.kind() == std::io::ErrorKind::NotFound => return Status::Missing,
+            Err(_) => return Status::Unavailable,
+        }
+    }
+    let (Ok(base), Ok(path)) = (base.canonicalize(), path.canonicalize()) else {
+        return Status::Unavailable;
+    };
+    if !path.starts_with(&base) || !path.is_file() {
+        return Status::Unavailable;
+    }
+    match crate::dupes::hash_file(&path) {
+        Ok(value) if value == digest => Status::Matches,
+        Ok(_) => Status::Changed,
+        Err(_) => Status::Unavailable,
+    }
+}
+
+/// Accept only a project + receipt ID from the UI. Resolve a live source
+/// through its nullable link so a recycled source ID is never followed.
+pub fn compare(db: &std::sync::Mutex<Connection>, project: i64, receipt: i64) -> Result<Comparison> {
+    let (dest, rel, digest, root, source) = db.lock().unwrap().query_row(
+        "SELECT p.path,e.relative_path,e.fingerprint,r.path,a.rel_path FROM projects p
+        JOIN export_receipts e ON e.destination=p.path
+        LEFT JOIN available_assets a ON a.id=e.asset_id LEFT JOIN roots r ON r.id=a.root_id
+        WHERE p.id=?1 AND e.id=?2",
+        params![project, receipt],
+        |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?,
+                r.get::<_, String>(2)?,
+                r.get::<_, Option<String>>(3)?,
+                r.get::<_, Option<String>>(4)?,
+            ))
+        },
+    )?;
+    let source = match (root, source) {
+        (Some(root), Some(rel)) => compare_file(Path::new(&root), Path::new(&rel), &digest),
+        _ => Status::Unavailable,
+    };
+    let destination = compare_file(Path::new(&dest), Path::new(&rel), &digest);
+    Ok(Comparison { source, destination })
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::{dupes, receipts, scan};
     use std::fs;
+
+    #[test]
+    fn comparison_distinguishes_local_edits_from_updated_sources_without_writes() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path().join("library");
+        let dest = dir.path().join("project");
+        fs::create_dir(&root).unwrap();
+        fs::create_dir(&dest).unwrap();
+        let rel = Path::new("a.png");
+        for folder in [&root, &dest] {
+            fs::write(folder.join(rel), "same").unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, &root);
+        let project = register(&conn, dest.to_str().unwrap()).unwrap();
+        let hash = dupes::hash_file(&root.join(rel)).unwrap();
+        receipts::record(&conn, 1, root.join(rel).to_str().unwrap(), &dest, rel, &hash).unwrap();
+        let db = std::sync::Mutex::new(conn);
+        let check = || compare(&db, project, 1).unwrap();
+        assert_eq!(check().destination, Status::Matches);
+        fs::write(dest.join(rel), "local").unwrap();
+        assert_eq!(check().source, Status::Matches);
+        assert_eq!(check().destination, Status::Changed);
+        fs::write(root.join(rel), "new").unwrap();
+        assert_eq!(check().source, Status::Changed);
+        fs::rename(root.join(rel), root.join("moved.png")).unwrap();
+        assert_eq!(check().source, Status::Missing);
+        db.lock().unwrap().execute("DELETE FROM assets", []).unwrap();
+        assert_eq!(check().source, Status::Unavailable);
+        assert!(compare(&db, project + 1, 1).is_err());
+        assert_eq!(
+            compare_file(&dest, Path::new("../library/moved.png"), &hash),
+            Status::Unavailable
+        );
+        assert_eq!(fs::read_to_string(dest.join(rel)).unwrap(), "local");
+        fs::rename(&dest, dir.path().join("moved")).unwrap();
+        assert_eq!(check().destination, Status::Unavailable);
+    }
 
     #[test]
     fn independent_destinations_retain_history_and_never_scan_or_delete_files() {

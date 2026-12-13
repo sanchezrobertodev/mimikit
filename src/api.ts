@@ -16,6 +16,8 @@ export interface Project {
   path: string;
 }
 
+export type FileComparison = "matches" | "changed" | "missing" | "unavailable";
+
 export interface ProjectReceipt {
   id: number;
   sourceId: number;
@@ -87,6 +89,8 @@ export const api = {
   listProjects: () => invoke<Project[]>("list_projects"),
   registerProject: (path: string) => invoke<number>("register_project", { path }),
   forgetProject: (id: number) => invoke<void>("forget_project", { id }),
+  compareExport: (project: number, receipt: number) =>
+    invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),

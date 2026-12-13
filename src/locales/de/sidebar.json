@@ -1,4 +1,11 @@
 {
+  "checkFiles": "Mit Export vergleichen",
+  "originalFile": "Original",
+  "exportedFile": "Projektkopie",
+  "matches": "Wie exportiert",
+  "changed": "Seit Export geändert",
+  "missing": "Datei fehlt",
+  "unavailable": "Prüfung nicht möglich",
   "projects": "Projekte",
   "addProject": "Projektordner hinzufügen",
   "projectHint": "Speichere ein Kopierziel. Mimikit schützt dessen Dateien beim Entfernen von Duplikaten, ohne es zur Bibliothek hinzuzufügen.",

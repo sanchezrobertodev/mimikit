@@ -5,6 +5,36 @@ import { baseName } from "../lib/format";
 import { t } from "../lib/i18n";
 import { Button, Modal } from "./ui";
 
+function Compare({ project, receipt }: { project: number; receipt: number }) {
+  const [comparison, setComparison] = useState<Awaited<ReturnType<typeof api.compareExport>>>();
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState("");
+  const check = async () => {
+    setBusy(true);
+    setError("");
+    setComparison(undefined);
+    try {
+      setComparison(await api.compareExport(project, receipt));
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <div className="mt-2 space-y-2 text-fg-2" aria-live="polite">
+      <Button disabled={busy} onClick={() => void check()}>{t("sidebar.checkFiles")}{busy && "…"}</Button>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      {comparison && <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+        <dt>{t("sidebar.originalFile")}</dt>
+        <dd className={comparison.source === "changed" ? "text-warn-fg" : ""}>{t(`sidebar.${comparison.source}`)}</dd>
+        <dt>{t("sidebar.exportedFile")}</dt>
+        <dd className={comparison.destination === "changed" ? "text-warn-fg" : ""}>{t(`sidebar.${comparison.destination}`)}</dd>
+      </dl>}
+    </div>
+  );
+}
+
 function History({ project }: { project: Project }) {
   const [rows, setRows] = useState<ProjectReceipt[]>([]);
   const [before, setBefore] = useState<number>();
@@ -39,6 +69,7 @@ function History({ project }: { project: Project }) {
               <summary className="cursor-pointer break-all">#{row.sourceId} · {baseName(row.sourcePath)} · BLAKE3 {row.fingerprint.slice(0, 10)}…</summary>
               <p className="mt-1 select-text break-all">{row.sourcePath}</p>
               <code className="select-text break-all">{row.fingerprint}</code>
+              <Compare project={project.id} receipt={row.id} />
             </details>
           </li>
         ))}

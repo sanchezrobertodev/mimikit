@@ -1,4 +1,11 @@
 {
+  "checkFiles": "Comparer à l’export",
+  "originalFile": "Original",
+  "exportedFile": "Copie du projet",
+  "matches": "Identique à l’export",
+  "changed": "Modifié depuis l’export",
+  "missing": "Fichier manquant",
+  "unavailable": "Vérification impossible",
   "projects": "Projets",
   "addProject": "Ajouter un dossier de projet",
   "projectHint": "Enregistrez une destination de copie. Mimikit protège ses fichiers lors du nettoyage des doublons sans l’ajouter à la bibliothèque.",
