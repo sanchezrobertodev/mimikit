@@ -180,8 +180,7 @@ pub fn relink(conn: &mut Connection, id: i64, target: i64, path: &str, stamp: i6
     if n != 1 {
         return Err("This asset is no longer missing.".into());
     }
-    tx.execute("DELETE FROM audio_info WHERE asset_id=?1", [id])
-        .map_err(err)?;
+    super::clear_derived(&tx, id).map_err(err)?;
     tx.execute(
         "UPDATE audio_info SET asset_id=?1, mtime=(SELECT cache_stamp FROM assets WHERE id=?1) WHERE asset_id=?2",
         params![id, target],

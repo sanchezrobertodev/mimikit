@@ -197,6 +197,15 @@ fn identify_batch(db: &Mutex<Connection>, root_id: i64, root: &Path, batch: &mut
     Ok(())
 }
 
+/// Same-stamp replacements bypass the size/mtime triggers. Discard derived
+/// data, including pending suggestions, but keep accepted tags and other edits.
+fn clear_derived(conn: &Connection, id: i64) -> Result<()> {
+    for table in ["audio_info", "image_features", "tag_suggestions", "ai_asked"] {
+        conn.execute(&format!("DELETE FROM {table} WHERE asset_id = ?1"), [id])?;
+    }
+    Ok(())
+}
+
 /// Inserts or refreshes one file's row; returns false if it isn't an indexable file. Adds the row's id to `touched`
 /// when it was added or changed. Unchanged files keep their hash and dimensions. With `with_dims` false, changed images get their dimensions
 /// later from [`fill_dimensions`], so a big scan isn't slowed down by opening every image. Audio details always come
@@ -252,9 +261,7 @@ fn upsert_file(
         }
         // An atomic replacement can preserve both size and timestamp. Discard derived data
         // whose normal size/mtime check would otherwise continue to accept the old bytes.
-        for table in ["audio_info", "image_features", "tag_suggestions", "ai_asked"] {
-            conn.execute(&format!("DELETE FROM {table} WHERE asset_id = ?1"), [id])?;
-        }
+        clear_derived(conn, id)?;
     }
 
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
@@ -798,6 +805,9 @@ pub mod tests {
             .unwrap()
             .id;
         db::add_tag(&conn, &[id], "retained").unwrap();
+        conn.execute("INSERT INTO tag_suggestions(asset_id,tag) VALUES(?1,'obsolete')", [id])
+            .unwrap();
+        assert_eq!(db::asset(&conn, id).unwrap().suggested, ["obsolete"]);
         fs::rename(r.join("a.txt"), r.join("c.txt")).unwrap();
         scan(&mut conn, root, r);
         assert!(db::asset(&conn, id).is_err());
@@ -816,6 +826,7 @@ pub mod tests {
         assert!(recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp + 1).is_err());
         recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp).unwrap();
         assert_eq!(db::asset(&conn, id).unwrap().tags, ["retained"]);
+        assert!(db::asset(&conn, id).unwrap().suggested.is_empty());
         assert!(recovery::list(&conn).unwrap().is_empty());
         fs::remove_file(&new.path).unwrap();
         scan(&mut conn, root, r);
