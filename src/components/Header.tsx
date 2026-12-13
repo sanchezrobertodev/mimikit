@@ -231,9 +231,9 @@ export function ScopeChips({ counts, total, className }: { counts: Map<string, n
             s.clearSimilar();
             focusAssets();
           }}
-          aria-label={t("agents.shownStop", { name: s.shown.by })}
+          aria-label={s.shown.packId ? t("sidebar.closePack", { name: s.shown.by }) : t("agents.shownStop", { name: s.shown.by })}
         >
-          {t("agents.shown", { name: s.shown.by })}
+          {s.shown.packId ? s.shown.by : t("agents.shown", { name: s.shown.by })}
           <X aria-hidden className="size-3.5 opacity-55" />
         </button>
       )}

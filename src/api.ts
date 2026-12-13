@@ -11,6 +11,21 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface PackDetails {
+  title: string;
+  creator: string;
+  sourceUrl: string;
+  version: string;
+  coverId: number | null;
+}
+
+export interface Pack extends PackDetails {
+  id: number;
+  rootId: number | null;
+  folder: string;
+  assetIds: number[];
+}
+
 export interface MissingAsset {
   id: number;
   path: string;
@@ -38,6 +53,10 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  listPacks: () => invoke<Pack[]>("list_packs"),
+  createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
+  updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
+  deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
   listMissing: () => invoke<MissingAsset[]>("missing_assets"),
   forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),

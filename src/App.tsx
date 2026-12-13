@@ -153,7 +153,13 @@ export default function App() {
 
   const collection = s.collections.find((c) => c.id === s.colSel) ?? null;
   // "Find similar" results, or the assets an agent showed: only these, in their order.
-  const similar = s.similar?.ids ?? s.shown?.ids ?? null;
+  const similar = s.similar?.ids ?? (s.shown?.packId ? null : s.shown?.ids ?? null);
+  // Pack membership filters results without overriding the library's sort or grouping.
+  const within = useMemo(() => {
+    if (!s.shown?.packId) return undefined;
+    const ids = new Set(s.shown.ids);
+    return (asset: Asset) => ids.has(asset.id);
+  }, [s.shown]);
   // Search by meaning or Find related: only scored images, best first.
   const meaning = s.meaningQuery?.scores ?? null;
   const related = s.meaningQuery?.id !== undefined;
@@ -189,17 +195,17 @@ export default function App() {
   const navigable = browse || s.view === "collections";
   const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
   const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, meaning, related, palettes, looks };
+  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks };
   const visible = useMemo(
     () => showResults ? visibleAssets(s.assets, scope, navigable ? s.sort : null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
     () => showResults ? visibleAssets(s.assets, { ...scope, kinds: [] }, null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, meaning, related, palettes, looks],
+    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
@@ -361,7 +367,7 @@ export default function App() {
   }, [order, groups, navigable, selection, active, details, peekOn]);
 
   const scanning = Object.keys(s.scanning).length > 0;
-  const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!meaning;
+  const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!within || !!meaning;
   // Whether the open folder holds any files itself, before any filter; decides which empty state fits.
   const hasDirectFiles = useMemo(
     () => !!s.folder && s.assets.some((a) => a.rootId === s.folder!.rootId && folderOf(a.relPath) === s.folder!.path),
