@@ -134,6 +134,7 @@ const MIGRATIONS: &[&[&str]] = &[
         "CREATE INDEX assets_missing ON assets(root_id) WHERE missing_path IS NOT NULL",
         "CREATE VIEW available_assets AS SELECT * FROM assets WHERE missing_path IS NULL",
     ],
+    &[crate::packs::SCHEMA],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -156,6 +157,7 @@ pub fn validate(conn: &Connection) -> Result<()> {
     roots(conn)?;
     assets(conn, Some(&[]))?;
     conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
+    conn.prepare("SELECT p.title,p.creator,p.source_url,p.version,p.root_id,p.folder,p.cover_id,m.asset_id FROM packs p JOIN pack_assets m ON m.pack_id=p.id LIMIT 0")?;
     notes(conn)?;
     collections(conn)?;
     ignored_folders(conn)?;

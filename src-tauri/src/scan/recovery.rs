@@ -156,6 +156,7 @@ pub fn relink(conn: &mut Connection, id: i64, target: i64, path: &str, stamp: i6
         || tx
             .prepare(
                 "SELECT 1 FROM collection_assets WHERE asset_id=?1
+            UNION ALL SELECT 1 FROM pack_assets WHERE asset_id=?1
             UNION ALL SELECT 1 FROM sprite_sheets WHERE asset_id=?1
             UNION ALL SELECT 1 FROM asset_meta WHERE asset_id=?1 AND note IS NOT NULL",
             )

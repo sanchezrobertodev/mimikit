@@ -11,6 +11,7 @@ mod dupes;
 mod kind;
 mod mcp;
 mod meaning;
+mod packs;
 mod scan;
 mod tagging;
 mod thumbs;
@@ -507,6 +508,31 @@ fn set_favorite(state: State<'_, AppState>, ids: Vec<i64>, favorite: bool) -> Re
 #[tauri::command]
 fn set_rating(state: State<'_, AppState>, ids: Vec<i64>, rating: u8) -> Result<(), String> {
     db::set_rating(&state.db.lock().unwrap(), &ids, rating)
+}
+
+#[tauri::command]
+fn list_packs(state: State<'_, AppState>) -> Result<Vec<packs::Pack>, String> {
+    with_db(&state, packs::list)
+}
+
+#[tauri::command]
+fn create_pack(
+    state: State<'_, AppState>,
+    root_id: i64,
+    folder: String,
+    details: packs::Details,
+) -> Result<i64, String> {
+    packs::create(&mut state.db.lock().unwrap(), root_id, &folder, &details)
+}
+
+#[tauri::command]
+fn update_pack(state: State<'_, AppState>, id: i64, details: packs::Details) -> Result<(), String> {
+    packs::update(&state.db.lock().unwrap(), id, &details)
+}
+
+#[tauri::command]
+fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    with_db(&state, |conn| packs::remove(conn, id))
 }
 
 #[tauri::command]
@@ -1177,6 +1203,10 @@ pub fn run() {
             read_text,
             set_favorite,
             set_rating,
+            list_packs,
+            create_pack,
+            update_pack,
+            delete_pack,
             missing_assets,
             relink_asset,
             forget_missing,
