@@ -10,6 +10,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { Button, focusAssets, IconButton, KindPill, Label } from "./ui";
 import { PreviewFailure, Viewer } from "./Viewers";
+import { CreditsButton, LicenseButton } from "./Credits";
 
 export async function openAsset(a: Asset) {
   try {
@@ -41,7 +42,7 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
 
   componentDidUpdate(prev: { asset: Asset }) {
     const a = this.props.asset;
-    if (this.state.failed && (prev.asset.id !== a.id || prev.asset.mtime !== a.mtime)) this.setState({ failed: false, message: null });
+    if (this.state.failed && (prev.asset.id !== a.id || prev.asset.mtime !== a.mtime || prev.asset.cacheStamp !== a.cacheStamp)) this.setState({ failed: false, message: null });
   }
 
   render() {
@@ -434,6 +435,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
               {mixedRating && <span className="text-xs text-muted">{t("peek.rating.mixed")}</span>}
             </span>
           </div>
+          <CreditsButton items={selectedAssets} />
           <TagEditor items={selectedAssets} />
           <SuggestedTags items={selectedAssets} />
           <CollectionChecks items={selectedAssets} />
@@ -528,6 +530,10 @@ function PeekBody({ a }: { a: Asset }) {
         </div>
       )}
       <MetaRows a={a} />
+      <div className="flex flex-wrap gap-2">
+        <LicenseButton asset={a} />
+        <CreditsButton items={[a]} />
+      </div>
       <TagEditor items={[a]} />
       <SuggestedTags items={[a]} />
       <CollectionChecks items={[a]} />

@@ -252,10 +252,10 @@ fn preview(thumbs_dir: &Path, t: &Todo) -> Option<PathBuf> {
 /// Assets without an up-to-date vector from this model.
 pub fn stale(conn: &Connection) -> rusqlite::Result<Vec<Todo>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT a.id, r.path, a.rel_path, a.ext, a.size, a.mtime FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT a.id, r.path, a.rel_path, a.ext, a.size, a.cache_stamp FROM available_assets a JOIN roots r ON r.id = a.root_id
          LEFT JOIN meaning.vectors v ON v.asset_id = a.id
          WHERE {}
-           AND (v.asset_id IS NULL OR v.size != a.size OR v.mtime != a.mtime OR v.model != ?1)",
+           AND (v.asset_id IS NULL OR v.size != a.size OR v.mtime != a.cache_stamp OR v.model != ?1)",
         indexed()
     ))?;
     stmt.query_map([MODEL], |r| {
@@ -283,8 +283,8 @@ fn todo(conn: &Connection, ids: &[i64]) -> rusqlite::Result<Vec<Todo>> {
 pub fn counts(conn: &Connection) -> rusqlite::Result<(usize, usize)> {
     conn.query_row(
         &format!(
-            "SELECT count(v.asset_id), count(*) FROM assets a
-             LEFT JOIN meaning.vectors v ON v.asset_id = a.id AND v.size = a.size AND v.mtime = a.mtime AND v.model = ?1
+            "SELECT count(v.asset_id), count(*) FROM available_assets a
+             LEFT JOIN meaning.vectors v ON v.asset_id = a.id AND v.size = a.size AND v.mtime = a.cache_stamp AND v.model = ?1
              WHERE {}",
             indexed()
         ),
@@ -295,7 +295,7 @@ pub fn counts(conn: &Connection) -> rusqlite::Result<(usize, usize)> {
 
 fn prune(conn: &Connection) -> rusqlite::Result<()> {
     conn.execute(
-        "DELETE FROM meaning.vectors WHERE asset_id NOT IN (SELECT id FROM assets)",
+        "DELETE FROM meaning.vectors WHERE asset_id NOT IN (SELECT id FROM available_assets)",
         [],
     )
     .map(|_| ())
@@ -309,7 +309,7 @@ fn store(conn: &Connection, rows: &[Row]) -> rusqlite::Result<()> {
     }
     let mut stmt = conn.prepare(
         "INSERT INTO meaning.vectors (asset_id, size, mtime, model, vec)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND size = ?2 AND mtime = ?3)
+         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM available_assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3)
          ON CONFLICT (asset_id) DO UPDATE SET
            size = excluded.size, mtime = excluded.mtime, model = excluded.model, vec = excluded.vec",
     )?;
@@ -345,7 +345,7 @@ impl Index {
     fn load(conn: &Connection) -> rusqlite::Result<Index> {
         let mut stmt = conn.prepare(
             "SELECT v.asset_id, v.vec FROM meaning.vectors v
-             JOIN assets a ON a.id = v.asset_id AND a.size = v.size AND a.mtime = v.mtime
+             JOIN available_assets a ON a.id = v.asset_id AND a.size = v.size AND a.cache_stamp = v.mtime
              WHERE v.model = ?1 AND length(v.vec) = ?2",
         )?;
         let mut index = Index {
@@ -400,7 +400,7 @@ fn related_query(conn: &Connection, id: i64) -> Result<Vec<f32>, String> {
     }
     let row: Option<(Vec<u8>, String)> = conn
         .query_row(
-            "SELECT v.vec, a.kind FROM meaning.vectors v JOIN assets a ON a.id = v.asset_id AND a.size = v.size AND a.mtime = v.mtime
+            "SELECT v.vec, a.kind FROM meaning.vectors v JOIN available_assets a ON a.id = v.asset_id AND a.size = v.size AND a.cache_stamp = v.mtime
              WHERE v.asset_id = ?1 AND v.model = ?2",
             params![id, MODEL],
             |r| Ok((r.get(0)?, r.get(1)?)),
@@ -1231,6 +1231,26 @@ mod tests {
         )
         .unwrap();
         conn
+    }
+
+    #[test]
+    fn replacement_changes_thumbnail_and_rejects_old_vectors_without_changing_the_display_date() {
+        let (_dir, conn, thumbs) = scanned(1);
+        let asset = db::assets(&conn, None).unwrap().remove(0);
+        let old = (asset.id, asset.size, asset.mtime, Vec::new());
+        store(&conn, std::slice::from_ref(&old)).unwrap();
+        assert!(stale(&conn).unwrap().is_empty());
+        let before = crate::analysis::stale(&conn).unwrap()[0].thumb(&thumbs);
+        conn.execute("UPDATE assets SET replacement = -42 WHERE id = ?1", [asset.id])
+            .unwrap();
+        let updated = db::asset(&conn, asset.id).unwrap();
+        assert_eq!(updated.mtime, asset.mtime);
+        assert_ne!(updated.cache_stamp, asset.cache_stamp);
+        assert_ne!(before, crate::analysis::stale(&conn).unwrap()[0].thumb(&thumbs));
+        assert_eq!(stale(&conn).unwrap()[0].mtime, updated.cache_stamp);
+        store(&conn, &[(asset.id, asset.size, updated.cache_stamp, vec![])]).unwrap();
+        store(&conn, &[old]).unwrap();
+        assert!(stale(&conn).unwrap().is_empty());
     }
 
     /// A scanned folder of `n` small images (img0.png…), none indexed, and an empty thumbnail folder.

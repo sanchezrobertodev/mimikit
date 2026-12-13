@@ -11,6 +11,40 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface LicenseRecord {
+  packId: number | null;
+  assetId: number | null;
+  license: string;
+  attribution: string;
+  reviewed: boolean;
+  tags: string;
+  documentId: number | null;
+  documentStamp: number | null;
+  documentSize: number | null;
+  stale: boolean;
+}
+
+export interface PackDetails {
+  title: string;
+  creator: string;
+  sourceUrl: string;
+  version: string;
+  coverId: number | null;
+}
+
+export interface Pack extends PackDetails {
+  id: number;
+  rootId: number | null;
+  folder: string;
+  assetIds: number[];
+}
+
+export interface MissingAsset {
+  id: number;
+  path: string;
+  size: number;
+}
+
 export interface CopyPlan {
   token: string;
   entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number }[];
@@ -32,7 +66,19 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
+  saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
+  writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
+  listPacks: () => invoke<Pack[]>("list_packs"),
+  createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
+  updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
+  deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  listMissing: () => invoke<MissingAsset[]>("missing_assets"),
+  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
+    id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
+  }),
   addRoot: (path: string) => invoke<Root>("add_root", { path }),
   removeRoot: (id: number) => invoke<void>("remove_root", { id }),
   /** How many of a sample of the folder's files are at `path`. */
@@ -44,7 +90,7 @@ export const api = {
   thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
@@ -155,7 +201,7 @@ export const api = {
   removeAiTags: () => invoke<number>("remove_ai_tags"),
   /** Saves the line of text `a` (a font) drew, which Suggest tags sends as its preview. */
   saveFontSample: (a: Asset, png: Uint8Array) =>
-    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   pickFolder: async (title = t("api.importTitle")) => {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
@@ -214,7 +260,7 @@ export function fileUrl(path: string): string {
 }
 
 /** {@link fileUrl} for this version of an asset, so the webview loads it again after the file changes. */
-export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.mtime}-${a.size}`;
+export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.cacheStamp ?? a.mtime}-${a.size}`;
 
 /** Where a sound plays from: its file, or for AIFF (kind::needs_wav) a WAV copy the webview can play. */
 export const audioUrl = async (a: Asset) =>

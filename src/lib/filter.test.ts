@@ -163,6 +163,12 @@ assert.deepEqual(ruleMembers(smart("color:blu").rule, all, {}, now, palettes).ma
 assert.equal(rulesWantColors([smart("rating:>=3"), { ...smart(""), rule: null }]), false);
 assert.equal(rulesWantColors([smart("color:red")]), true);
 assert.equal(rulesWantColors([smart("", { color: "blue" })]), true);
+// Pack membership narrows the library without imposing the order of stored IDs.
+const packIds = new Set([3, 1, 999]);
+const within = (a: Asset) => packIds.has(a.id);
+assert.deepEqual(visibleAssets(all, scope({ within }), { key: "name", desc: false }).map((a) => a.id), [1, 3]);
+assert.deepEqual(visibleAssets(all, scope({ within, kinds: ["image"] }), null).map((a) => a.id), [1]);
+
 // "Find similar" shows only its results, closest first, whatever the sort.
 assert.deepEqual(visibleAssets(all, scope({ similar: [3, 1] }), { key: "name", desc: false }).map((a) => a.id), [3, 1]);
 assert.deepEqual(visibleAssets(all, scope({ similar: [3, 1], kinds: ["image"] }), { key: "name", desc: false }).map((a) => a.id), [1]);

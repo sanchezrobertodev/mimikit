@@ -87,8 +87,8 @@ interface State extends Prefs {
   meaningQuery: { text: string; id?: number; scores: ReadonlyMap<number, number> } | null;
   /** Search by meaning's scores for the `looks:` phrases being searched for, by phrase (see resolveLooks). */
   looks: Looks;
-  /** Assets an AI agent showed the user (its `show` tool), in its order, and the agent app's name. */
-  shown: { ids: number[]; by: string } | null;
+  /** A pack's members or an agent's ordered selection, plus the label for the active filter. */
+  shown: { ids: number[]; by: string; packId?: number } | null;
 
   init: () => Promise<void>;
   reload: () => Promise<void>;
@@ -183,7 +183,7 @@ interface State extends Prefs {
    */
   resolveLooks: (by: string, phrases: string[]) => Promise<Looks>;
   /** Opens the library on just these assets, for an agent's `show`. */
-  showAssets: (ids: number[], by: string) => void;
+  showAssets: (ids: number[], by: string, packId?: number) => void;
 }
 
 const prefs = loadPrefs();
@@ -472,7 +472,9 @@ export const useStore = create<State>((set, get, store) => {
         pending = setTimeout(async () => {
           applyIncoming();
           try {
-            set({ collections: await api.listCollections() });
+            // A previously missing asset can return with notes and collection memberships.
+            const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
+            set({ collections, notes });
           } catch (e) {
             get().setError(e);
           }
@@ -782,8 +784,8 @@ export const useStore = create<State>((set, get, store) => {
       const scores = await Promise.all(phrases.map((p) => looks.get(p) ?? askLook(p)));
       return new Map(phrases.map((p, i) => [p, scores[i]]));
     },
-    showAssets: (ids, by) =>
-      set({ ...noSimilar(), view: "library", full: false, palette: false, query: "", kinds: [], folder: null, filters: noFilters, shown: { ids, by } }),
+    showAssets: (ids, by, packId) =>
+      set({ ...noSimilar(), view: "library", full: false, palette: false, query: "", kinds: [], folder: null, filters: noFilters, shown: { ids, by, packId } }),
 
     select: (id, mode = "replace", order = []) =>
       set((s) => {

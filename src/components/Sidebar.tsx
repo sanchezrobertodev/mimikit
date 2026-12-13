@@ -43,6 +43,8 @@ import { themeName } from "../lib/themes";
 import { sidebarRail, useStore } from "../store";
 import { KINDS, type Asset, type ViewName } from "../types";
 import { api } from "../api";
+import { MissingFiles } from "./MissingFiles";
+import { Packs } from "./Packs";
 import { Beta, Button, IconButton, Label, Modal, T } from "./ui";
 import logo24 from "../../icon/24.png";
 import logo48 from "../../icon/48.png";
@@ -238,6 +240,8 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
               </IconButton>
             </div>
             <FolderTree />
+            <MissingFiles />
+            <Packs />
             {!s.roots.length && (
               <button type="button" onClick={() => void s.importFolder()} className="px-3 py-1 text-left text-xs text-muted hover:text-fg">
                 {t("sidebar.importFolderLink")}
