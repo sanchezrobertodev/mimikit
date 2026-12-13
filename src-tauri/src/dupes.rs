@@ -8,12 +8,12 @@ use rusqlite::{Connection, Result, params};
 
 use crate::db::{self, abs_path};
 
-const SAME_SIZE: &str = "SELECT size FROM assets WHERE size > 0 GROUP BY size HAVING count(*) > 1";
+const SAME_SIZE: &str = "SELECT size FROM available_assets WHERE size > 0 GROUP BY size HAVING count(*) > 1";
 
 /// Same-size files that still need a hash: id, size, mtime and path.
 pub fn unhashed(conn: &Connection) -> Result<Vec<(i64, i64, i64, PathBuf)>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM available_assets a JOIN roots r ON r.id = a.root_id
          WHERE a.hash IS NULL AND a.size IN ({SAME_SIZE})"
     ))?;
     stmt.query_map([], |r| {
@@ -105,7 +105,7 @@ pub struct DupGroup {
 /// Groups of identical files, biggest wasted space first, without the ones marked "not duplicates".
 pub fn groups(conn: &Connection) -> Result<Vec<DupGroup>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT hash, group_concat(id) FROM assets
+        "SELECT hash, group_concat(id) FROM available_assets
          WHERE hash IS NOT NULL AND size IN ({SAME_SIZE}) AND hash NOT IN (SELECT hash FROM ignored_dups)
          GROUP BY size, hash HAVING count(*) > 1 ORDER BY size * (count(*) - 1) DESC"
     ))?;
@@ -136,7 +136,7 @@ pub fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()>
         params![keep, remove],
     )?;
     conn.execute(
-        "UPDATE assets SET favorite = 1 WHERE id = ?1 AND (SELECT favorite FROM assets WHERE id = ?2) = 1",
+        "UPDATE assets SET favorite = 1 WHERE id = ?1 AND (SELECT favorite FROM available_assets WHERE id = ?2) = 1",
         params![keep, remove],
     )?;
     conn.execute(

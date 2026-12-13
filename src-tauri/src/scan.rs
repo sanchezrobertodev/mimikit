@@ -1,5 +1,7 @@
 //! Keeps the `assets` table in step with the files under a root. Only ever reads the files.
 
+pub(crate) mod recovery;
+
 use std::fs::Metadata;
 use std::io::Read;
 use std::path::{Path, PathBuf};
@@ -105,6 +107,7 @@ fn file_identity(meta: &Metadata) -> Option<String> {
     (meta.ino() != 0).then(|| format!("unix:{:x}:{:x}", meta.dev(), meta.ino()))
 }
 
+#[derive(PartialEq, Eq)]
 struct FileInfo {
     size: i64,
     mtime: i64,
@@ -194,6 +197,15 @@ fn identify_batch(db: &Mutex<Connection>, root_id: i64, root: &Path, batch: &mut
     Ok(())
 }
 
+/// Same-stamp replacements bypass the size/mtime triggers. Discard derived
+/// data, including pending suggestions, but keep accepted tags and other edits.
+fn clear_derived(conn: &Connection, id: i64) -> Result<()> {
+    for table in ["audio_info", "image_features", "tag_suggestions", "ai_asked"] {
+        conn.execute(&format!("DELETE FROM {table} WHERE asset_id = ?1"), [id])?;
+    }
+    Ok(())
+}
+
 /// Inserts or refreshes one file's row; returns false if it isn't an indexable file. Adds the row's id to `touched`
 /// when it was added or changed. Unchanged files keep their hash and dimensions. With `with_dims` false, changed images get their dimensions
 /// later from [`fill_dimensions`], so a big scan isn't slowed down by opening every image. Audio details always come
@@ -223,6 +235,17 @@ fn upsert_file(
         .prepare_cached("SELECT id, seen, size, mtime, file_identity FROM assets WHERE root_id = ?1 AND rel_path = ?2")?
         .query_row(params![root_id, rel], |r| Previous::try_from(r))
         .optional()?;
+    // A removal or rename can free this path after traversal but before the batch
+    // takes the lock. Don't recreate a phantom record from stale scan metadata.
+    if prev.is_none() && !with_dims && LAST_SEEN.load(Ordering::Relaxed) > seen && !path.is_file() {
+        return Ok(false);
+    }
+    if prev.is_none()
+        && let Some(id) = recovery::reconnect(conn, root_id, root, &rel, file, seen)?
+    {
+        touched.push(id);
+        return Ok(true);
+    }
     // A watcher event committed since traversal began has more recent evidence.
     if prev.as_ref().is_some_and(|row| row.1 > seen) {
         return Ok(true);
@@ -238,9 +261,7 @@ fn upsert_file(
         }
         // An atomic replacement can preserve both size and timestamp. Discard derived data
         // whose normal size/mtime check would otherwise continue to accept the old bytes.
-        for table in ["audio_info", "image_features", "tag_suggestions", "ai_asked"] {
-            conn.execute(&format!("DELETE FROM {table} WHERE asset_id = ?1"), [id])?;
-        }
+        clear_derived(conn, id)?;
     }
 
     let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
@@ -322,7 +343,7 @@ pub(crate) fn unreadable(rel: &str, unread: &[String]) -> bool {
 
 const BATCH: usize = 500;
 
-/// Full rescan of a root: upserts every file, then drops rows for files that are gone. Commits every
+/// Full rescan of a root: upsert current files, retaining missing records for review. Commit every
 /// [`BATCH`] files and releases the lock in between, so the UI can show (and thumbnail) assets while it runs.
 /// `report(conn, count, touched)` is called after every batch, including the sweep and the dimensions pass, with the
 /// lock still held and the ids of the rows that batch added, changed or removed. Returns the number of files, or None
@@ -394,7 +415,7 @@ pub fn scan_root(
         let mut conn = db.lock().unwrap();
         let tx = conn.transaction()?;
         let stale: Vec<(i64, String)> = tx
-            .prepare("SELECT id, rel_path FROM assets WHERE root_id = ?1 AND seen < ?2")?
+            .prepare("SELECT id, rel_path FROM available_assets WHERE root_id = ?1 AND seen < ?2")?
             .query_map(params![root_id, seen], |r| Ok((r.get(0)?, r.get(1)?)))?
             .collect::<Result<_>>()?;
         // Files under a folder that couldn't be read may well still be there.
@@ -404,7 +425,10 @@ pub fn scan_root(
             .map(|(id, _)| id)
             .collect();
         for id in &gone {
-            tx.execute("DELETE FROM assets WHERE id = ?1", [id])?;
+            tx.execute(
+                "UPDATE assets SET missing_path = rel_path, rel_path = '/missing/' || id WHERE id = ?1",
+                [id],
+            )?;
         }
         tx.commit()?;
         report(&conn, count, &gone);
@@ -427,7 +451,7 @@ pub fn fill_dimensions(
     let exts = decodable_sql();
     // By id, so rows skipped (left without dimensions) aren't selected again.
     let sql = format!(
-        "SELECT id, rel_path, ext FROM assets
+        "SELECT id, rel_path, ext FROM available_assets
          WHERE root_id = ?1 AND id > ?2 AND width IS NULL AND ext IN ({exts}) ORDER BY id LIMIT {BATCH}"
     );
     let root_str = root.to_string_lossy();
@@ -481,10 +505,12 @@ pub fn fill_dimensions(
     }
 }
 
-/// Drops the rows for `rel` and everything under it, adding their ids to `touched`.
-fn delete_under(conn: &Connection, root_id: i64, rel: &str, touched: &mut Vec<i64>) -> Result<()> {
+/// Reserve an internal path outside the namespace of valid relative paths. A new file can
+/// then occupy the original path without acquiring the missing asset's ID or metadata.
+fn mark_missing(conn: &Connection, root_id: i64, rel: &str, touched: &mut Vec<i64>) -> Result<()> {
     let mut stmt = conn.prepare(
-        "DELETE FROM assets WHERE root_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/')
+        "UPDATE assets SET missing_path = rel_path, rel_path = '/missing/' || id
+         WHERE root_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/')
          RETURNING id",
     )?;
     for id in stmt.query_map(params![root_id, rel], |r| r.get(0))? {
@@ -507,8 +533,9 @@ pub fn refresh_path(conn: &Connection, root_id: i64, root: &Path, path: &Path, t
         let mut file = FileInfo::from_metadata(&meta);
         file.identify(path);
         upsert_file(conn, root_id, root, path, &file, seen, true, touched)?;
-    } else {
-        delete_under(conn, root_id, &rel, touched)?;
+    } else if root.is_dir() && std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
+    {
+        mark_missing(conn, root_id, &rel, touched)?;
     }
     Ok(())
 }
@@ -527,8 +554,15 @@ pub fn rename_path(
         refresh_path(conn, root_id, root, from, touched)?;
         return refresh_path(conn, root_id, root, to, touched);
     };
-    // Anything the move overwrote is replaced.
-    delete_under(conn, root_id, &to_rel, touched)?;
+    // Editors commonly rename a short-lived, unindexed temp file over a saved
+    // asset. With no indexed source this is an in-place edit, or a replayed event.
+    if !conn.prepare(
+        "SELECT 1 FROM available_assets WHERE root_id=?1 AND (rel_path=?2 OR substr(rel_path,1,length(?2)+1)=?2||'/') LIMIT 1",
+    )?.exists(params![root_id, from_rel])? {
+        return refresh_path(conn, root_id, root, to, touched);
+    }
+    // An overwrite must not destroy the displaced file's metadata.
+    mark_missing(conn, root_id, &to_rel, touched)?;
     conn.execute(
         "UPDATE assets SET rel_path = ?3 || substr(rel_path, length(?2) + 1)
          WHERE root_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/')",
@@ -708,6 +742,96 @@ pub mod tests {
         upsert_file(&conn, root, r, &path, &old, stamp, false, &mut touched).unwrap();
         assert!(touched.is_empty());
         assert_eq!(identity(&conn, "a.txt"), Some(replacement));
+    }
+
+    #[test]
+    fn offline_folder_rename_survives_reopen_and_preserves_the_entire_record() {
+        let tmp = tempfile::tempdir().unwrap();
+        let db_path = tmp.path().join("library.db");
+        let root = tmp.path().join("Sprites");
+        fs::create_dir_all(root.join("old")).unwrap();
+        png(&root.join("old/hero.png"), 64, 16);
+        let mut conn = db::open(&db_path).unwrap();
+        conn.execute("INSERT INTO roots(path) VALUES (?1)", [root.display().to_string()])
+            .unwrap();
+        scan(&mut conn, 1, &root);
+        let id = db::assets(&conn, None).unwrap()[0].id;
+        if root.join("old/hero.png").metadata().unwrap().created().is_err() {
+            let hash = crate::dupes::hash_file(&root.join("old/hero.png")).unwrap();
+            conn.execute("UPDATE assets SET hash=?1 WHERE id=?2", params![hash, id])
+                .unwrap();
+        }
+        db::add_tag(&conn, &[id], "hero").unwrap();
+        db::set_favorite(&conn, &[id], true).unwrap();
+        db::set_rating(&conn, &[id], 5).unwrap();
+        db::set_note(&conn, id, "Walk").unwrap();
+        let sheet = db::SpriteSheet {
+            cols: 4,
+            rows: 1,
+            fps: 12,
+        };
+        db::set_sprite_sheet(&conn, id, sheet).unwrap();
+        let group = db::create_collection(&conn, "Characters", None).unwrap();
+        db::set_in_collection(&conn, group, &[id], true).unwrap();
+        drop(conn);
+        fs::rename(root.join("old"), root.join("new")).unwrap();
+        let mut conn = db::open(&db_path).unwrap();
+        let (_, ids) = scan_touched(&mut conn, 1, &root);
+        assert_eq!(ids, [id]);
+        assert_eq!(delta(&conn, &ids), (vec!["new/hero.png".into()], vec![]));
+        let hero = db::asset(&conn, id).unwrap();
+        assert_eq!(hero.tags, ["hero"]);
+        assert!(hero.favorite);
+        assert_eq!(hero.rating, 5);
+        assert_eq!(db::notes(&conn).unwrap()[&id], "Walk");
+        assert_eq!(db::sprite_sheet(&conn, id).unwrap(), Some(sheet));
+        assert_eq!(db::collections(&conn).unwrap()[0].asset_ids, [id]);
+        assert!(recovery::list(&conn).unwrap().is_empty());
+    }
+
+    #[test]
+    fn ambiguous_duplicates_wait_for_manual_relink_and_never_overwrite_edits() {
+        let (dir, mut conn, root) = setup();
+        let r = dir.path();
+        fs::write(r.join("a.txt"), "duplicate").unwrap();
+        fs::copy(r.join("a.txt"), r.join("b.txt")).unwrap();
+        scan(&mut conn, root, r);
+        let hash = crate::dupes::hash_file(&r.join("a.txt")).unwrap();
+        conn.execute("UPDATE assets SET hash=?1", [hash]).unwrap();
+        let id = db::assets(&conn, None)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == "a.txt")
+            .unwrap()
+            .id;
+        db::add_tag(&conn, &[id], "retained").unwrap();
+        conn.execute("INSERT INTO tag_suggestions(asset_id,tag) VALUES(?1,'obsolete')", [id])
+            .unwrap();
+        assert_eq!(db::asset(&conn, id).unwrap().suggested, ["obsolete"]);
+        fs::rename(r.join("a.txt"), r.join("c.txt")).unwrap();
+        scan(&mut conn, root, r);
+        assert!(db::asset(&conn, id).is_err());
+        assert!(db::assets(&conn, Some(&[id])).unwrap().is_empty());
+        assert_eq!(recovery::list(&conn).unwrap().len(), 1);
+        let new = db::assets(&conn, None)
+            .unwrap()
+            .into_iter()
+            .find(|a| a.name == "c.txt")
+            .unwrap();
+        assert!(new.tags.is_empty());
+        assert!(!recovery::forget(&conn, new.id).unwrap());
+        db::set_favorite(&conn, &[new.id], true).unwrap();
+        assert!(recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp).is_err());
+        db::set_favorite(&conn, &[new.id], false).unwrap();
+        assert!(recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp + 1).is_err());
+        recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp).unwrap();
+        assert_eq!(db::asset(&conn, id).unwrap().tags, ["retained"]);
+        assert!(db::asset(&conn, id).unwrap().suggested.is_empty());
+        assert!(recovery::list(&conn).unwrap().is_empty());
+        fs::remove_file(&new.path).unwrap();
+        scan(&mut conn, root, r);
+        assert!(recovery::forget(&conn, id).unwrap());
+        assert_eq!(fs::read_to_string(r.join("b.txt")).unwrap(), "duplicate");
     }
 
     #[test]
@@ -937,6 +1061,33 @@ pub mod tests {
     }
 
     #[test]
+    fn saving_via_a_temporary_file_preserves_metadata_and_stale_scans_cannot_resurrect_removals() {
+        let (dir, mut conn, root) = setup();
+        let r = dir.path();
+        let path = r.join("story.txt");
+        let temp = r.join("temp.txt");
+        fs::write(&path, "first").unwrap();
+        scan(&mut conn, root, r);
+        let id = db::assets(&conn, None).unwrap()[0].id;
+        db::add_tag(&conn, &[id], "draft").unwrap();
+        fs::write(&temp, "revision").unwrap();
+        fs::rename(&temp, &path).unwrap();
+        rename_path(&conn, root, r, &temp, &path, &mut vec![]).unwrap();
+        let a = db::asset(&conn, id).unwrap();
+        assert_eq!(a.size, 8);
+        assert_eq!(a.tags, ["draft"]);
+        assert!(recovery::list(&conn).unwrap().is_empty());
+        let seen = seen_now();
+        let mut stale = FileInfo::from_metadata(&path.metadata().unwrap());
+        stale.identify(&path);
+        fs::remove_file(&path).unwrap();
+        refresh_path(&conn, root, r, &path, &mut vec![]).unwrap();
+        assert!(!upsert_file(&conn, root, r, &path, &stale, seen, false, &mut vec![]).unwrap());
+        assert!(db::assets(&conn, None).unwrap().is_empty());
+        assert_eq!(recovery::list(&conn).unwrap().len(), 1);
+    }
+
+    #[test]
     fn watcher_reports_add_rename_and_remove() {
         use notify_debouncer_full::notify::event::{
             AccessKind, CreateKind, EventKind, ModifyKind, RemoveKind, RenameMode,
@@ -957,7 +1108,8 @@ pub mod tests {
             r,
             &EventKind::Create(CreateKind::File),
             &[r.join("new.png")],
-        );
+        )
+        .unwrap();
         assert_eq!(delta(&conn, &t), (vec!["new.png".into()], vec![]));
         let added = db::assets(&conn, None)
             .unwrap()
@@ -974,7 +1126,8 @@ pub mod tests {
             r,
             &EventKind::Modify(ModifyKind::Name(RenameMode::Both)),
             &[r.join("old"), r.join("moved")],
-        );
+        )
+        .unwrap();
         let (rows, removed) = db::delta(&conn, &t).unwrap();
         assert!(removed.is_empty());
         assert_eq!(
@@ -992,7 +1145,8 @@ pub mod tests {
             r,
             &EventKind::Remove(RemoveKind::File),
             &[r.join("new.png")],
-        );
+        )
+        .unwrap();
         assert_eq!(delta(&conn, &t), (vec![], vec![added]));
 
         // Access events touch nothing.
@@ -1002,7 +1156,8 @@ pub mod tests {
             r,
             &EventKind::Access(AccessKind::Any),
             &[r.join("moved/a.png")],
-        );
+        )
+        .unwrap();
         assert!(t.is_empty());
     }
 
@@ -1058,13 +1213,14 @@ pub mod tests {
         assert_eq!((all.len(), all[0].id, all[0].name.as_str()), (1, id, "run.png"));
         assert_eq!(db::sprite_sheet(&conn, id).unwrap(), Some(faster));
 
-        // Gone with the file (the watcher's path: a rescan of a root left empty keeps its rows).
+        // A watcher removal hides the row but retains its slicing for recovery.
         fs::remove_file(r.join("run.png")).unwrap();
         refresh_path(&conn, root, r, &r.join("run.png"), &mut vec![]).unwrap();
         let left: i64 = conn
             .query_row("SELECT count(*) FROM sprite_sheets", [], |r| r.get(0))
             .unwrap();
-        assert_eq!(left, 0);
+        assert_eq!(left, 1);
+        assert!(db::assets(&conn, None).unwrap().is_empty());
     }
 
     #[test]

@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Missing files",
+  "findMissing": "Filter by original path",
+  "findReplacement": "Search indexed files by path",
+  "connectFile": "Relink",
+  "forget": "Forget",
+  "forgetHint": "Remove this record and its saved metadata permanently? Files on disk stay untouched.",
+  "chooseHint": "Choose the moved file in your library. Relinking restores the saved metadata. Choose a file without edits to avoid conflicts.",
+  "missingHint": "These files are missing from their original locations. Their metadata is saved until you relink or forget them.",
   "home": "Home",
   "library": "Library",
   "favorites": "Favorites",
@@ -42,8 +50,8 @@
     "someTitle": "Only some of {{name}}'s files are there",
     "noneTitle": "None of {{name}}'s files are there",
     "confirm": "Relink anyway",
-    "body_one": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. If you relink, the rescan removes the assets it can't find there, with their tags, ratings, notes and collections. Your files aren't touched.",
-    "body_other": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. If you relink, the rescan removes the assets it can't find there, with their tags, ratings, notes and collections. Your files aren't touched."
+    "body_one": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. Relinking keeps the metadata of missing files for review. Your files stay on disk.",
+    "body_other": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. Relinking keeps the metadata of missing files for review. Your files stay on disk."
   },
   "removeRoot": {
     "title": "Remove {{name}} from the library?",

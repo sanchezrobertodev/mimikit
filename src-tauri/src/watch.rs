@@ -16,7 +16,13 @@ pub type Watcher = Debouncer<RecommendedWatcher, RecommendedCache>;
 
 /// Applies one event and returns the ids of the rows it added, changed or removed. Renames move rows in place so
 /// tags survive.
-pub fn apply(conn: &Connection, root_id: i64, root: &std::path::Path, kind: &EventKind, paths: &[PathBuf]) -> Vec<i64> {
+pub fn apply(
+    conn: &Connection,
+    root_id: i64,
+    root: &std::path::Path,
+    kind: &EventKind,
+    paths: &[PathBuf],
+) -> rusqlite::Result<Vec<i64>> {
     let mut touched = Vec::new();
     let r = match (kind, paths) {
         (EventKind::Modify(ModifyKind::Name(RenameMode::Both)), [from, to]) => {
@@ -27,10 +33,8 @@ pub fn apply(conn: &Connection, root_id: i64, root: &std::path::Path, kind: &Eve
             .iter()
             .try_for_each(|p| refresh_path(conn, root_id, root, p, &mut touched)),
     };
-    if let Err(e) = r {
-        eprintln!("watch: {e}");
-    }
-    touched
+    r?;
+    Ok(touched)
 }
 
 pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, String> {
@@ -63,12 +67,19 @@ pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, Str
                     return;
                 }
             };
-            let touched: Vec<i64> = events
-                .iter()
-                .flat_map(|e| apply(&tx, root_id, &handler_root, &e.kind, &e.paths))
-                .collect();
+            let mut touched = Vec::new();
+            for e in &events {
+                match apply(&tx, root_id, &handler_root, &e.kind, &e.paths) {
+                    Ok(ids) => touched.extend(ids),
+                    Err(err) => {
+                        eprintln!("watch: {err}");
+                        return;
+                    }
+                }
+            }
             if let Err(e) = tx.commit() {
                 eprintln!("watch: {e}");
+                return;
             }
             crate::emit_delta(&app, &conn, &touched);
             touched

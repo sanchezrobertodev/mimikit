@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Fehlende Dateien",
+  "findMissing": "Nach ursprünglichem Pfad filtern",
+  "findReplacement": "Indizierte Dateien nach Pfad suchen",
+  "connectFile": "Neu verknüpfen",
+  "forget": "Vergessen",
+  "forgetHint": "Eintrag und Metadaten endgültig entfernen? Dateien auf dem Datenträger bleiben unverändert.",
+  "chooseHint": "Wähle die verschobene Datei aus der Bibliothek, um die Metadaten wiederherzustellen. Wähle eine unbearbeitete Datei, um Konflikte zu vermeiden.",
+  "missingHint": "Diese Dateien fehlen am ursprünglichen Ort. Ihre Metadaten bleiben bis zum erneuten Verknüpfen oder Vergessen erhalten.",
   "home": "Start",
   "library": "Bibliothek",
   "favorites": "Favoriten",
@@ -42,8 +50,8 @@
     "someTitle": "Nur einige Dateien von {{name}} sind dort",
     "noneTitle": "Keine Dateien von {{name}} sind dort",
     "confirm": "Trotzdem neu verknüpfen",
-    "body_one": "Mimikit hat {{count}} Datei dieses Ordners geprüft und {{found}} in <0>{{path}}</0> gefunden. Wenn du neu verknüpfst, entfernt der neue Scan die Assets, die er dort nicht findet, samt Tags, Bewertungen, Notizen und Sammlungen. Deine Dateien bleiben unberührt.",
-    "body_other": "Mimikit hat {{count}} Dateien dieses Ordners geprüft und {{found}} davon in <0>{{path}}</0> gefunden. Wenn du neu verknüpfst, entfernt der neue Scan die Assets, die er dort nicht findet, samt Tags, Bewertungen, Notizen und Sammlungen. Deine Dateien bleiben unberührt."
+    "body_one": "Mimikit hat {{count}} Datei dieses Ordners geprüft und {{found}} in <0>{{path}}</0> gefunden. Beim erneuten Verknüpfen bleiben die Metadaten fehlender Dateien zur Prüfung erhalten. Deine Dateien bleiben unverändert.",
+    "body_other": "Mimikit hat {{count}} Dateien dieses Ordners geprüft und {{found}} davon in <0>{{path}}</0> gefunden. Beim erneuten Verknüpfen bleiben die Metadaten fehlender Dateien zur Prüfung erhalten. Deine Dateien bleiben unverändert."
   },
   "removeRoot": {
     "title": "{{name}} aus der Bibliothek entfernen?",

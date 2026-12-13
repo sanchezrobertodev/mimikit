@@ -128,6 +128,12 @@ const MIGRATIONS: &[&[&str]] = &[
         "ALTER TABLE assets ADD COLUMN replacement INTEGER",
         "ALTER TABLE assets ADD COLUMN cache_stamp INTEGER GENERATED ALWAYS AS (coalesce(replacement, mtime)) VIRTUAL",
     ],
+    &[
+        "ALTER TABLE assets ADD COLUMN missing_path TEXT",
+        "CREATE INDEX assets_identity ON assets(root_id, file_identity) WHERE file_identity IS NOT NULL",
+        "CREATE INDEX assets_missing ON assets(root_id) WHERE missing_path IS NOT NULL",
+        "CREATE VIEW available_assets AS SELECT * FROM assets WHERE missing_path IS NULL",
+    ],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -320,7 +326,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
                 (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
-         FROM assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
+         FROM available_assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
          LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp
          WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
     )?;
@@ -379,7 +385,7 @@ pub fn asset(conn: &Connection, id: i64) -> std::result::Result<Asset, String> {
 
 pub fn set_favorite(conn: &Connection, ids: &[i64], favorite: bool) -> Result<()> {
     conn.execute(
-        "UPDATE assets SET favorite = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
+        "UPDATE assets SET favorite = ?2 WHERE missing_path IS NULL AND id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids).unwrap_or_default(), favorite],
     )?;
     Ok(())
@@ -391,7 +397,7 @@ pub fn set_rating(conn: &Connection, ids: &[i64], rating: u8) -> std::result::Re
     }
     // Ids that are gone by now are skipped.
     conn.execute(
-        "INSERT INTO asset_meta (asset_id, rating) SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM assets)
+        "INSERT INTO asset_meta (asset_id, rating) SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM available_assets)
          ON CONFLICT (asset_id) DO UPDATE SET rating = excluded.rating",
         params![serde_json::to_string(ids).unwrap_or_default(), rating],
     )
@@ -403,7 +409,9 @@ pub const NOTE_MAX: usize = 5000;
 
 /// Every note, by asset id. Only assets with a note are in it, so it stays small next to the asset list.
 pub fn notes(conn: &Connection) -> Result<HashMap<i64, String>> {
-    let mut stmt = conn.prepare("SELECT asset_id, note FROM asset_meta WHERE note IS NOT NULL")?;
+    let mut stmt = conn.prepare(
+        "SELECT asset_id, note FROM asset_meta JOIN available_assets ON id = asset_id WHERE note IS NOT NULL",
+    )?;
     stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
@@ -414,11 +422,14 @@ pub fn set_note(conn: &Connection, id: i64, note: &str) -> std::result::Result<O
         return Err(format!("Notes can be up to {NOTE_MAX} characters."));
     }
     let note = (!note.is_empty()).then(|| note.to_string());
-    conn.execute(
-        "INSERT INTO asset_meta (asset_id, note) VALUES (?1, ?2) ON CONFLICT (asset_id) DO UPDATE SET note = ?2",
+    let updated = conn.execute(
+        "INSERT INTO asset_meta (asset_id, note) SELECT id, ?2 FROM available_assets WHERE id = ?1 ON CONFLICT (asset_id) DO UPDATE SET note = ?2",
         params![id, note],
     )
     .map_err(|e| e.to_string())?;
+    if updated == 0 {
+        return Err("That asset is no longer available.".into());
+    }
     Ok(note)
 }
 
@@ -465,7 +476,7 @@ pub fn set_ignored_folders(conn: &Connection, names: &[String]) -> std::result::
 pub fn add_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
     conn.execute(
         "INSERT OR IGNORE INTO asset_tags (asset_id, tag)
-         SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM assets)",
+         SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM available_assets)",
         params![serde_json::to_string(ids).unwrap_or_default(), tag],
     )?;
     Ok(())
@@ -473,7 +484,7 @@ pub fn add_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
 
 pub fn remove_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
     conn.execute(
-        "DELETE FROM asset_tags WHERE tag = ?2 AND asset_id IN (SELECT value FROM json_each(?1))",
+        "DELETE FROM asset_tags WHERE tag = ?2 AND asset_id IN (SELECT id FROM available_assets) AND asset_id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids).unwrap_or_default(), tag],
     )?;
     Ok(())
@@ -481,7 +492,7 @@ pub fn remove_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
 
 pub fn collections(conn: &Connection) -> Result<Vec<Collection>> {
     let mut stmt = conn.prepare(
-        "SELECT c.id, c.name, (SELECT group_concat(asset_id) FROM collection_assets ca WHERE ca.collection_id = c.id),
+        "SELECT c.id, c.name, (SELECT group_concat(asset_id) FROM collection_assets ca JOIN available_assets a ON a.id = ca.asset_id WHERE ca.collection_id = c.id),
                 r.query, r.filters
          FROM collections c LEFT JOIN collection_rules r ON r.collection_id = c.id ORDER BY c.name COLLATE NOCASE",
     )?;
@@ -564,9 +575,9 @@ pub fn rename_collection(conn: &Connection, id: i64, name: &str) -> std::result:
 pub fn set_in_collection(conn: &Connection, collection: i64, ids: &[i64], member: bool) -> Result<()> {
     let sql = if member {
         "INSERT OR IGNORE INTO collection_assets (collection_id, asset_id)
-         SELECT ?1, value FROM json_each(?2) WHERE value IN (SELECT id FROM assets)"
+         SELECT ?1, value FROM json_each(?2) WHERE value IN (SELECT id FROM available_assets)"
     } else {
-        "DELETE FROM collection_assets WHERE collection_id = ?1 AND asset_id IN (SELECT value FROM json_each(?2))"
+        "DELETE FROM collection_assets WHERE collection_id = ?1 AND asset_id IN (SELECT id FROM available_assets) AND asset_id IN (SELECT value FROM json_each(?2))"
     };
     conn.execute(sql, params![collection, serde_json::to_string(ids).unwrap_or_default()])?;
     Ok(())
@@ -648,10 +659,13 @@ mod tests {
         ",
         )
         .unwrap();
-        add_tag(&old, &[42], "player").unwrap();
-        set_rating(&old, &[42], 4).unwrap();
-        let collection = create_collection(&old, "Heroes", None).unwrap();
-        set_in_collection(&old, collection, &[42], true).unwrap();
+        old.execute_batch(
+            "INSERT INTO asset_tags VALUES (42,'player');
+            INSERT INTO asset_meta (asset_id,rating) VALUES (42,4);
+            INSERT INTO collections VALUES (1,'Heroes');
+            INSERT INTO collection_assets VALUES (1,42);",
+        )
+        .unwrap();
         drop(old);
 
         for _ in 0..2 {

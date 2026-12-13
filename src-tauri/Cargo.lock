@@ -2698,6 +2698,7 @@ dependencies = [
  "tokio",
  "trash",
  "walkdir",
+ "winapi-util",
  "windows-sys 0.61.2",
 ]
 

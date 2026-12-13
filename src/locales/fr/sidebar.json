@@ -1,4 +1,12 @@
 {
+  "missingFiles": "Fichiers manquants",
+  "findMissing": "Filtrer par chemin d’origine",
+  "findReplacement": "Rechercher par chemin dans la bibliothèque",
+  "connectFile": "Relier",
+  "forget": "Oublier",
+  "forgetHint": "Supprimer définitivement cette entrée et ses métadonnées ? Les fichiers sur disque restent intacts.",
+  "chooseHint": "Choisissez le fichier déplacé dans la bibliothèque pour restaurer ses métadonnées. Sélectionnez un fichier sans modifications pour éviter les conflits.",
+  "missingHint": "Ces fichiers sont introuvables à leur emplacement initial. Leurs métadonnées sont conservées jusqu’à ce que vous les reliiez ou les oubliiez.",
   "home": "Accueil",
   "library": "Bibliothèque",
   "favorites": "Favoris",
@@ -42,8 +50,8 @@
     "someTitle": "Seule une partie des fichiers de {{name}} s'y trouve",
     "noneTitle": "Aucun des fichiers de {{name}} ne s'y trouve",
     "confirm": "Relier quand même",
-    "body_one": "Mimikit a vérifié {{count}} fichier de ce dossier et en a trouvé {{found}} dans <0>{{path}}</0>. Si vous reliez le dossier, le nouveau scan retire les ressources introuvables à cet emplacement, avec leurs tags, évaluations, notes et collections. Vos fichiers ne sont pas modifiés.",
-    "body_other": "Mimikit a vérifié {{count}} fichiers de ce dossier et en a trouvé {{found}} dans <0>{{path}}</0>. Si vous reliez le dossier, le nouveau scan retire les ressources introuvables à cet emplacement, avec leurs tags, évaluations, notes et collections. Vos fichiers ne sont pas modifiés."
+    "body_one": "Mimikit a vérifié {{count}} fichier de ce dossier et en a trouvé {{found}} dans <0>{{path}}</0>. Après la liaison, les métadonnées des fichiers introuvables restent disponibles pour vérification. Vos fichiers restent intacts.",
+    "body_other": "Mimikit a vérifié {{count}} fichiers de ce dossier et en a trouvé {{found}} dans <0>{{path}}</0>. Après la liaison, les métadonnées des fichiers introuvables restent disponibles pour vérification. Vos fichiers restent intacts."
   },
   "removeRoot": {
     "title": "Retirer {{name}} de la bibliothèque ?",

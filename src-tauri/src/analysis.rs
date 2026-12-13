@@ -224,7 +224,7 @@ impl Todo {
 fn stale_sql(select: &str) -> String {
     let exts = kind::decodable_sql();
     format!(
-        "SELECT {select} FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT {select} FROM available_assets a JOIN roots r ON r.id = a.root_id
          LEFT JOIN image_features f ON f.asset_id = a.id
          WHERE a.kind = 'image' AND a.ext IN ({exts})
            AND (f.asset_id IS NULL OR f.size != a.size OR f.mtime != a.cache_stamp)"
@@ -270,7 +270,7 @@ pub fn counts(conn: &Connection) -> Result<(usize, usize)> {
     let exts = kind::decodable_sql();
     conn.query_row(
         &format!(
-            "SELECT count(f.asset_id), count(*) FROM assets a
+            "SELECT count(f.asset_id), count(*) FROM available_assets a
              LEFT JOIN image_features f ON f.asset_id = a.id AND f.size = a.size AND f.mtime = a.cache_stamp
              WHERE a.kind = 'image' AND a.ext IN ({exts})"
         ),
@@ -309,7 +309,7 @@ fn keep_by_default(conn: &Connection) -> Result<()> {
 pub fn store(conn: &Connection, rows: &[(i64, i64, i64, Option<Features>)]) -> Result<()> {
     let mut stmt = conn.prepare(
         "INSERT INTO image_features (asset_id, size, mtime, dhash, colors)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3)
+         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM available_assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3)
          ON CONFLICT (asset_id) DO UPDATE SET
            size = excluded.size, mtime = excluded.mtime, dhash = excluded.dhash, colors = excluded.colors",
     )?;
@@ -320,8 +320,7 @@ pub fn store(conn: &Connection, rows: &[(i64, i64, i64, Option<Features>)]) -> R
     Ok(())
 }
 
-const FRESH: &str =
-    "FROM image_features f JOIN assets a ON a.id = f.asset_id AND a.size = f.size AND a.cache_stamp = f.mtime";
+const FRESH: &str = "FROM image_features f JOIN available_assets a ON a.id = f.asset_id AND a.size = f.size AND a.cache_stamp = f.mtime";
 
 /// Dominant colours of every analysed image.
 pub fn colors(conn: &Connection) -> Result<Vec<(i64, Vec<Swatch>)>> {

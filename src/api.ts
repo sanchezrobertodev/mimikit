@@ -11,6 +11,12 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface MissingAsset {
+  id: number;
+  path: string;
+  size: number;
+}
+
 export interface CopyPlan {
   token: string;
   entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number }[];
@@ -33,6 +39,11 @@ let pendingUpdate: Update | null = null;
 
 export const api = {
   listRoots: () => invoke<Root[]>("list_roots"),
+  listMissing: () => invoke<MissingAsset[]>("missing_assets"),
+  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
+    id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
+  }),
   addRoot: (path: string) => invoke<Root>("add_root", { path }),
   removeRoot: (id: number) => invoke<void>("remove_root", { id }),
   /** How many of a sample of the folder's files are at `path`. */
