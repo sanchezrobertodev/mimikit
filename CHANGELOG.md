@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- A first-export guide with a sample crate shows how to copy a model with its texture and credits, then check the project copy.
+
 ## [1.0.0] - 2026-12-13
 
 ### Changed
