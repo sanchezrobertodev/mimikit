@@ -66,13 +66,14 @@ async function probe({ url, identifier, source, baseline, candidate, linux }) {
   const button = (name) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === name);
   const check = () => document.querySelector('button[aria-label="Check for updates"]');
   const until = async (test, label) => {
-    for (let i = 0; i < 600; i++) {
+    const deadline = Date.now() + 60000;
+    while (Date.now() < deadline) {
       if (test()) return;
       const error = dialog()?.querySelector('[role="alert"]');
       if (error) throw Error(label + " " + error.innerText);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
-    throw Error(label + " " + (dialog()?.innerText || ""));
+    throw Error(label + " " + (dialog() ?? document.body).innerText.slice(0, 400));
   };
   try {
     if (await invoke("plugin:app|identifier") !== identifier) throw Error("unexpected profile");
@@ -83,23 +84,35 @@ async function probe({ url, identifier, source, baseline, candidate, linux }) {
       await send("deb");
       return;
     }
-    if (version === baseline) {
+    if (version !== baseline && version !== candidate) throw Error("unexpected version");
+    if (version === baseline && !sessionStorage.getItem("seeded")) {
       if ((await invoke("list_roots")).length) throw Error("expected a fresh profile");
       await invoke("add_root", { path: source });
-    } else if (version !== candidate) throw Error("unexpected version");
+      // Direct IPC bypasses the Import button's store refresh. Reload the
+      // page so the initial snapshot includes the new root on every host.
+      sessionStorage.setItem("seeded", "true");
+      location.reload();
+      return;
+    }
     const card = () => document.querySelector('[data-assets] [aria-label^="Keep.png"]');
     await until(() => card() && check(), "waiting for library and updater");
     const id = Number(card().id.slice("asset-".length));
     if (version === baseline) {
       await invoke("set_note", { id, note: "preserved" });
+      await send("library seeded");
       check().click();
       await until(() => button("Install & restart"), "update offer");
+      await send("update offered");
       button("Install & restart").click();
       await until(() => button("Try again"), "failed download");
       const message = dialog().innerText;
       if (!/signatur|verif/i.test(message)) throw Error(message);
       await send("signature rejected");
       button("Try again").click();
+      // A successful retry exits this process. Surface a second rejection immediately.
+      await until(() => !button("Try again"), "retry");
+      await until(() => button("Try again"), "waiting for restart");
+      throw Error(dialog().innerText);
     } else {
       if ((await invoke("list_notes"))[id] !== "preserved") throw Error("lost note");
       check().click();
@@ -122,13 +135,16 @@ function run(command, args, env = {}) {
   execFileSync(command, args, { stdio: "inherit", env: { ...process.env, ...env } });
 }
 const cli = resolve("node_modules/@tauri-apps/cli/tauri.js");
-const site = join(tmp, "site");
+// An absolute Windows drive path is parsed as a file URL by Tauri. Use a
+// relative frontendDist on the same drive so the CLI embeds the frontend.
+const frontendDist = "target/validation-site";
+const site = resolve("src-tauri", frontendDist);
 const key = join(tmp, "test.key");
 function build(version, bundles) {
   const csp = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app.security.csp;
   const config = {
     identifier, version,
-    build: { frontendDist: site, beforeBuildCommand: null },
+    build: { frontendDist, beforeBuildCommand: null },
     app: { security: { csp: csp.replace("connect-src ", "connect-src " + origin + " ") } },
     plugins: { updater: { endpoints: [url + "/latest.json"], dangerousInsecureTransportProtocol: true,
       pubkey: readFileSync(key + ".pub", "utf8").trim() } },
