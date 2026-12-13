@@ -53,6 +53,20 @@ beforeEach(async () => {
   await state().reload();
 });
 
+test("reload keeps only selections and cached data still in the library", async () => {
+  useStore.setState({
+    selected: new Set([1, 3]), activeId: 3, peek: true, full: true,
+    sheets: { 1: null, 3: null },
+  });
+  await state().reload();
+  assert.deepEqual([...state().selected], [1]);
+  assert.equal(state().activeId, null);
+  assert.equal(state().peek, false);
+  assert.equal(state().full, false);
+  assert.deepEqual(state().sheets, { 1: null });
+  useStore.setState({ selected: new Set(), sheets: {} });
+});
+
 // undo() schedules its callback on a microtask. All the test commands resolve without any I/O.
 async function undo(viaToast = false) {
   if (viaToast) assert.ok(state().toast?.undo);

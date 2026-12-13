@@ -247,6 +247,17 @@ for (const names of [
     verify(desc, { query: "2" });
   }
   assert.deepEqual(files.map((a) => a.name), names);
+
+  // A metadata refresh may replace every object. Even ties must select
+  // current rows in input order, never the previous snapshot's objects.
+  const updated = files.map((a, i) => ({ ...a, id: i + 100, favorite: !a.favorite }));
+  const ordered = updated.slice().sort((a, b) => reference.compare(a.name, b.name));
+  const current = visibleAssets(updated, scope({}), byName);
+  current.forEach((a, i) => assert.equal(a, ordered[i]));
+  assert.deepEqual(visibleAssets(updated, scope({ view: "favorites" }), byName), ordered.filter((a) => a.favorite));
+  updated[0].name = "new-name";
+  assert.deepEqual(visibleAssets(updated, scope({}), byName), updated.slice().sort((a, b) => reference.compare(a.name, b.name)));
+  verify(false);
   assert.deepEqual(seen(visibleAssets(files, scope({ similar: [3, 1] }), byName)), [3, 1]);
   const visited: number[] = [];
   visibleAssets(files, scope({ within: (a) => { visited.push(a.id); return true; } }), byName);
