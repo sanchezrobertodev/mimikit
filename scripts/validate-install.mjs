@@ -4,9 +4,11 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, cpSync, createReadStream, mkdirSync, mkdtempSync, readFileSync, readdirSync, statSync, writeFileSync } from "node:fs";
+import {
+  copyFileSync, cpSync, createReadStream, mkdirSync, mkdtempSync, readFileSync,
+  readdirSync, realpathSync, statSync, writeFileSync,
+} from "node:fs";
 import { createServer } from "node:http";
-import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { setTimeout as delay } from "node:timers/promises";
 
@@ -15,7 +17,8 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted", "never install on 
 const mac = process.platform === "darwin";
 const win = process.platform === "win32";
 const linux = process.platform === "linux";
-const tmp = mkdtempSync(join(tmpdir(), "mimikit-install-"));
+// Tauri refuses to update through a symlink, including the macOS /var alias.
+const tmp = mkdtempSync(join(realpathSync(process.env.RUNNER_TEMP), "mimikit-install-"));
 const identifier = "dev.sanchezroberto.validation." + randomUUID();
 const source = join(tmp, "Library");
 mkdirSync(source);
@@ -65,6 +68,8 @@ async function probe({ url, identifier, source, baseline, candidate, linux }) {
   const until = async (test, label) => {
     for (let i = 0; i < 600; i++) {
       if (test()) return;
+      const error = dialog()?.querySelector('[role="alert"]');
+      if (error) throw Error(label + " " + error.innerText);
       await new Promise((resolve) => setTimeout(resolve, 100));
     }
     throw Error(label + " " + (dialog()?.innerText || ""));
@@ -172,6 +177,7 @@ try {
     const app = join(tmp, "Mimikit.app");
     run("ditto", [join(mount, "Mimikit.app"), app]);
     run("hdiutil", ["detach", mount]);
+    run("codesign", ["--verify", "--strict", app]);
     exe = join(app, "Contents/MacOS/mimikit");
   } else {
     run("sudo", ["dpkg", "-i", find("deb", ".deb")]);
