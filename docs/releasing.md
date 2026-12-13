@@ -31,6 +31,18 @@ Updates are signed with `~/.tauri/asset-den.key`, created with `npx tauri signer
 it, so losing it means users must reinstall by hand. `make build` signs too when the key is present, and otherwise
 builds plain installers with a warning.
 
+## Verify a release feed offline
+
+Keep `latest.json` and the three updater files (NSIS installer, universal app archive and AppImage) together in an empty staging directory. Run the following from the repository root, substituting the expected version and path.
+
+```sh
+cargo run --locked --manifest-path src-tauri/Cargo.toml --example verify_feed -- release/v1.0.0 1.0.0
+```
+
+After a fresh Windows-only `make release-dry`, append `--windows-only` to check the two Windows entries. Use the full check on the merged feed. The verifier checks the exact release URLs, platform aliases, binary signatures and signed version with the public key from `tauri.conf.json`. It reads local files only. DMGs and Debian packages are separate installer checks.
+
+## Release credentials
+
 The workflow needs two repository secrets (Settings → Secrets and variables → Actions):
 
 | Secret | Value |
