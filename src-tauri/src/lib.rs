@@ -792,15 +792,24 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap()
 }
 
+fn copy_plan(app: &AppHandle, ids: &[i64], dest: &Path, tree: bool, models: bool) -> Result<copy::Plan, String> {
+    let state = app.state::<AppState>();
+    if models {
+        return copy::model_plan(&state.db, ids, dest);
+    }
+    let files = with_db(&state, |c| db::assets(c, Some(ids)))?;
+    copy::plan(&files, ids, dest, tree)
+}
+
 #[tauri::command]
 async fn preview_copy(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: bool,
+    models: Option<bool>,
 ) -> Result<copy::Plan, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
-    tauri::async_runtime::spawn_blocking(move || copy::plan(&files, &ids, Path::new(&dest), tree))
+    tauri::async_runtime::spawn_blocking(move || copy_plan(&app, &ids, Path::new(&dest), tree, models.unwrap_or(false)))
         .await
         .map_err(err)?
 }
@@ -808,16 +817,16 @@ async fn preview_copy(
 /// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
 #[tauri::command]
 async fn copy_collection(
-    state: State<'_, AppState>,
+    app: AppHandle,
     ids: Vec<i64>,
     dest: String,
     tree: Option<bool>,
     token: Option<String>,
+    models: Option<bool>,
 ) -> Result<copy::ResultSummary, String> {
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
     tauri::async_runtime::spawn_blocking(move || {
         let dest = Path::new(&dest);
-        let plan = copy::plan(&files, &ids, dest, tree.unwrap_or(false))?;
+        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
         copy::execute(plan, dest, token)
     })
     .await

@@ -1,4 +1,6 @@
 {
+  "modelFiles": "在新文件夹中包含 glTF 和 OBJ 的本地依赖文件",
+  "requiredFiles": "所需文件",
   "visible": "可见",
   "entire": "整个合集",
   "preserve": "保留文件夹结构",

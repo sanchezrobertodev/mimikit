@@ -1,4 +1,6 @@
 {
+  "modelFiles": "Incluir dependências locais de glTF e OBJ em uma nova pasta",
+  "requiredFiles": "Arquivos necessários",
   "visible": "Visíveis",
   "entire": "Coleção inteira",
   "preserve": "Preservar pastas",

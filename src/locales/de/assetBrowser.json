@@ -1,4 +1,6 @@
 {
+  "modelFiles": "Lokale glTF- und OBJ-Abhängigkeiten in einen neuen Ordner kopieren",
+  "requiredFiles": "Benötigte Dateien",
   "visible": "Sichtbar",
   "entire": "Ganze Sammlung",
   "preserve": "Ordner beibehalten",

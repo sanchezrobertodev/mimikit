@@ -2676,6 +2676,7 @@ dependencies = [
  "libc",
  "notify-debouncer-full",
  "ort",
+ "percent-encoding",
  "psd",
  "reqwest",
  "rmcp",
