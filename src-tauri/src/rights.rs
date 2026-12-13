@@ -43,17 +43,6 @@ pub struct Record {
     stale: bool,
 }
 
-fn current(path: &Path, size: i64, mtime: i64) -> bool {
-    path.metadata().is_ok_and(|m| {
-        m.is_file()
-            && m.len() as i64 == size
-            && m.modified()
-                .ok()
-                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                .is_some_and(|t| t.as_millis() as i64 == mtime)
-    })
-}
-
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Record>> {
     let mut stmt = conn.prepare(
         "SELECT l.pack_id,l.asset_id,l.license,l.attribution,l.reviewed,l.tags,l.document_id,
@@ -68,7 +57,7 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Record>> {
             let path = db::abs_path(&r.get::<_, String>(8)?, &r.get::<_, String>(9)?);
             let size: i64 = r.get(10)?;
             let mtime: i64 = r.get(11)?;
-            stale = !current(&path, size, mtime);
+            stale = !crate::scan::matches_stamp(&path, size, mtime);
         }
         Ok(Record {
             pack_id: r.get(0)?,
@@ -111,7 +100,7 @@ pub fn save(conn: &mut Connection, record: &Record, clear: bool) -> Result<(), S
         if let Some(a) = &doc
             && (record.document_stamp != Some(a.cache_stamp)
                 || record.document_size != Some(a.size)
-                || !current(Path::new(&a.path), a.size, a.mtime))
+                || !crate::scan::matches_stamp(Path::new(&a.path), a.size, a.mtime))
         {
             return Err("The source document changed. Select it again and review the new version.".into());
         }

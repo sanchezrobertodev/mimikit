@@ -128,9 +128,76 @@ pub fn set_ignored(conn: &Connection, hash: &str, ignored: bool) -> Result<()> {
     conn.execute(sql, [hash]).map(|_| ())
 }
 
-/// Moves a removed copy's tags, favorite, rating (the higher one), note (both, if they differ) and collection
-/// memberships onto the copy that's kept, then drops its row.
-pub fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()> {
+/// Check the whole set before the first filesystem change. Keep the watcher and
+/// license edits out until each successful trash operation commits its own merge.
+pub fn consolidate(
+    conn: &mut Connection,
+    kept: &db::Asset,
+    copies: &[db::Asset],
+    mut trash: impl FnMut(&db::Asset) -> std::result::Result<(), String>,
+) -> std::result::Result<usize, String> {
+    use crate::err;
+    let verify = |item: &db::Asset| {
+        if !crate::scan::matches_stamp(Path::new(&item.path), item.size, item.mtime) {
+            return Err("File changed during duplicate verification. Rescan the folder and try again.".to_string());
+        }
+        Ok(())
+    };
+    let mut ids = Vec::new();
+    for item in std::iter::once(kept).chain(copies) {
+        verify(item)?;
+        let current = db::asset(conn, item.id)?;
+        if current.path != item.path || current.size != item.size || current.cache_stamp != item.cache_stamp {
+            return Err("Duplicate changed during verification. Try again.".into());
+        }
+        ids.push(item.id);
+    }
+    let conflicts = conn
+        .prepare(
+            "SELECT DISTINCT license,attribution,reviewed,document_id,document_stamp,document_size
+         FROM licenses WHERE asset_id IN (SELECT value FROM json_each(?1)) LIMIT 1 OFFSET 1",
+        )
+        .map_err(err)?
+        .exists([serde_json::to_string(&ids).map_err(err)?])
+        .map_err(err)?;
+    if conflicts {
+        return Err("These copies have different license overrides. Resolve them before removing duplicates.".into());
+    }
+    for copy in copies {
+        let tx = conn.transaction().map_err(err)?;
+        merge_and_forget(&tx, kept.id, copy.id).map_err(err)?;
+        verify(kept)?;
+        verify(copy)?;
+        trash(copy)?;
+        tx.commit().map_err(err)?;
+    }
+    Ok(copies.len())
+}
+
+/// Transfer compatible edits and relationships before deleting the source row.
+fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()> {
+    conn.execute(
+        "INSERT OR IGNORE INTO pack_assets(pack_id,asset_id) SELECT pack_id,?1 FROM pack_assets WHERE asset_id=?2",
+        params![keep, remove],
+    )?;
+    conn.execute("UPDATE packs SET cover_id=?1 WHERE cover_id=?2", params![keep, remove])?;
+    // Duplicate overrides are identical by preflight. Otherwise move the only one.
+    conn.execute(
+        "UPDATE licenses SET asset_id=?1 WHERE asset_id=?2 AND NOT EXISTS(SELECT 1 FROM licenses WHERE asset_id=?1)",
+        params![keep, remove],
+    )?;
+    // Byte-identical documents can have different timestamps. Carry the review
+    // forward only for the exact indexed revision that the user confirmed.
+    conn.execute(
+        "UPDATE licenses SET document_id=?1,
+         document_stamp=CASE WHEN document_stamp=(SELECT cache_stamp FROM assets WHERE id=?2)
+             AND document_size=(SELECT size FROM assets WHERE id=?2)
+             THEN (SELECT cache_stamp FROM assets WHERE id=?1) ELSE document_stamp END,
+         reviewed=CASE WHEN document_stamp=(SELECT cache_stamp FROM assets WHERE id=?2)
+             AND document_size=(SELECT size FROM assets WHERE id=?2) THEN reviewed ELSE 0 END
+         WHERE document_id=?2",
+        params![keep, remove],
+    )?;
     conn.execute(
         "INSERT OR IGNORE INTO asset_tags (asset_id, tag) SELECT ?1, tag FROM asset_tags WHERE asset_id = ?2",
         params![keep, remove],
@@ -195,6 +262,66 @@ mod tests {
             .collect();
         assert_eq!(names.len(), 2);
         assert!(names.contains(&"a.png".into()) && names.contains(&"copy/a.png".into()));
+    }
+
+    #[test]
+    fn consolidation_preserves_pack_credits_and_preflights_every_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        for name in ["a.png", "b.png", "c.png"] {
+            fs::write(r.join(name), "same").unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [r.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, r);
+        let keep = db::asset(&conn, 1).unwrap();
+        let copies = [db::asset(&conn, 2).unwrap(), db::asset(&conn, 3).unwrap()];
+        conn.execute_batch("INSERT INTO packs(title,creator,source_url,version,root_id,folder,cover_id) VALUES('Art','','','',1,'',2);
+          INSERT INTO pack_assets VALUES(1,2),(1,3);
+          INSERT INTO licenses(asset_id,license,attribution,reviewed,tags) VALUES(2,'L1','Pine',1,''),(3,'L2','Pine',1,'');
+          INSERT INTO licenses(pack_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size)
+          SELECT 1,'L1','Pine',1,'tag',id,cache_stamp,size FROM assets WHERE id=2;").unwrap();
+        let conflict = consolidate(&mut conn, &keep, &copies, |_| panic!("trash called despite conflict")).unwrap_err();
+        assert!(conflict.contains("license"));
+        conn.execute("UPDATE licenses SET license='L1' WHERE asset_id=3", [])
+            .unwrap();
+        assert!(consolidate(&mut conn, &keep, &copies, |_| Err("trash unavailable".into())).is_err());
+        assert_eq!(db::assets(&conn, None).unwrap().len(), 3);
+        assert_eq!(crate::rights::list(&conn).unwrap().len(), 3);
+        let edited = &copies[1].path;
+        let original_time = fs::metadata(edited).unwrap().modified().unwrap();
+        fs::write(edited, "changed after the hash check").unwrap();
+        assert!(consolidate(&mut conn, &keep, &copies, |_| panic!("trash called for stale batch")).is_err());
+        fs::write(edited, "same").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(edited)
+            .unwrap()
+            .set_modified(original_time)
+            .unwrap();
+        assert_eq!(consolidate(&mut conn, &keep, &copies, |_| Ok(())).unwrap(), 2);
+        assert_eq!(db::assets(&conn, None).unwrap().len(), 1);
+        assert_eq!(
+            conn.query_row("SELECT asset_id FROM pack_assets", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row("SELECT cover_id FROM packs", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT count(*) FROM licenses WHERE reviewed=1 AND (asset_id=1 OR document_id=1)",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            2
+        );
+        db::validate(&conn).unwrap();
     }
 
     #[test]

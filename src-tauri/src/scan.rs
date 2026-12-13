@@ -70,6 +70,18 @@ fn dimensions(path: &Path, ext: &str) -> Option<(u32, u32)> {
     }
 }
 
+/// Check live metadata even when the watcher has not caught up yet.
+pub(crate) fn matches_stamp(path: &Path, size: i64, mtime: i64) -> bool {
+    path.metadata().is_ok_and(|m| {
+        m.is_file()
+            && m.len() as i64 == size
+            && m.modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .is_some_and(|t| t.as_millis() as i64 == mtime)
+    })
+}
+
 /// The last `seen` stamp handed out, so stamps only go up even when the clock steps back.
 static LAST_SEEN: AtomicI64 = AtomicI64::new(0);
 
