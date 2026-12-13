@@ -24,6 +24,12 @@ The runner installs the NSIS package, copies the app from its DMG or launches th
 
 These checks use debug packages and the runner's native architecture. Before publishing, verify the final release artifacts, production feed entries and signing identity separately. Also check native input, rendering and OS accessibility settings on physical displays.
 
+## Optimized package checks
+
+Start the PR title with `[validate] [packages]` or enable the manual **packages** input. This adds fresh hosted runners that build the release profile with the normal frontend, application ID and update endpoint. They disable updater artifact generation and have no release key. The macOS build uses the same ad hoc signing as the release workflow.
+
+Each runner prepares a disposable library. The installed NSIS executable, the Debian executable, the AppImage and each architecture of the universal app copied from its DMG must index a new read-only PNG. The macOS runner checks the bundle signature and both architectures with `lipo`, then launches the Intel slice under Rosetta. A successful scan tests native startup. It cannot confirm physical display rendering, keyboard input or behavior on Intel hardware.
+
 ## Desktop checks
 
 Use a disposable profile on each platform. Record the commit, OS, architecture and result. Keep test folders outside your normal library.
