@@ -5,6 +5,17 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
+### Added
+
+- Register a project folder as a copy destination and relink it if it moves. Duplicate cleanup protects files
+  inside registered projects.
+- Browse a project's export history. Compare the original and the exported copy against the saved fingerprint
+  to see which files changed, without overwriting either one.
+- Keep a separate asset shortlist for each project and review project credits before exporting them.
+- Check Godot text files for references to assets in the project.
+
 ## [0.19.0] - 2026-12-12
 
 ### Added
