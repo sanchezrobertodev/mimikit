@@ -1,7 +1,25 @@
 // Run with `node --experimental-strip-types src/lib/delta.test.ts` (part of `make check`).
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
-import { applyDeltas, deltasAfter, type AssetsDelta } from "./delta.ts";
+import { applyDeltas, deltasAfter, unpackAssets, type AssetSnapshot, type AssetsDelta } from "./delta.ts";
+import fixture from "./asset-snapshot.test.json" with { type: "json" };
+
+// The Rust test serializes a real database snapshot to this same fixture.
+const snapshot = unpackAssets(fixture as AssetSnapshot);
+assert.equal(snapshot.seq, 37);
+assert.deepEqual(snapshot.assets, [
+  {
+    id: 2, rootId: 7, relPath: "Tile 2.png", path: "Tile 2.png", name: "Tile 2.png", ext: "png", kind: "image",
+    size: 4100, mtime: 500, cacheStamp: -12, width: 32, height: 48, favorite: true, rating: 4,
+    tags: ["sand"], suggested: ["tile"], durationMs: null, sampleRate: null, channels: null, bits: null,
+  },
+  {
+    id: 9, rootId: 7, relPath: "音.ogg", path: "音.ogg", name: "音.ogg", ext: "ogg", kind: "audio",
+    size: 6000, mtime: 300, cacheStamp: 300, width: null, height: null, favorite: false, rating: 0,
+    tags: [], suggested: [], durationMs: 1700, sampleRate: 44100, channels: 2, bits: null,
+  },
+]);
+assert.deepEqual(unpackAssets({ seq: 1, rows: [] }), { seq: 1, assets: [] });
 
 const asset = (id: number, relPath: string, size = 10): Asset => ({
   id,

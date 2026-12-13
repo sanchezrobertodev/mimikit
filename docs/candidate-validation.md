@@ -105,4 +105,20 @@ The first commit is the first callback with changed IDs. It excludes IPC and ren
 
 The median time to a visible grid was 2,795 ms before and 2,770 ms after. First selection took 2,806 ms and 2,783 ms from navigation respectively. The difference is small compared with run-to-run variation. WebView2 resource timing for the `list_assets` request alone had a median duration of 2,079 ms after the change. Profile that request on a release build before drawing conclusions about installed app startup. These reloads exclude process launch, disk scans and thumbnail decoding.
 
+### Library request and selection in release mode
+
+Compare the baseline (`a575173`) and candidate on the same 100k offline library. Use an isolated application identifier, an optimized Tauri host (`cargo build --release`) and the corresponding production frontend for each revision. For this Windows x64 check, WebView2 loaded the frontend over loopback with HTTP caching disabled. Both builds used the same synthetic paths and database.
+
+Run two batches of ten grid reloads per build. Start with the baseline, run the candidate twice, then finish with the baseline. Discard one warmup at the start of each batch. Read the duration of `list_assets` from WebView2 resource timing. Time the grid and successful selection from navigation, so both include the library request. These figures exclude process launch, filesystem scans and thumbnail decoding. The earlier debug host measurements are a separate baseline.
+
+| Measurement | Before, median / p95 (ms) | After, median / p95 (ms) |
+| --- | ---: | ---: |
+| Library request | 347.6 / 498.5 | 240.1 / 283.2 |
+| Visible grid | 759.4 / 996.5 | 539.6 / 640.3 |
+| First selected card | 774.3 / 1015.0 | 556.5 / 648.9 |
+
+The JSON response for this fixture went from 46.4 to 26.9 MB. The new response keeps the same sequence number and sends rows in a fixed field order. The frontend restores named assets before applying later deltas. The [shared fixture](../src/lib/asset-snapshot.test.json) checks the Rust encoder and TypeScript decoder together. Keep both in sync if adding an asset field.
+
+A separate check compared the TypeScript decoder's output to all 100,000 original Rust records. An optimized Rust probe timed a single-ID query with the database already open. The original query took 6–10 ms per lookup. Removing the optional `OR` predicate let SQLite use the primary key and reduced the median to 0.009 ms. This affects individual asset requests and small batches, including thumbnail requests. It excludes generating thumbnails.
+
 A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.
