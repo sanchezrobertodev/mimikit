@@ -149,7 +149,6 @@ fn build(files: &[Asset], ids: &[i64], dest: &Path, tree: bool, folder: Option<&
                 if !used.insert(rel.to_string_lossy().to_lowercase()) {
                     return Err("Conflicting model paths".into());
                 }
-                row.renamed = folder != Path::new("Mimikit export");
                 return Ok(rel);
             }
             parents(dest, &original, false).map_err(crate::err)?;
@@ -219,7 +218,12 @@ fn copy_one(dest: &Path, row: &Entry, rel: &Path) -> io::Result<()> {
     result
 }
 
-pub fn execute(plan: Plan, dest: &Path, token: Option<String>) -> Result<ResultSummary, String> {
+pub fn execute(
+    plan: Plan,
+    dest: &Path,
+    token: Option<String>,
+    credits: Option<String>,
+) -> Result<ResultSummary, String> {
     if token.as_ref().is_some_and(|t| t != &plan.token) {
         return Err("Copy plan changed".into());
     }
@@ -245,6 +249,16 @@ pub fn execute(plan: Plan, dest: &Path, token: Option<String>) -> Result<ResultS
         match r {
             Ok(()) => result.copied += 1,
             Err(e) => result.failed.push(format!("{}: {e}", row.source)),
+        }
+    }
+    if result.failed.is_empty()
+        && let (Some(bundle), Some(contents)) = (plan.bundle, credits)
+    {
+        let write = parents(dest, &bundle.folder.join("CREDITS.md"), false)
+            .map_err(crate::err)
+            .and_then(|()| crate::rights::write(&dest.join(bundle.folder), true, &contents));
+        if let Err(e) = write {
+            result.failed.push(format!("CREDITS.md: {e}"));
         }
     }
     Ok(result)
@@ -303,7 +317,13 @@ mod tests {
         assert!(plan.bundle.as_ref().unwrap().problems.is_empty());
         assert_eq!(plan.entries.iter().filter(|e| e.required).count(), 4);
         let token = plan.token;
-        let done = execute(model_plan(&db, &ids, &dest).unwrap(), &dest, Some(token)).unwrap();
+        let done = execute(
+            model_plan(&db, &ids, &dest).unwrap(),
+            &dest,
+            Some(token),
+            Some("# Credits".into()),
+        )
+        .unwrap();
         assert_eq!(done.failed, Vec::<String>::new());
         assert_eq!(done.copied, 6);
         fs::rename(&root, tmp.path().join("offline")).unwrap();
@@ -323,6 +343,7 @@ mod tests {
             fs::read_to_string(exported.join("models/mats/../../textures/red box.png")).unwrap(),
             "pixels"
         );
+        assert_eq!(fs::read_to_string(exported.join("CREDITS.md")).unwrap(), "# Credits");
         assert!(exported.join("models/mats/red box.mtl").exists());
         assert!(!exported.join("unused.txt").exists());
         assert_eq!(
@@ -347,7 +368,7 @@ mod tests {
         assert_eq!(bundle.problems.len(), 3);
         assert_eq!(bundle.warnings.len(), 1);
         let token = plan.token.clone();
-        assert!(execute(plan, tmp.path(), Some(token)).is_err());
+        assert!(execute(plan, tmp.path(), Some(token), Some("# Credits".into())).is_err());
         assert!(!tmp.path().join("Mimikit export").exists());
     }
 
@@ -373,7 +394,7 @@ mod tests {
             .unwrap();
         let now = model_plan(&db, &ids, tmp.path()).unwrap();
         assert_ne!(now.token, old.token);
-        assert!(execute(now, tmp.path(), Some(old.token)).is_err());
+        assert!(execute(now, tmp.path(), Some(old.token), None).is_err());
         assert!(!tmp.path().join("Mimikit export").exists());
     }
 }
