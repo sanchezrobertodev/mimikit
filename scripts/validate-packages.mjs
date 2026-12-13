@@ -95,7 +95,7 @@ try {
     run("hdiutil", "detach", mount);
     run("codesign", "--verify", "--strict", app);
     const exe = join(app, "Contents/MacOS/mimikit");
-    run("lipo", "-verify_arch", "arm64", "x86_64", exe);
+    run("lipo", exe, "-verify_arch", "arm64", "x86_64");
     await scan("macOS ARM64", "arch", ["-arm64", exe]);
     await scan("macOS Intel under Rosetta", "arch", ["-x86_64", exe]);
   } else {
