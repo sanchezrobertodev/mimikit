@@ -158,9 +158,9 @@ fn compare_file(base: &Path, rel: &Path, digest: &str) -> Status {
 /// through its nullable link so a recycled source ID is never followed.
 pub fn compare(db: &std::sync::Mutex<Connection>, project: i64, receipt: i64) -> Result<Comparison> {
     let (dest, rel, digest, root, source) = db.lock().unwrap().query_row(
-        "SELECT p.path,e.relative_path,e.fingerprint,r.path,a.rel_path FROM projects p
+        "SELECT p.path,e.relative_path,e.fingerprint,r.path,coalesce(a.missing_path,a.rel_path) FROM projects p
         JOIN export_receipts e ON e.destination=p.path
-        LEFT JOIN available_assets a ON a.id=e.asset_id LEFT JOIN roots r ON r.id=a.root_id
+        LEFT JOIN assets a ON a.id=e.asset_id LEFT JOIN roots r ON r.id=a.root_id
         WHERE p.id=?1 AND e.id=?2",
         params![project, receipt],
         |r| {
@@ -213,8 +213,15 @@ mod tests {
         assert_eq!(check().destination, Status::Changed);
         fs::write(root.join(rel), "new").unwrap();
         assert_eq!(check().source, Status::Changed);
-        fs::rename(root.join(rel), root.join("moved.png")).unwrap();
+        fs::rename(root.join(rel), dir.path().join("moved.png")).unwrap();
         assert_eq!(check().source, Status::Missing);
+        // An empty root is treated as a potentially offline volume.
+        fs::write(root.join("other.txt"), "still online").unwrap();
+        scan::tests::scan(&mut db.lock().unwrap(), 1, &root);
+        assert!(db::asset(&db.lock().unwrap(), 1).is_err());
+        assert_eq!(check().source, Status::Missing);
+        fs::rename(&root, dir.path().join("offline")).unwrap();
+        assert_eq!(check().source, Status::Unavailable);
         db.lock().unwrap().execute("DELETE FROM assets", []).unwrap();
         assert_eq!(check().source, Status::Unavailable);
         assert!(compare(&db, project + 1, 1).is_err());
