@@ -45,10 +45,12 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure(id > 0, "missing model ID");
 
   if (previous) {
-    ensure((await invoke("list_roots"))[0].missing, "source still available");
+    const root = (await invoke("list_roots"))[0];
+    ensure(root.missing, "source still available");
     ensure((await invoke("list_notes"))[id] === "before backup", "note did not restore");
     ensure((await invoke("list_packs"))[0].assetIds.includes(id), "lost pack membership");
     await invoke("relink_project", { project: previous.ids[0], path: moved });
+    const receipts = [];
     for (const [index, project] of previous.ids.entries()) {
       const history = await invoke("project_history", { id: project });
       ensure(history.length === 4, "lost export history");
@@ -56,6 +58,12 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
       const result = await invoke("compare_export", { project, receipt });
       ensure(result.source === "unavailable" && result.destination === (index ? "matches" : "changed"),
         "unexpected comparison " + JSON.stringify(result));
+      receipts.push({ project, receipt, destination: result.destination });
+    }
+    await invoke("relink_root", { id: root.id, path: previous.offline });
+    for (const { project, receipt, destination } of receipts) {
+      const result = await invoke("compare_export", { project, receipt });
+      ensure(result.source === "matches" && result.destination === destination, "source reconnect failed");
     }
     return { restored: true };
   }
@@ -71,6 +79,28 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     const result = await invoke("copy_collection", { ...args, token, credits });
     ensure(result.copied === 4 && !result.failed.length, JSON.stringify(result));
   }
+  // Closed <details> can give hidden buttons a layout rectangle in WebView2.
+  // Tab at the last receipt must wrap to Close, and Shift+Tab must return.
+  const button = (name) => [...document.querySelectorAll("button")].find((b) => b.textContent.trim() === name);
+  const projectsButton = button("Projects");
+  projectsButton.focus();
+  projectsButton.click();
+  while (!button("History")) await wait();
+  button("History").click();
+  const dialog = document.querySelector('[role="dialog"]');
+  while (dialog.querySelectorAll("details summary").length !== 4) await wait();
+  const last = [...dialog.querySelectorAll("details summary")].at(-1);
+  const key = (key, shiftKey = false) =>
+    document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key, shiftKey, bubbles: true, cancelable: true }));
+  last.focus();
+  ensure(document.activeElement === last, "cannot focus receipt");
+  key("Tab");
+  ensure(document.activeElement === dialog.querySelector("button"), "Tab escaped Projects");
+  key("Tab", true);
+  ensure(document.activeElement === last, "Shift+Tab missed last receipt");
+  key("Escape");
+  while (dialog.isConnected) await wait();
+  ensure(document.activeElement === projectsButton, "lost Projects focus");
   await invoke("set_note", { id, note: "before backup" });
   const backup = await invoke("backup_library", { dest: dir });
   await invoke("set_note", { id, note: "after backup" });
@@ -97,7 +127,7 @@ const server = await preview({
         if (req.url !== "/" && req.url !== "/index.html") return next();
         const config = JSON.stringify({ identifier, source, projects, moved, dir, credits, previous }).replaceAll("<", "\\u003c");
         const script = `<script>
-          localStorage.setItem("assetden.prefs.v2", JSON.stringify({startView:"library", grouped:false, checkUpdates:false}));
+          localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", startView:"library", grouped:false, checkUpdates:false}));
           const send = (value) => fetch("${testPath}", {method:"POST", body:JSON.stringify(value)});
           addEventListener("load", () => (${check})(${config}).then(send, e => send({error:String(e)})));
         </script>`;
@@ -147,10 +177,11 @@ try {
   copyFileSync(previous.backup, join(data, "restore.db"));
   const offline = join(dir, "Offline");
   renameSync(source, offline);
+  previous.offline = offline;
   for (const project of projects) {
     const out = join(project, "Mimikit export");
-    for (const name of textures) {
-      assert.deepEqual(readFileSync(join(out, name, "wood.png")), readFileSync(join(offline, name, "wood.png")));
+    for (const file of ["Tile.obj", "Tile.mtl", ...textures.map((name) => join(name, "wood.png"))]) {
+      assert.deepEqual(readFileSync(join(out, file)), readFileSync(join(offline, file)));
     }
     assert.equal(readFileSync(join(out, "CREDITS.md"), "utf8"), credits);
   }
