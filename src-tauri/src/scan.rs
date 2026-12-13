@@ -226,6 +226,11 @@ fn upsert_file(
         .prepare_cached("SELECT id, seen, size, mtime, file_identity FROM assets WHERE root_id = ?1 AND rel_path = ?2")?
         .query_row(params![root_id, rel], |r| Previous::try_from(r))
         .optional()?;
+    // A removal or rename can free this path after traversal but before the batch
+    // takes the lock. Don't recreate a phantom record from stale scan metadata.
+    if prev.is_none() && !with_dims && LAST_SEEN.load(Ordering::Relaxed) > seen && !path.is_file() {
+        return Ok(false);
+    }
     if prev.is_none()
         && let Some(id) = recovery::reconnect(conn, root_id, root, &rel, file, seen)?
     {
@@ -542,6 +547,13 @@ pub fn rename_path(
         refresh_path(conn, root_id, root, from, touched)?;
         return refresh_path(conn, root_id, root, to, touched);
     };
+    // Editors commonly rename a short-lived, unindexed temp file over a saved
+    // asset. With no indexed source this is an in-place edit, or a replayed event.
+    if !conn.prepare(
+        "SELECT 1 FROM available_assets WHERE root_id=?1 AND (rel_path=?2 OR substr(rel_path,1,length(?2)+1)=?2||'/') LIMIT 1",
+    )?.exists(params![root_id, from_rel])? {
+        return refresh_path(conn, root_id, root, to, touched);
+    }
     // An overwrite must not destroy the displaced file's metadata.
     mark_missing(conn, root_id, &to_rel, touched)?;
     conn.execute(
@@ -1035,6 +1047,33 @@ pub mod tests {
         let all = db::assets(&conn, None).unwrap();
         assert_eq!(rels(&conn), ["c.png"]);
         assert_eq!((all[0].id, all[0].tags.clone()), (a, vec!["keep".to_string()]));
+    }
+
+    #[test]
+    fn saving_via_a_temporary_file_preserves_metadata_and_stale_scans_cannot_resurrect_removals() {
+        let (dir, mut conn, root) = setup();
+        let r = dir.path();
+        let path = r.join("story.txt");
+        let temp = r.join("temp.txt");
+        fs::write(&path, "first").unwrap();
+        scan(&mut conn, root, r);
+        let id = db::assets(&conn, None).unwrap()[0].id;
+        db::add_tag(&conn, &[id], "draft").unwrap();
+        fs::write(&temp, "revision").unwrap();
+        fs::rename(&temp, &path).unwrap();
+        rename_path(&conn, root, r, &temp, &path, &mut vec![]).unwrap();
+        let a = db::asset(&conn, id).unwrap();
+        assert_eq!(a.size, 8);
+        assert_eq!(a.tags, ["draft"]);
+        assert!(recovery::list(&conn).unwrap().is_empty());
+        let seen = seen_now();
+        let mut stale = FileInfo::from_metadata(&path.metadata().unwrap());
+        stale.identify(&path);
+        fs::remove_file(&path).unwrap();
+        refresh_path(&conn, root, r, &path, &mut vec![]).unwrap();
+        assert!(!upsert_file(&conn, root, r, &path, &stale, seen, false, &mut vec![]).unwrap());
+        assert!(db::assets(&conn, None).unwrap().is_empty());
+        assert_eq!(recovery::list(&conn).unwrap().len(), 1);
     }
 
     #[test]

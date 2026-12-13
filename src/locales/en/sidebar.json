@@ -50,8 +50,8 @@
     "someTitle": "Only some of {{name}}'s files are there",
     "noneTitle": "None of {{name}}'s files are there",
     "confirm": "Relink anyway",
-    "body_one": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. If you relink, the rescan removes the assets it can't find there, with their tags, ratings, notes and collections. Your files aren't touched.",
-    "body_other": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. If you relink, the rescan removes the assets it can't find there, with their tags, ratings, notes and collections. Your files aren't touched."
+    "body_one": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. Relinking keeps the metadata of missing files for review. Your files stay on disk.",
+    "body_other": "Mimikit checked {{count}} of this folder's files and found {{found}} in <0>{{path}}</0>. Relinking keeps the metadata of missing files for review. Your files stay on disk."
   },
   "removeRoot": {
     "title": "Remove {{name}} from the library?",

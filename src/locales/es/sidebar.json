@@ -50,8 +50,8 @@
     "someTitle": "Solo algunos archivos de {{name}} están ahí",
     "noneTitle": "Ninguno de los archivos de {{name}} está ahí",
     "confirm": "Volver a vincular igual",
-    "body_one": "Mimikit revisó {{count}} archivo de esta carpeta y encontró {{found}} en <0>{{path}}</0>. Si vuelves a vincularla, el escaneo quita los recursos que no encuentre ahí, con sus etiquetas, calificaciones, notas y colecciones. Tus archivos no se tocan.",
-    "body_other": "Mimikit revisó {{count}} archivos de esta carpeta y encontró {{found}} en <0>{{path}}</0>. Si vuelves a vincularla, el escaneo quita los recursos que no encuentre ahí, con sus etiquetas, calificaciones, notas y colecciones. Tus archivos no se tocan."
+    "body_one": "Mimikit revisó {{count}} archivo de esta carpeta y encontró {{found}} en <0>{{path}}</0>. Al volver a vincular la carpeta, se conservan los metadatos de los archivos que faltan para su revisión. Tus archivos no se modifican.",
+    "body_other": "Mimikit revisó {{count}} archivos de esta carpeta y encontró {{found}} en <0>{{path}}</0>. Al volver a vincular la carpeta, se conservan los metadatos de los archivos que faltan para su revisión. Tus archivos no se modifican."
   },
   "removeRoot": {
     "title": "¿Quitar {{name}} de la biblioteca?",

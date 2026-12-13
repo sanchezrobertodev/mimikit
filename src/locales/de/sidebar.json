@@ -50,8 +50,8 @@
     "someTitle": "Nur einige Dateien von {{name}} sind dort",
     "noneTitle": "Keine Dateien von {{name}} sind dort",
     "confirm": "Trotzdem neu verknüpfen",
-    "body_one": "Mimikit hat {{count}} Datei dieses Ordners geprüft und {{found}} in <0>{{path}}</0> gefunden. Wenn du neu verknüpfst, entfernt der neue Scan die Assets, die er dort nicht findet, samt Tags, Bewertungen, Notizen und Sammlungen. Deine Dateien bleiben unberührt.",
-    "body_other": "Mimikit hat {{count}} Dateien dieses Ordners geprüft und {{found}} davon in <0>{{path}}</0> gefunden. Wenn du neu verknüpfst, entfernt der neue Scan die Assets, die er dort nicht findet, samt Tags, Bewertungen, Notizen und Sammlungen. Deine Dateien bleiben unberührt."
+    "body_one": "Mimikit hat {{count}} Datei dieses Ordners geprüft und {{found}} in <0>{{path}}</0> gefunden. Beim erneuten Verknüpfen bleiben die Metadaten fehlender Dateien zur Prüfung erhalten. Deine Dateien bleiben unverändert.",
+    "body_other": "Mimikit hat {{count}} Dateien dieses Ordners geprüft und {{found}} davon in <0>{{path}}</0> gefunden. Beim erneuten Verknüpfen bleiben die Metadaten fehlender Dateien zur Prüfung erhalten. Deine Dateien bleiben unverändert."
   },
   "removeRoot": {
     "title": "{{name}} aus der Bibliothek entfernen?",
