@@ -4,8 +4,12 @@ use crate::db::Asset;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};
-use std::io::{self, Write};
+use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::{
+    Mutex,
+    atomic::{AtomicBool, Ordering},
+};
 
 #[derive(Serialize)]
 pub struct Entry {
@@ -38,6 +42,7 @@ struct Bundle {
 pub struct ResultSummary {
     pub copied: usize,
     pub failed: Vec<String>,
+    pub canceled: bool,
 }
 
 fn relative(a: &Asset, tree: bool, multi: bool) -> Result<PathBuf, String> {
@@ -194,22 +199,43 @@ fn build(files: &[Asset], ids: &[i64], dest: &Path, tree: bool, folder: Option<&
     })
 }
 
-fn copy_one(dest: &Path, row: &Entry, rel: &Path) -> io::Result<()> {
+fn transfer(input: &mut impl Read, output: &mut impl Write, cancel: &AtomicBool) -> io::Result<(u64, String)> {
+    let mut hash = blake3::Hasher::new();
+    let mut buf = vec![0; 128 * 1024];
+    let mut size = 0;
+    loop {
+        if cancel.load(Ordering::Acquire) {
+            return Err(io::Error::other("Copy canceled"));
+        }
+        let n = match input.read(&mut buf) {
+            Err(e) if e.kind() == io::ErrorKind::Interrupted => continue,
+            result => result?,
+        };
+        if n == 0 {
+            break;
+        }
+        output.write_all(&buf[..n])?;
+        hash.update(&buf[..n]);
+        size += n as u64;
+    }
+    output.flush()?;
+    Ok((size, hash.finalize().to_hex().to_string()))
+}
+
+fn copy_one(dest: &Path, row: &Entry, rel: &Path, cancel: &AtomicBool) -> io::Result<String> {
     let mut src = File::open(&row.source)?;
     parents(dest, rel, true)?;
     let path = dest.join(rel);
     let mut out = File::create_new(&path)?;
-    let result = io::copy(&mut src, &mut out).and_then(|n| {
-        if n != row.size as u64 || src.metadata()?.modified().ok() != row.modified {
+    let result = transfer(&mut src, &mut out, cancel).and_then(|(n, digest)| {
+        if n != row.size as u64
+            || src.metadata()?.modified().ok() != row.modified
+            || row.digest.as_ref().is_some_and(|hash| hash != &digest)
+        {
             return Err(io::Error::other("Source changed during copy"));
         }
-        out.flush()?;
-        if let Some(hash) = &row.digest
-            && crate::dupes::hash_file(&path)? != *hash
-        {
-            return Err(io::Error::other("Content changed during export"));
-        }
-        Ok(())
+        out.sync_all()?;
+        Ok(digest)
     });
     if result.is_err() {
         drop(out);
@@ -218,14 +244,40 @@ fn copy_one(dest: &Path, row: &Entry, rel: &Path) -> io::Result<()> {
     result
 }
 
+#[cfg(test)]
 pub fn execute(
     plan: Plan,
     dest: &Path,
     token: Option<String>,
     credits: Option<String>,
 ) -> Result<ResultSummary, String> {
+    execute_job(
+        plan,
+        dest,
+        token,
+        credits,
+        &Mutex::new(crate::db::open_memory()),
+        &AtomicBool::new(false),
+    )
+}
+
+pub fn execute_job(
+    plan: Plan,
+    dest: &Path,
+    token: Option<String>,
+    credits: Option<String>,
+    db: &Mutex<rusqlite::Connection>,
+    cancel: &AtomicBool,
+) -> Result<ResultSummary, String> {
     if token.as_ref().is_some_and(|t| t != &plan.token) {
         return Err("Copy plan changed".into());
+    }
+    if cancel.load(Ordering::Acquire) {
+        return Ok(ResultSummary {
+            copied: 0,
+            failed: vec![],
+            canceled: true,
+        });
     }
     if let Some(bundle) = &plan.bundle {
         if token.is_none()
@@ -240,18 +292,35 @@ pub fn execute(
     let mut result = ResultSummary {
         copied: 0,
         failed: vec![],
+        canceled: false,
     };
     for row in plan.entries {
-        let r = match &row.target {
-            Some(rel) => copy_one(dest, &row, rel).map_err(crate::err),
-            None => Err(row.error.unwrap()),
+        if cancel.load(Ordering::Acquire) {
+            result.canceled = true;
+            break;
+        }
+        let Some(rel) = &row.target else {
+            result.failed.push(format!("{}: {}", row.source, row.error.unwrap()));
+            continue;
         };
-        match r {
-            Ok(()) => result.copied += 1,
+        match copy_one(dest, &row, rel, cancel) {
+            Ok(digest) => {
+                result.copied += 1;
+                if let Err(e) = crate::receipts::record(&db.lock().unwrap(), row.id, &row.source, dest, rel, &digest) {
+                    result
+                        .failed
+                        .push(format!("{}: copied, but receipt failed: {e}", row.source));
+                }
+            }
+            Err(_) if cancel.load(Ordering::Acquire) => {
+                result.canceled = true;
+                break;
+            }
             Err(e) => result.failed.push(format!("{}: {e}", row.source)),
         }
     }
-    if result.failed.is_empty()
+    if !result.canceled
+        && result.failed.is_empty()
         && let (Some(bundle), Some(contents)) = (plan.bundle, credits)
     {
         let write = parents(dest, &bundle.folder.join("CREDITS.md"), false)
@@ -396,5 +465,74 @@ mod tests {
         assert_ne!(now.token, old.token);
         assert!(execute(now, tmp.path(), Some(old.token), None).is_err());
         assert!(!tmp.path().join("Mimikit export").exists());
+    }
+}
+
+#[cfg(test)]
+mod receipt_tests {
+    use super::*;
+    use crate::{db, receipts};
+
+    #[test]
+    fn receipt_has_copied_digest_and_survives_deletion_and_backup() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let src = dir.path().join("art");
+        let dest = dir.path().join("exports");
+        fs::create_dir_all(src.join("icons")).unwrap();
+        fs::create_dir(&dest).unwrap();
+        fs::write(src.join("icons/apple.txt"), "apple").unwrap();
+        let mut conn = db::open(&path).unwrap();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [src.display().to_string()])
+            .unwrap();
+        crate::scan::tests::scan(&mut conn, 1, &src);
+        let files = db::assets(&conn, None).unwrap();
+        let db = Mutex::new(conn);
+        let plan = plan(&files, &[1, 404], &dest, true).unwrap();
+        let row = plan.entries.iter().find(|entry| entry.id == 1).unwrap();
+        let target = row.target.as_ref().unwrap();
+        assert!(copy_one(&dest, row, target, &AtomicBool::new(true)).is_err());
+        assert!(!dest.join(target).exists());
+        let summary = execute_job(plan, &dest, None, None, &db, &AtomicBool::new(false)).unwrap();
+        assert_eq!(summary.copied, 1);
+        assert_eq!(summary.failed.len(), 1);
+        let conn = db.into_inner().unwrap();
+        conn.execute("DELETE FROM assets", []).unwrap();
+        let backup = crate::backup::backup_to(&path, dir.path()).unwrap();
+        let restored = db::open(&backup).unwrap();
+        let rows:i64=restored.query_row("SELECT count(*) FROM export_receipts WHERE asset_id IS NULL AND source_id=1 AND destination=?1 AND fingerprint=?2 AND copied_at>0",
+            rusqlite::params![dest.to_string_lossy(),blake3::hash(b"apple").to_hex().to_string()],|r|r.get(0)).unwrap();
+        assert_eq!(rows, 1);
+        let rel: String = restored
+            .query_row("SELECT relative_path FROM export_receipts", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(fs::read_to_string(dest.join(rel)).unwrap(), "apple");
+    }
+
+    #[test]
+    fn canceled_or_failed_streams_stop_and_the_token_can_be_reused() {
+        struct Full;
+        impl Write for Full {
+            fn write(&mut self, _: &[u8]) -> io::Result<usize> {
+                Err(io::Error::other("disk full"))
+            }
+            fn flush(&mut self) -> io::Result<()> {
+                Ok(())
+            }
+        }
+        let jobs = receipts::Jobs::default();
+        let queued = jobs.start(Some("job")).unwrap();
+        assert!(jobs.start(Some("job")).is_err());
+        jobs.cancel("job");
+        std::thread::spawn(move || {
+            let mut data = Vec::new();
+            assert!(transfer(&mut &b"test"[..], &mut data, &queued.cancel).is_err());
+            assert!(data.is_empty());
+        })
+        .join()
+        .unwrap();
+        let retry = jobs.start(Some("job")).unwrap();
+        assert!(!retry.cancel.load(Ordering::Acquire));
+        assert!(transfer(&mut &b"test"[..], &mut Full, &retry.cancel).is_err());
     }
 }
