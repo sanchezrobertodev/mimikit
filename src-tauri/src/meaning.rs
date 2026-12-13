@@ -1514,8 +1514,11 @@ mod tests {
         )
         .unwrap();
         let mut left: Vec<i64> = stale(&conn).unwrap().iter().map(|t| t.id).collect();
-        left.sort();
-        assert_eq!(left, vec![id("img0.png"), id("img1.png"), id("img2.png")]);
+        // IDs follow filesystem enumeration order, which can differ from filename order.
+        let mut expected = [id("img0.png"), id("img1.png"), id("img2.png")];
+        left.sort_unstable();
+        expected.sort_unstable();
+        assert_eq!(left, expected);
         assert_eq!(counts(&conn).unwrap(), (1, 4));
         assert_eq!(Index::load(&conn).unwrap().ids.len(), 0);
         // Only stale images among the changed ones are done by a changed-files pass.

@@ -8,6 +8,14 @@ cargo test --locked --manifest-path src-tauri/Cargo.toml db::workflow::legacy_pa
 
 Confirm that one test ran. The fixture starts with the unversioned v0.16.0 tables. It upgrades the library, scans the source folder, records pack attribution and exports the same OBJ with its material and texture to two projects. It reconnects one moved project, edits its exported model, saves a backup, changes the library, takes the source offline and restores the backup. The test checks the retained metadata, license, shortlists, receipts and both copies. Only the edited copy should differ from its original export.
 
+## Automated desktop checks
+
+Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions and skips signing and publishing.
+
+For a local run, use a disposable desktop account. Run `npm ci`, `npm run build` and `node scripts/validate-desktop.mjs` from the repository root. On headless Linux use `xvfb-run -a dbus-run-session -- node scripts/validate-desktop.mjs` for the last step. The script rebuilds the debug binary with a unique app identifier and a temporary loopback URL. It leaves the test profile and fixture for inspection. Rebuild normally before using the debug binary again.
+
+The check selects a card, exports a model to two projects, checks keyboard focus around collapsed receipts and verifies the exported files byte for byte. It restarts with a staged backup and the source offline, reconnects a moved project and compares both copies. The following checks also cover interactions outside the automated run.
+
 ## Desktop checks
 
 Use a disposable profile on each platform. Record the commit, OS, architecture and result. Keep test folders outside your normal library.
