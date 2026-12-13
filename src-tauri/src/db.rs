@@ -244,6 +244,9 @@ pub fn reclassify(conn: &Connection) -> Result<()> {
 }
 
 #[cfg(test)]
+mod workflow;
+
+#[cfg(test)]
 pub fn open_memory() -> Connection {
     open(Path::new(":memory:")).unwrap()
 }
@@ -304,7 +307,10 @@ pub struct Rule {
 
 /// `rel` always uses `/`; join it component by component so paths use the OS separator.
 pub fn abs_path(root: &str, rel: &str) -> PathBuf {
-    rel.split('/').fold(PathBuf::from(root), |p, c| p.join(c))
+    let mut path = PathBuf::with_capacity(root.len() + rel.len() + 1);
+    path.push(root);
+    path.extend(rel.split('/'));
+    path
 }
 
 pub fn roots(conn: &Connection) -> Result<Vec<Root>> {
@@ -334,17 +340,20 @@ const TAG_SEP: char = '\u{1f}';
 /// All assets, or only those with the given ids.
 pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
     let roots: HashMap<i64, String> = roots(conn)?.into_iter().map(|r| (r.id, r.path)).collect();
-    let mut stmt = conn.prepare(
-        "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
+    const SELECT: &str = "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
                 (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
          FROM available_assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
-         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp
-         WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
-    )?;
+         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp";
+    // Keep the ID predicate separate so SQLite can seek by primary key.
+    // An optional OR condition scans every row even for a single thumbnail.
+    let mut stmt = match only {
+        Some(_) => conn.prepare_cached(&format!("{SELECT} WHERE a.id IN (SELECT value FROM json_each(?1))"))?,
+        None => conn.prepare_cached(SELECT)?,
+    };
     let only = only.map(|ids| serde_json::to_string(ids).unwrap_or_default());
-    stmt.query_map([only], |r| {
+    stmt.query_map(rusqlite::params_from_iter(only), |r| {
         let root_id: i64 = r.get(1)?;
         let rel_path: String = r.get(2)?;
         let split = |s: Option<String>| {

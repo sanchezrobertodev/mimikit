@@ -1,0 +1,146 @@
+# Project workflow validation
+
+Run this check from the repository root on Windows, macOS and Linux. It is part of `make check` and uses a temporary SQLite database and temporary files. It does not open a desktop window, touch an installed library or require signing keys.
+
+```sh
+cargo test --locked --manifest-path src-tauri/Cargo.toml db::workflow::legacy_pack_to_two_projects_survives_restore_and_offline_source -- --exact
+```
+
+Confirm that one test ran. The fixture starts with the unversioned v0.16.0 tables. It upgrades the library, scans the source folder, records pack attribution and exports the same OBJ with its material and texture to two projects. It reconnects one moved project, edits its exported model, saves a backup, changes the library, takes the source offline and restores the backup. The test checks the retained metadata, license, shortlists, receipts and both copies. Only the edited copy should differ from its original export.
+
+## Automated desktop checks
+
+Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions, disposable signing keys and no release credentials.
+
+For a local run, use a disposable desktop account. Run `npm ci`, `npm run build` and `node scripts/validate-desktop.mjs` from the repository root. On headless Linux use `xvfb-run -a dbus-run-session -- node scripts/validate-desktop.mjs` for the last step. The script rebuilds the debug binary with a unique app identifier and a temporary loopback URL. It leaves the test profile and fixture for inspection. Rebuild normally before using the debug binary again.
+
+The check selects a card, exports a model to two projects and verifies the files byte for byte. It exercises focus in Projects and Credits with the high contrast theme and the reduced-motion CSS rule active. It cancels a 192 MiB copy after data reaches disk and retries the same preview. After an offline restore it reconnects a moved project, compares both copies, loads both models with the viewer's loader, checks texture dimensions and duplicate protection, then reconnects the source.
+
+## Installed updates on disposable runners
+
+The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice as synthetic versions 0.99.0 and 1.0.0. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
+
+The runner installs the NSIS package, copies the app from its DMG or launches the AppImage. The Debian package is installed separately to check that updates remain with the package manager. The other packages must reject an invalid download and accept the signed bundle on retry. The restarted application must show the newer version, retain a test note and report that it is current.
+
+These checks use debug packages and the runner's native architecture. Before publishing, verify the final release artifacts, production feed entries and signing identity separately. Also check native input, rendering and OS accessibility settings on physical displays.
+
+## Optimized package checks
+
+Start the PR title with `[validate] [packages]` or enable the manual **packages** input. This adds fresh hosted runners that build the release profile with the normal frontend, application ID and update endpoint. They disable updater artifact generation and have no release key. The macOS build uses the same ad hoc signing as the release workflow.
+
+Each runner prepares a disposable library. The installed NSIS executable, the Debian executable, the AppImage and each architecture of the universal app copied from its DMG must index a new read-only PNG. The macOS runner checks the bundle signature and both architectures with `lipo`, then launches the Intel slice under Rosetta. A successful scan tests native startup. It cannot confirm physical display rendering, keyboard input or behavior on Intel hardware.
+
+## Desktop checks
+
+Use a disposable profile on each platform. Record the commit, OS, architecture and result. Keep test folders outside your normal library.
+
+1. Follow the [workspace guide](project-workspaces.md) with two same-named textures in different folders. Open the exported models with the source folder disconnected. Confirm both textures load and the credits list the intended files.
+2. Edit only one project's copy. Move that project, reconnect it and compare both copies. Confirm the edit survives. Keep a known referenced asset inside the project and verify duplicate cleanup is blocked.
+3. Save a backup, change a note and restore the backup with the source offline. Verify the old note and receipt history return. Reconnect the source and verify comparisons again.
+4. Exercise cancellation during a large copy, retry, and check for partial files. Check focus order, Escape, reduced motion and high contrast in the project and credits dialogs.
+
+## Performance evidence
+
+Run `node --experimental-strip-types scripts/bench-library.mjs` and repeat with `--stress` for the 500,000-asset fixture. Record the median, p95 and process peak memory for the same hardware and build. These fixtures measure in-memory filtering, sorting and smart collection evaluation.
+
+For storage measurements, set `BENCH_DIR` to a disposable fixture and run `cargo test --release --manifest-path src-tauri/Cargo.toml scan_bench -- --ignored --nocapture`. Record cold scan, first batch and rescan separately. Measure time to the first usable grid in the desktop app. First batch timing excludes rendering and interaction.
+
+### Initial Windows measurements
+
+One local run of `scripts/bench-library.mjs` on Windows x64 with Node 24.14.0, using the 0.20.0 code and 20 samples after warmup. Timing columns give median / p95 in milliseconds. Peak memory is the Node process high-water mark. The stress run used a fresh process.
+
+| Assets | Name sort | Filter | 20 smart collections | Peak memory |
+| ---: | ---: | ---: | ---: | ---: |
+| 10,000 | 18.1 / 23.1 | 0.8 / 1.2 | 11.1 / 13.0 | 99 MiB |
+| 100,000 | 276.0 / 441.3 | 9.4 / 10.6 | 156.2 / 178.1 | 270 MiB |
+| 500,000 | 2,307.1 / 3,008.6 | 31.3 / 39.1 | 678.4 / 862.8 | 572 MiB |
+
+### Name sorting on Windows
+
+Use the same copy of `scripts/bench-library.mjs` on both revisions. Run once with no flags for numbered files, once with `--mixed` for eight filename prefixes, and once with `--stress` for the large sequence. A fresh sort gets a new array of the same assets. A repeat uses the original array. Each sample checks every result against a stable numeric `Intl.Collator` sort outside the timed section.
+
+Windows x64, Ryzen 7 9800X3D, Node 24.14.0. The baseline is `a4e5d8f`. Each time is median / p95 in milliseconds over 20 samples after warmup. Peak RSS covers the entire Node process, including fixture generation, reference sorting and garbage awaiting collection.
+
+| Files | Fresh before | Fresh after | Repeat before | Repeat after | Peak MiB before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10k numbered | 17.1 / 19.3 | 5.4 / 6.9 | 17.2 / 19.0 | 0.6 / 0.8 | 99 → 101 |
+| 100k numbered | 285.8 / 421.8 | 67.1 / 86.6 | 277.9 / 440.2 | 9.6 / 15.7 | 289 → 308 |
+| 10k mixed | 22.8 / 27.1 | 19.6 / 23.7 | 21.7 / 22.9 | 0.8 / 1.1 | 99 → 99 |
+| 100k mixed | 267.1 / 437.0 | 389.2 / 530.0 | 281.1 / 423.9 | 8.4 / 10.1 | 289 → 300 |
+| 500k numbered | 2,150.7 / 2,749.4 | 809.0 / 1,026.7 | 2,777.3 / 3,208.0 | 65.9 / 75.3 | 507 → 739 |
+
+Fresh mixed results varied between runs. To check the 100k slowdown, I alternated the two revisions in one process, reversing their order each round for 20 rounds. Median fresh times were 461.9 ms before and 399.6 ms after. Repeats were 457.4 ms before and 11.6 ms after. The reliable improvement for mixed names is on repeats.
+
+Numbered sequences can use numeric keys when every adjacent pair passes the same locale and tie checks. The library retains one name reference and up to two indexes per asset. In a separate 500k run with both directions sorted and garbage collection forced, live JS heap was 183 MiB before and 194 MiB after. Peak usage during repeated full rebuilds remains a concern for large libraries.
+
+#### Desktop spot check
+
+In an isolated Windows WebView2 profile, load 100,000 offline PNG records across 50 folders. Open Library and choose All together. Toggle Name descending, return to ascending, select Images and return to All. Repeat this cycle three times. Check that the first items are `sprite_99999.png` and `sprite_0.png` respectively. Both filters show all files.
+
+With the production frontend and CPU profiling on, the median of six direction changes fell from 298.2 to 29.5 ms. The median of six chip changes fell from 329.3 to 15.9 ms. Timings span the click through the second animation frame. Searching for `sprite_134` returned 111 matches starting with `sprite_134.png`, `sprite_1340.png` and `sprite_1341.png`. These measurements exclude scan time and thumbnail generation.
+
+### Memory during library updates
+
+Use the updated `scripts/bench-library.mjs` on both revisions. Run each command in a separate Node process. The earlier fresh-array test kept filenames in the same positions. A new array alone no longer forces a rebuild.
+
+```sh
+node --experimental-strip-types scripts/bench-library.mjs --stress
+node --experimental-strip-types scripts/bench-library.mjs --stress --refresh
+node --experimental-strip-types scripts/bench-library.mjs --mixed --refresh
+```
+
+The default rebuild swaps two entries between samples. With `--refresh`, a rating change replaces a row and the array while every filename stays in place. Both paths check the identity and order of every returned row. A repeat sorts the same input again.
+
+These Windows x64 measurements compare the merged sorting PR (`97b2768`) against the new code on Node 24.14.0. Peak RSS includes the entire Node run, including filtering and 20 smart collections. The two 500k fixtures use numbered files.
+
+| Workload | Peak MiB before | Peak MiB after |
+| --- | ---: | ---: |
+| 500k reordered | 740 | 592 |
+| 500k metadata refresh | 736 | 534 |
+| 100k mixed metadata refresh | 304 | 276 |
+
+I also alternated revisions in one process, reversing which ran first each round. Each round changed the position of two files, sorted that array a second time, then replaced one row without changing its name. The table shows median / p95 in milliseconds for 20 rounds after warmup on 500,000 files. Timing varies with system load.
+
+| Action | Before | After |
+| --- | ---: | ---: |
+| Rebuild after reordering | 460.8 / 498.4 | 480.7 / 535.9 |
+| Repeat on the same array | 48.4 / 62.8 | 37.8 / 45.5 |
+| Replace one row after a rating change | 482.0 / 571.9 | 35.1 / 44.4 |
+
+Reusing the buffers reduced peak memory. A full reorder still requires sorting and took about 4% longer in this comparison.
+
+### Storage and first interaction
+
+Run the following ignored test explicitly to create 10,000 temporary 16×16 PNGs in 20 folders. It measures 20 fresh databases, each followed by an unchanged rescan. Files are reused, so the filesystem cache may be warm. Generating files and opening the database are outside the timed section.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib scan::bench::scan_fixture_bench -- --exact --ignored --nocapture
+```
+
+| Windows x64, release build | Median | p95 |
+| --- | ---: | ---: |
+| First committed assets | 39.8 ms | 54.2 ms |
+| Full initial scan | 1,716 ms | 1,946 ms |
+| Unchanged rescan | 174 ms | 218 ms |
+
+The first commit is the first callback with changed IDs. It excludes IPC and rendering. To measure the grid separately, use the offline 100k profile above and set Library as the start view, with ungrouped cards. In WebView2, alternate production frontend builds on the same debug Tauri host. After one warmup per build, time ten page reloads per build from navigation to the frame after the first visible card, then Ctrl-click the card and wait for its selected state.
+
+The median time to a visible grid was 2,795 ms before and 2,770 ms after. First selection took 2,806 ms and 2,783 ms from navigation respectively. The difference is small compared with run-to-run variation. WebView2 resource timing for the `list_assets` request alone had a median duration of 2,079 ms after the change. Profile that request on a release build before drawing conclusions about installed app startup. These reloads exclude process launch, disk scans and thumbnail decoding.
+
+### Library request and selection in release mode
+
+Compare the baseline (`a575173`) and candidate on the same 100k offline library. Use an isolated application identifier, an optimized Tauri host (`cargo build --release`) and the corresponding production frontend for each revision. For this Windows x64 check, WebView2 loaded the frontend over loopback with HTTP caching disabled. Both builds used the same synthetic paths and database.
+
+Run two batches of ten grid reloads per build. Start with the baseline, run the candidate twice, then finish with the baseline. Discard one warmup at the start of each batch. Read the duration of `list_assets` from WebView2 resource timing. Time the grid and successful selection from navigation, so both include the library request. These figures exclude process launch, filesystem scans and thumbnail decoding. The earlier debug host measurements are a separate baseline.
+
+| Measurement | Before, median / p95 (ms) | After, median / p95 (ms) |
+| --- | ---: | ---: |
+| Library request | 347.6 / 498.5 | 240.1 / 283.2 |
+| Visible grid | 759.4 / 996.5 | 539.6 / 640.3 |
+| First selected card | 774.3 / 1015.0 | 556.5 / 648.9 |
+
+The JSON response for this fixture went from 46.4 to 26.9 MB. The new response keeps the same sequence number and sends rows in a fixed field order. The frontend restores named assets before applying later deltas. The [shared fixture](../src/lib/asset-snapshot.test.json) checks the Rust encoder and TypeScript decoder together. Keep both in sync if adding an asset field.
+
+A separate check compared the TypeScript decoder's output to all 100,000 original Rust records. An optimized Rust probe timed a single-ID query with the database already open. The original query took 6–10 ms per lookup. Removing the optional `OR` predicate let SQLite use the primary key and reduced the median to 0.009 ms. This affects individual asset requests and small batches, including thumbnail requests. It excludes generating thumbnails.
+
+A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.

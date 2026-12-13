@@ -1,6 +1,6 @@
 [package]
 name = "mimikit"
-version = "0.20.0"
+version = "1.0.0"
 description = "Browse, preview and tag the game assets in your folders"
 authors = ["Roberto Sanchez"]
 license = "MIT"
@@ -74,6 +74,7 @@ windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_
 libc = "0.2"
 
 [dev-dependencies]
+minisign-verify = "0.3"
 tempfile = "3"
 # An MCP client for the relay's tests.
 rmcp = { version = "3.8", default-features = false, features = ["client"] }
