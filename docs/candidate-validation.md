@@ -33,6 +33,28 @@ One local run of `scripts/bench-library.mjs` on Windows x64 with Node 24.14.0, u
 | 100,000 | 276.0 / 441.3 | 9.4 / 10.6 | 156.2 / 178.1 | 270 MiB |
 | 500,000 | 2,307.1 / 3,008.6 | 31.3 / 39.1 | 678.4 / 862.8 | 572 MiB |
 
-Name sorting took the most time at each size. Profile when the desktop app sorts large result sets before changing the comparison algorithm. Repeat on the same machine before drawing regression conclusions.
+### Name sorting on Windows
+
+Use the same copy of `scripts/bench-library.mjs` on both revisions. Run once with no flags for numbered files, once with `--mixed` for eight filename prefixes, and once with `--stress` for the large sequence. A fresh sort gets a new array of the same assets. A repeat uses the original array. Each sample checks every result against a stable numeric `Intl.Collator` sort outside the timed section.
+
+Windows x64, Ryzen 7 9800X3D, Node 24.14.0. The baseline is `a4e5d8f`. Each time is median / p95 in milliseconds over 20 samples after warmup. Peak RSS covers the entire Node process, including fixture generation, reference sorting and garbage awaiting collection.
+
+| Files | Fresh before | Fresh after | Repeat before | Repeat after | Peak MiB before → after |
+| --- | ---: | ---: | ---: | ---: | ---: |
+| 10k numbered | 17.1 / 19.3 | 5.4 / 6.9 | 17.2 / 19.0 | 0.6 / 0.8 | 99 → 101 |
+| 100k numbered | 285.8 / 421.8 | 67.1 / 86.6 | 277.9 / 440.2 | 9.6 / 15.7 | 289 → 308 |
+| 10k mixed | 22.8 / 27.1 | 19.6 / 23.7 | 21.7 / 22.9 | 0.8 / 1.1 | 99 → 99 |
+| 100k mixed | 267.1 / 437.0 | 389.2 / 530.0 | 281.1 / 423.9 | 8.4 / 10.1 | 289 → 300 |
+| 500k numbered | 2,150.7 / 2,749.4 | 809.0 / 1,026.7 | 2,777.3 / 3,208.0 | 65.9 / 75.3 | 507 → 739 |
+
+Fresh mixed results varied between runs. To check the 100k slowdown, I alternated the two revisions in one process, reversing their order each round for 20 rounds. Median fresh times were 461.9 ms before and 399.6 ms after. Repeats were 457.4 ms before and 11.6 ms after. The reliable improvement for mixed names is on repeats.
+
+Numbered sequences can use numeric keys when every adjacent pair passes the same locale and tie checks. The library retains one name reference and up to two indexes per asset. In a separate 500k run with both directions sorted and garbage collection forced, live JS heap was 183 MiB before and 194 MiB after. Peak usage during repeated full rebuilds remains a concern for large libraries.
+
+#### Desktop spot check
+
+In an isolated Windows WebView2 profile, load 100,000 offline PNG records across 50 folders. Open Library and choose All together. Toggle Name descending, return to ascending, select Images and return to All. Repeat this cycle three times. Check that the first items are `sprite_99999.png` and `sprite_0.png` respectively. Both filters show all files.
+
+With the production frontend and CPU profiling on, the median of six direction changes fell from 298.2 to 29.5 ms. The median of six chip changes fell from 329.3 to 15.9 ms. Timings span the click through the second animation frame. Searching for `sprite_134` returned 111 matches starting with `sprite_134.png`, `sprite_1340.png` and `sprite_1341.png`. These measurements exclude scan time and thumbnail generation.
 
 A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.
