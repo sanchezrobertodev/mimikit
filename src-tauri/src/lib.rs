@@ -570,6 +570,13 @@ fn forget_project(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
+async fn check_godot(app: AppHandle, project: i64) -> Result<projects::godot::Evidence, String> {
+    tauri::async_runtime::spawn_blocking(move || projects::godot::check(&app.state::<AppState>().db, project))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
 async fn compare_export(app: AppHandle, project: i64, receipt: i64) -> Result<projects::Comparison, String> {
     tauri::async_runtime::spawn_blocking(move || {
         projects::compare(&app.state::<AppState>().db, project, receipt).map_err(err)
@@ -1313,6 +1320,7 @@ pub fn run() {
             set_shortlist,
             project_history,
             compare_export,
+            check_godot,
             list_packs,
             create_pack,
             update_pack,

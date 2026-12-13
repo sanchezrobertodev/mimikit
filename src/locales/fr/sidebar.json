@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Vérifier les références Godot",
+  "godotHint": "Vérifie les chemins exportés dans .tscn et .tres. Les scripts, binaires et liens par UID peuvent utiliser d’autres ressources.",
+  "noGodot": "Aucun fichier project.godot dans ce dossier.",
+  "checkedGodot": "Fichiers vérifiés · {{files}} · Chemins référencés · {{paths}}",
+  "partialGodot": "Certains fichiers n’ont pas pu être vérifiés.",
   "shortlist": "Présélection",
   "addShortlist": "Ajouter à la présélection",
   "removeShortlist": "Retirer de la présélection",

@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Buscar referencias de Godot",
+  "godotHint": "Comprueba rutas exportadas en .tscn y .tres. Los scripts, binarios y enlaces solo por UID pueden usar otros recursos.",
+  "noGodot": "No se encontró project.godot en esta carpeta.",
+  "checkedGodot": "Archivos revisados · {{files}} · Rutas referenciadas · {{paths}}",
+  "partialGodot": "No se pudieron comprobar algunos archivos.",
   "shortlist": "Preselección",
   "addShortlist": "Añadir a la preselección",
   "removeShortlist": "Quitar de la preselección",

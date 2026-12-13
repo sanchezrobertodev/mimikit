@@ -1,4 +1,9 @@
 {
+  "checkGodot": "Godot-Verweise prüfen",
+  "godotHint": "Prüft exportierte Pfade in .tscn und .tres. Skripte, Binärdateien und UID-Verweise können weitere Dateien nutzen.",
+  "noGodot": "Keine project.godot in diesem Ordner gefunden.",
+  "checkedGodot": "Geprüfte Dateien · {{files}} · Referenzierte Pfade · {{paths}}",
+  "partialGodot": "Einige Dateien konnten nicht geprüft werden.",
   "shortlist": "Vorauswahl",
   "addShortlist": "Zur Vorauswahl hinzufügen",
   "removeShortlist": "Aus Vorauswahl entfernen",
