@@ -108,11 +108,9 @@ async function probe({ url, identifier, source, baseline, candidate, linux }) {
       const message = dialog().innerText;
       if (!/signatur|verif/i.test(message)) throw Error(message);
       await send("signature rejected");
+      // React still shows the first failure during this click. The next
+      // process confirms success by reporting the new version and note.
       button("Try again").click();
-      // A successful retry exits this process. Surface a second rejection immediately.
-      await until(() => !button("Try again"), "retry");
-      await until(() => button("Try again"), "waiting for restart");
-      throw Error(dialog().innerText);
     } else {
       if ((await invoke("list_notes"))[id] !== "preserved") throw Error("lost note");
       check().click();
