@@ -1,6 +1,7 @@
 //! Preview and execution use the same planner. No destination paths come back from the UI.
 mod dependencies;
 use crate::db::Asset;
+pub(crate) use dependencies::references;
 use serde::Serialize;
 use std::collections::{HashMap, HashSet};
 use std::fs::{self, File};

@@ -130,6 +130,22 @@ test("failed writes reload the original state and offer no Undo for the failure"
   assert.equal(state().toast.undo, undefined);
 });
 
+test("duplicate cleanup refreshes an empty sprite cache even after partial success", async () => {
+  const grid = { cols: 3, rows: 4, fps: 8 };
+  api.findDuplicates = async () => [];
+  for (const partial of [false, true]) {
+    useStore.setState({ sheets: { 1: null } });
+    api.trashDuplicates = async () => { if (partial) throw new Error("second move failed"); };
+    api.getSpriteSheet = async () => grid;
+    await state().trashDuplicates(1, [2]);
+    assert.deepEqual(state().sheets[1], grid);
+  }
+  api.getSpriteSheet = async () => { throw new Error("read failed"); };
+  useStore.setState({ sheets: { 1: null } });
+  await state().trashDuplicates(1, [2]);
+  assert.equal(state().sheets[1], undefined);
+});
+
 test("mixed ratings still restore each previous value", async () => {
   await state().setRating([1, 2], 5);
   await undo();
