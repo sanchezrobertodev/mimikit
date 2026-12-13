@@ -134,15 +134,20 @@ pub fn set_ignored(conn: &Connection, hash: &str, ignored: bool) -> Result<()> {
 pub struct Review {
     references: Vec<String>,
     grid_conflict: bool,
+    protected: bool,
 }
 
 pub fn review(db: &Mutex<Connection>, keep: i64, mut remove: Vec<i64>) -> std::result::Result<Review, String> {
     let references = crate::copy::references(db, &remove)?;
+    let conn = db.lock().unwrap();
+    let copies = db::assets(&conn, Some(&remove)).map_err(crate::err)?;
+    let protected = crate::projects::protected(&conn, &copies).map_err(crate::err)?;
     remove.push(keep);
-    let grid_conflict = grid_conflict(&db.lock().unwrap(), &remove).map_err(crate::err)?;
+    let grid_conflict = grid_conflict(&conn, &remove).map_err(crate::err)?;
     Ok(Review {
         references,
         grid_conflict,
+        protected,
     })
 }
 
@@ -175,6 +180,9 @@ pub fn consolidate(
             return Err("Duplicate changed during verification. Try again.".into());
         }
         ids.push(item.id);
+    }
+    if crate::projects::protected(conn, copies).map_err(err)? {
+        return Err("Cannot trash files in registered project folders.".into());
     }
     if grid_conflict(conn, &ids).map_err(err)? {
         return Err("These copies have different saved sprite grids. Resolve them before removing duplicates.".into());

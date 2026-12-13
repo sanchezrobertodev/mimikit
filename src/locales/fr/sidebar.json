@@ -1,4 +1,12 @@
 {
+  "projects": "Projets",
+  "addProject": "Ajouter un dossier de projet",
+  "projectHint": "Enregistrez une destination de copie. Mimikit protège ses fichiers lors du nettoyage des doublons sans l’ajouter à la bibliothèque.",
+  "forgetProject": "Dissocier {{name}} (conserver les fichiers et l’historique)",
+  "exportHistory": "Exports vers ce dossier",
+  "emptyHistory": "Aucun export enregistré pour cette destination.",
+  "projectGuard": "Une copie est dans un projet enregistré. Conservez-la pour protéger ses fichiers.",
+  "projectDestination": "Destination du projet",
   "packLicense": "Licence · {{name}}",
   "assetLicense": "Licence",
   "license": "Nom de la licence",

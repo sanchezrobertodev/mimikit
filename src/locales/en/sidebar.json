@@ -1,4 +1,12 @@
 {
+  "projects": "Projects",
+  "addProject": "Add project folder",
+  "projectHint": "Save a destination for Copy to folder. Mimikit protects its files from duplicate cleanup without adding it to the library.",
+  "forgetProject": "Unregister {{name}} (keep files and receipts)",
+  "exportHistory": "Exports to this folder",
+  "emptyHistory": "No exports recorded for this destination.",
+  "projectGuard": "A copy is inside a registered project. Keep it to protect project files.",
+  "projectDestination": "Project destination",
   "packLicense": "License · {{name}}",
   "assetLicense": "License",
   "license": "License name",

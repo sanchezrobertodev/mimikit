@@ -1,0 +1,109 @@
+import { useEffect, useState } from "react";
+import { FolderPlus, ShieldCheck } from "lucide-react";
+import { api, errorText, type Project, type ProjectReceipt } from "../api";
+import { baseName } from "../lib/format";
+import { t } from "../lib/i18n";
+import { Button, Modal } from "./ui";
+
+function History({ project }: { project: Project }) {
+  const [rows, setRows] = useState<ProjectReceipt[]>([]);
+  const [before, setBefore] = useState<number>();
+  const [more, setMore] = useState(false);
+  const [error, setError] = useState("");
+  const [loading, setLoading] = useState(true);
+  useEffect(() => {
+    let active = true;
+    api.projectHistory(project.id, before).then((page) => {
+      if (!active) return;
+      setRows((prev) => before ? [...prev, ...page] : page);
+      setMore(page.length === 50);
+      setLoading(false);
+    }, (e) => {
+      if (active) { setError(errorText(e)); setLoading(false); }
+    });
+    return () => { active = false; };
+  }, [project.id, before]);
+  return (
+    <section className="space-y-3 border-t border-line pt-4">
+      <h3 className="font-medium text-fg">{t("sidebar.exportHistory")}</h3>
+      {error && <p role="alert" className="text-danger">{error}</p>}
+      {!error && !rows.length && !loading && <p>{t("sidebar.emptyHistory")}</p>}
+      <ol className="divide-y divide-line-soft">
+        {rows.map((row) => (
+          <li key={row.id} className="py-2">
+            <div className="flex items-baseline justify-between gap-3">
+              <span className="break-all text-fg">{row.relativePath}</span>
+              <time className="shrink-0 text-xs text-muted">{new Date(row.copiedAt * 1000).toLocaleString()}</time>
+            </div>
+            <details className="mt-1 text-xs text-muted">
+              <summary className="cursor-pointer break-all">#{row.sourceId} · {baseName(row.sourcePath)} · BLAKE3 {row.fingerprint.slice(0, 10)}…</summary>
+              <p className="mt-1 select-text break-all">{row.sourcePath}</p>
+              <code className="select-text break-all">{row.fingerprint}</code>
+            </details>
+          </li>
+        ))}
+      </ol>
+      {loading && <p role="status">…</p>}
+      {more && !loading && !error && <Button onClick={() => { setLoading(true); setBefore(rows.at(-1)?.id); }}>{t("assetBrowser.more")}</Button>}
+    </section>
+  );
+}
+
+export function Projects({ close }: { close: () => void }) {
+  const [items, setItems] = useState<Project[]>([]);
+  const [selected, setSelected] = useState<number>();
+  const [busy, setBusy] = useState(true);
+  const [error, setError] = useState("");
+  const current = items.find((p) => p.id === selected) ?? items[0];
+  useEffect(() => {
+    let active = true;
+    api.listProjects().then(
+      (projects) => { if (active) { setItems(projects); setBusy(false); } },
+      (e) => { if (active) { setError(errorText(e)); setBusy(false); } },
+    );
+    return () => { active = false; };
+  }, []);
+  const update = async (remove?: Project) => {
+    setBusy(true);
+    setError("");
+    try {
+      if (remove) await api.forgetProject(remove.id);
+      else {
+        const path = await api.pickFolder(t("sidebar.addProject"));
+        if (!path) return;
+        setSelected(await api.registerProject(path));
+      }
+      setItems(await api.listProjects());
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  };
+  return (
+    <Modal wide title={t("sidebar.projects")} onClose={close}>
+      <div className="space-y-4">
+        <p className="leading-relaxed">{t("sidebar.projectHint")}</p>
+        <Button data-autofocus variant="accent" disabled={busy} onClick={() => void update()}>
+          <FolderPlus className="size-4" />{t("sidebar.addProject")}
+        </Button>
+        {error && <p role="alert" className="text-danger">{error}</p>}
+        {current && <>
+          <div className="space-y-1">
+            {items.map((project) => (
+              <button key={project.id} aria-pressed={project.id === current.id} onClick={() => setSelected(project.id)}
+                className="flex w-full items-center gap-3 rounded-lg border border-line p-3 text-left hover:bg-hover aria-pressed:bg-active">
+                <ShieldCheck className="size-4 shrink-0 text-accent" />
+                <span className="min-w-0"><span className="font-medium text-fg">{baseName(project.path)}</span>
+                  <span className="block break-all text-xs text-muted">{project.path}</span>
+                </span>
+              </button>
+            ))}
+          </div>
+          <Button disabled={busy} onClick={() => void update(current)}>{t("sidebar.forgetProject", {name:baseName(current.path)})}</Button>
+          <History key={current.id} project={current} />
+        </>}
+      </div>
+    </Modal>
+  );
+}
