@@ -4,7 +4,7 @@ import { create } from "zustand";
 import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
-import { noFilters, parseQuery, ruleMembers, type Filters, type Looks } from "./lib/filter";
+import { noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
 import { ancestorKeys, assetFolderKey, folderKey } from "./lib/folders";
 import type { TextureFilters } from "./lib/textureFilter";
 import { t, type TKey, type Vars } from "./lib/i18n";
@@ -90,8 +90,8 @@ interface State extends Prefs {
   meaningQuery: { text: string; id?: number; scores: ReadonlyMap<number, number> } | null;
   /** Search by meaning's scores for the `looks:` phrases being searched for, by phrase (see resolveLooks). */
   looks: Looks;
-  /** Assets an AI agent showed the user (its `show` tool), in its order, and the agent app's name. */
-  shown: { ids: number[]; by: string } | null;
+  /** A pack's members or an agent's ordered selection, plus the label for the active filter. */
+  shown: { ids: number[]; by: string; packId?: number } | null;
 
   init: () => Promise<void>;
   reload: () => Promise<void>;
@@ -143,7 +143,7 @@ interface State extends Prefs {
   select: (id: number, mode?: "replace" | "toggle" | "range", order?: number[]) => void;
   setSelected: (ids: number[]) => void;
   setPeek: (open: boolean) => void;
-  setFull: (open: boolean) => void;
+  setFull: (open: boolean, assetId?: number) => void;
   setPalette: (open: boolean) => void;
   setModal: (modal: State["modal"]) => void;
   expandedHidden: Set<string>;
@@ -169,7 +169,6 @@ interface State extends Prefs {
   renameCollection: (id: number, name: string) => Promise<boolean>;
   deleteCollection: (id: number) => Promise<void>;
   setInCollection: (collection: number, ids: number[], member: boolean) => Promise<void>;
-  copyCollection: (id: number) => Promise<void>;
   findDuplicates: () => Promise<void>;
   ignoreDuplicate: (hash: string) => Promise<void>;
   trashDuplicates: (keep: number, remove: number[]) => Promise<void>;
@@ -195,7 +194,7 @@ interface State extends Prefs {
    */
   resolveLooks: (by: string, phrases: string[]) => Promise<Looks>;
   /** Opens the library on just these assets, for an agent's `show`. */
-  showAssets: (ids: number[], by: string) => void;
+  showAssets: (ids: number[], by: string, packId?: number) => void;
 }
 
 const prefs = loadPrefs();
@@ -514,7 +513,9 @@ export const useStore = create<State>((set, get, store) => {
         pending = setTimeout(async () => {
           applyIncoming();
           try {
-            set({ collections: await api.listCollections() });
+            // A previously missing asset can return with notes and collection memberships.
+            const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
+            set({ collections, notes });
           } catch (e) {
             get().setError(e);
           }
@@ -851,8 +852,8 @@ export const useStore = create<State>((set, get, store) => {
       const scores = await Promise.all(phrases.map((p) => looks.get(p) ?? askLook(p)));
       return new Map(phrases.map((p, i) => [p, scores[i]]));
     },
-    showAssets: (ids, by) =>
-      set({ ...noSimilar(), view: "library", full: false, palette: false, query: "", kinds: [], folder: null, filters: noFilters, shown: { ids, by } }),
+    showAssets: (ids, by, packId) =>
+      set({ ...noSimilar(), view: "library", full: false, palette: false, query: "", kinds: [], folder: null, filters: noFilters, shown: { ids, by, packId } }),
 
     select: (id, mode = "replace", order = []) =>
       set((s) => {
@@ -874,7 +875,10 @@ export const useStore = create<State>((set, get, store) => {
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
     setPeek: (peek) => set((s) => ({ peek: peek && s.activeId !== null, full: peek && s.full })),
-    setFull: (full) => set((s) => ({ full: full && s.activeId !== null, peek: s.peek || full })),
+    setFull: (full, assetId) => set((s) => {
+      const activeId = assetId ?? s.activeId;
+      return { activeId, full: full && activeId !== null, peek: s.peek || full };
+    }),
     setPalette: (palette) => set({ palette }),
     setModal: (modal) => set({ modal, palette: false }),
 
@@ -895,7 +899,11 @@ export const useStore = create<State>((set, get, store) => {
         return hidden ? { assets, ...foldFolders(s, folders, assets) } : { assets };
       });
     },
-    setFavorite: async (ids, favorite) => {
+    setFavorite: async (selection, favorite) => {
+      // Only invert what this edit changed. Recompute on Undo too, since files can disappear.
+      const wanted = new Set(selection);
+      const ids = get().assets.filter((a) => wanted.has(a.id) && a.favorite !== favorite).map((a) => a.id);
+      if (!ids.length) return;
       patchAssets(ids, (a) => ({ ...a, favorite }));
       if (!(await write(() => api.setFavorite(ids, favorite)))) return;
       get().showToast(
@@ -1029,15 +1037,20 @@ export const useStore = create<State>((set, get, store) => {
         set({ colSel: nid });
       });
     },
-    setInCollection: async (collection, ids, member) => {
-      const name = get().collections.find((c) => c.id === collection)?.name ?? t("store.unnamedCollection");
-      const rm = new Set(ids);
+    setInCollection: async (collection, selection, member) => {
+      const current = get().collections.find((c) => c.id === collection);
+      if (!current || current.rule) return;
+      const { name } = current;
+      const members = new Set(current.assetIds);
+      const wanted = new Set(selection);
+      const ids = get().assets.filter((a) => wanted.has(a.id) && members.has(a.id) !== member).map((a) => a.id);
+      if (!ids.length) return;
+      for (const id of ids) {
+        if (member) members.add(id);
+        else members.delete(id);
+      }
       set((s) => ({
-        collections: s.collections.map((c) =>
-          c.id !== collection
-            ? c
-            : { ...c, assetIds: member ? [...new Set([...c.assetIds, ...ids])] : c.assetIds.filter((id) => !rm.has(id)) },
-        ),
+        collections: s.collections.map((c) => (c.id === collection ? { ...c, assetIds: [...members] } : c)),
       }));
       if (!(await write(() => api.setInCollection(collection, ids, member)))) return;
       get().showToast(
@@ -1046,24 +1059,6 @@ export const useStore = create<State>((set, get, store) => {
           : about(ids, "store.removedFrom", "store.removedFromCount", { collection: name }),
         () => get().setInCollection(collection, ids, !member),
       );
-    },
-    copyCollection: async (id) => {
-      const c = get().collections.find((x) => x.id === id);
-      if (!c) return;
-      const ids = c.rule ? ruleMembers(c.rule, get().assets, get().notes, undefined, get().palettes, get().looks).map((a) => a.id) : c.assetIds;
-      if (!ids.length) return;
-      const dest = await api.pickFolder(t("store.copyTo", { name: c.name }));
-      if (!dest) return;
-      try {
-        const r = await api.copyCollection(ids, dest);
-        if (r.failed.length)
-          get().setError(
-            t("store.copyFailed", { copied: t("store.copiedPart", { count: r.copied }), count: r.failed.length, errors: r.failed.slice(0, 3).join("; ") }),
-          );
-        else get().showToast(t("store.copied", { count: r.copied, folder: dest }));
-      } catch (e) {
-        get().setError(e);
-      }
     },
 
     findDuplicates: async () => {
@@ -1088,7 +1083,18 @@ export const useStore = create<State>((set, get, store) => {
     trashDuplicates: async (keep, remove) => {
       const message = about(remove, "store.trashed", "store.trashedCount");
       try {
-        await api.trashDuplicates(keep, remove);
+        try {
+          await api.trashDuplicates(keep, remove);
+        } finally {
+          // A partial batch can also transfer a saved grid. Drop cached null
+          // before reading so a failed refresh cannot enable automatic guessing.
+          set((s) => {
+            const sheets = { ...s.sheets };
+            delete sheets[keep];
+            return { sheets };
+          });
+          await get().loadSheet(keep);
+        }
         await get().reload();
         await get().findDuplicates();
         get().showToast(message);

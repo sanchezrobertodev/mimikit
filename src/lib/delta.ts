@@ -39,7 +39,7 @@ export function applyDeltas(assets: Asset[], deltas: AssetsDelta[]): { assets: A
     if (gone.has(a.id)) continue;
     const n = fresh.get(a.id);
     if (n) fresh.delete(a.id);
-    if (n && (n.size !== a.size || n.mtime !== a.mtime)) changed.add(a.id);
+    if (n && (n.size !== a.size || n.mtime !== a.mtime || n.cacheStamp !== a.cacheStamp)) changed.add(a.id);
     out.push(n ?? a);
   }
   out.push(...fresh.values());

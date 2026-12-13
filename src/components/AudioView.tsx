@@ -54,7 +54,7 @@ export default function AudioView({ asset, full }: { asset: Asset; full: boolean
       live = false;
       w.destroy();
     };
-  }, [asset.id, asset.path, asset.mtime, full, fail]);
+  }, [asset.id, asset.path, asset.mtime, asset.cacheStamp, full, fail]);
 
   // A theme or accent change repaints the waveform without reloading the audio.
   useEffect(() => onThemeColors(() => ws.current?.setOptions({ waveColor: themeColor("--faint"), progressColor: themeColor("--accent") })), []);

@@ -1,4 +1,8 @@
 {
+  "checkingUses": "Checking model references…",
+  "gridConflict": "Saved sprite grids differ. Match their settings before removing copies.",
+  "inUse": "Removing these copies may break these references.",
+  "unknownUses": "Only readable, indexed glTF, OBJ and MTL files are checked. Other uses may go undetected.",
   "sorts": {
     "space": "Space freed",
     "copies": "Most copies",

@@ -20,7 +20,10 @@ ui:
 
 ## ui-test: frontend logic tests (plain Node, no test framework)
 ui-test:
+	node --experimental-strip-types src/lib/selection.test.ts
+	node --experimental-strip-types src/store.test.ts
 	node --experimental-strip-types src/lib/filter.test.ts
+	node --experimental-strip-types src/lib/credits.test.ts
 	node --experimental-strip-types src/lib/ask.test.ts
 	node --experimental-strip-types src/lib/tagging.test.ts
 	node --experimental-strip-types src/lib/folders.test.ts

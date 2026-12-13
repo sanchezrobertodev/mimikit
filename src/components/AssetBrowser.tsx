@@ -1,9 +1,10 @@
 import clsx from "clsx";
 import { useVirtualizer } from "@tanstack/react-virtual";
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
+import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
 import type { BrowserBlock, BrowserContents, Group } from "../lib/filter";
 import { folderOf } from "../lib/format";
+import { cardTargets } from "../lib/selection";
 import { ago, bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { reducedMotion, type SortKey } from "../lib/prefs";
@@ -12,6 +13,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
+import { AssetActions } from "./AssetActions";
 import { KindPill, ThumbBadges } from "./ui";
 
 const GAP = 16;
@@ -27,7 +29,7 @@ let dragIcon: Promise<string> | null = null;
 async function dragOut(e: DragEvent, asset: Asset, all: Asset[]) {
   e.preventDefault();
   const { selected } = useStore.getState();
-  const items = selected.has(asset.id) ? all.filter((a) => selected.has(a.id)) : [asset];
+  const items = cardTargets(all, selected, asset);
   dragIcon ??= api.dragIcon();
   const icon = (await thumbnailFor(asset)) ?? (await dragIcon);
   try {
@@ -65,11 +67,13 @@ function hoverPlay(a: Asset | null) {
 }
 
 function useHandlers(assets: Asset[]) {
-  const { select, setPeek, setFull } = useStore();
+  const select = useStore((s) => s.select);
+  const setPeek = useStore((s) => s.setPeek);
+  const setFull = useStore((s) => s.setFull);
   return (a: Asset) => ({
     onClick: (e: MouseEvent) => {
       const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "replace";
-      select(a.id, mode, assets.map((x) => x.id));
+      select(a.id, mode, mode === "range" ? assets.map((x) => x.id) : undefined);
       if (mode === "replace") setPeek(true);
     },
     onDoubleClick: () => {
@@ -130,11 +134,15 @@ function lines(blocks: BrowserBlock[], perRow: number): Line[] {
   return out;
 }
 
-export function AssetBrowser({ contents }: { contents: BrowserContents }) {
+export const AssetBrowser = memo(function AssetBrowser({ contents, selected }: { contents: BrowserContents; selected: Asset[] }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
-  return layout === "grid" ? <Grid contents={contents} /> : <List contents={contents} />;
-}
+  return (
+    <AssetActions order={contents.order} selected={selected}>
+      {layout === "grid" ? <Grid contents={contents} /> : <List contents={contents} />}
+    </AssetActions>
+  );
+});
 
 function HiddenRow({ fold, grouped }: { fold: Extract<BrowserBlock, { type: "fold" }>; grouped: boolean }) {
   const setExpanded = useStore((s) => s.setHiddenExpanded);
@@ -185,7 +193,10 @@ function Grid({ contents }: { contents: BrowserContents }) {
   const { order: assets, blocks, folderCount } = contents;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
-  const { thumbSize, selected, activeId, peek } = useStore();
+  const thumbSize = useStore((s) => s.thumbSize);
+  const selected = useStore((s) => s.selected);
+  const activeId = useStore((s) => s.activeId);
+  const peek = useStore((s) => s.peek);
   const handlers = useHandlers(assets);
   // Where the active asset sat on screen before a reflow (the side panel opening, the size slider), so it stays there.
   const anchor = useRef<{ id: number; top: number } | null>(null);
@@ -271,7 +282,7 @@ function Grid({ contents }: { contents: BrowserContents }) {
               ) : (
                 <div className="flex" style={{ gap: GAP }}>
                   {l.items.map((a) => {
-                    const isSel = selected.has(a.id) || (a.id === activeId && peek);
+                    const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
                     return (
                       <div
                         key={a.id}
@@ -339,7 +350,9 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
 function List({ contents }: { contents: BrowserContents }) {
   const { order: assets, blocks, folderCount } = contents;
   const scrollRef = useRef<HTMLDivElement>(null);
-  const { selected, activeId, peek } = useStore();
+  const selected = useStore((s) => s.selected);
+  const activeId = useStore((s) => s.activeId);
+  const peek = useStore((s) => s.peek);
   const handlers = useHandlers(assets);
   const items = useMemo(() => lines(blocks, 1), [blocks]);
   const order = assets;
@@ -397,7 +410,7 @@ function List({ contents }: { contents: BrowserContents }) {
                 </div>
               );
             const a = l.items[0];
-            const isSel = selected.has(a.id) || (a.id === activeId && peek);
+            const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
             return (
               <div
                 key={row.key}

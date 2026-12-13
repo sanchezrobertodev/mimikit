@@ -1,5 +1,6 @@
 //! Duplicate detection: only files whose size collides get hashed, and hashes are kept until the file changes.
 
+pub mod journal;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -8,12 +9,12 @@ use rusqlite::{Connection, Result, params};
 
 use crate::db::{self, abs_path};
 
-const SAME_SIZE: &str = "SELECT size FROM assets WHERE size > 0 GROUP BY size HAVING count(*) > 1";
+const SAME_SIZE: &str = "SELECT size FROM available_assets WHERE size > 0 GROUP BY size HAVING count(*) > 1";
 
 /// Same-size files that still need a hash: id, size, mtime and path.
 pub fn unhashed(conn: &Connection) -> Result<Vec<(i64, i64, i64, PathBuf)>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT a.id, a.size, a.mtime, r.path, a.rel_path FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM available_assets a JOIN roots r ON r.id = a.root_id
          WHERE a.hash IS NULL AND a.size IN ({SAME_SIZE})"
     ))?;
     stmt.query_map([], |r| {
@@ -34,7 +35,7 @@ pub fn hash_file(path: &Path) -> std::io::Result<String> {
 pub fn store(conn: &Connection, hashes: &[(i64, i64, i64, String)]) -> Result<()> {
     for (id, size, mtime, hash) in hashes {
         conn.execute(
-            "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND mtime = ?3",
+            "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
             params![id, size, mtime, hash],
         )?;
     }
@@ -73,7 +74,7 @@ pub fn hash_and_store(db: &Mutex<Connection>, todo: &[(i64, i64, i64, PathBuf)])
 /// Which of `copies` (id and path) can go to the trash as copies of `keep`. `keep` itself is left out, and none can go
 /// if one is the same file as `keep` or as another copy (reached by two paths: a junction, a mapped drive, a hard
 /// link), or isn't byte for byte identical to `keep` anymore.
-pub fn trashable(keep: (i64, &Path), copies: &[(i64, PathBuf)]) -> std::result::Result<Vec<i64>, String> {
+pub fn trashable(keep: (i64, &Path), copies: &[(i64, PathBuf)]) -> std::result::Result<(Vec<i64>, String), String> {
     let want = hash_file(keep.1).map_err(|e| e.to_string())?;
     // By volume and file id, not canonical path: one file can canonicalize differently (Z:\ vs \\nas\share).
     let mut files = vec![(get_file_id(keep.1).map_err(|e| e.to_string())?, keep.1)];
@@ -93,7 +94,7 @@ pub fn trashable(keep: (i64, &Path), copies: &[(i64, PathBuf)]) -> std::result::
         files.push((file, p));
         ids.push(*id);
     }
-    Ok(ids)
+    Ok((ids, want))
 }
 
 #[derive(serde::Serialize, Clone, Debug)]
@@ -105,7 +106,7 @@ pub struct DupGroup {
 /// Groups of identical files, biggest wasted space first, without the ones marked "not duplicates".
 pub fn groups(conn: &Connection) -> Result<Vec<DupGroup>> {
     let mut stmt = conn.prepare(&format!(
-        "SELECT hash, group_concat(id) FROM assets
+        "SELECT hash, group_concat(id) FROM available_assets
          WHERE hash IS NOT NULL AND size IN ({SAME_SIZE}) AND hash NOT IN (SELECT hash FROM ignored_dups)
          GROUP BY size, hash HAVING count(*) > 1 ORDER BY size * (count(*) - 1) DESC"
     ))?;
@@ -128,15 +129,140 @@ pub fn set_ignored(conn: &Connection, hash: &str, ignored: bool) -> Result<()> {
     conn.execute(sql, [hash]).map(|_| ())
 }
 
-/// Moves a removed copy's tags, favorite, rating (the higher one), note (both, if they differ) and collection
-/// memberships onto the copy that's kept, then drops its row.
-pub fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()> {
+#[derive(serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Review {
+    references: Vec<String>,
+    grid_conflict: bool,
+    protected: bool,
+}
+
+pub fn review(db: &Mutex<Connection>, keep: i64, mut remove: Vec<i64>) -> std::result::Result<Review, String> {
+    let references = crate::copy::references(db, &remove)?;
+    let conn = db.lock().unwrap();
+    let copies = db::assets(&conn, Some(&remove)).map_err(crate::err)?;
+    let protected = crate::projects::protected(&conn, &copies).map_err(crate::err)?;
+    remove.push(keep);
+    let grid_conflict = grid_conflict(&conn, &remove).map_err(crate::err)?;
+    Ok(Review {
+        references,
+        grid_conflict,
+        protected,
+    })
+}
+
+fn grid_conflict(conn: &Connection, ids: &[i64]) -> Result<bool> {
+    conn.prepare("SELECT DISTINCT cols,rows,fps FROM sprite_sheets WHERE asset_id IN (SELECT value FROM json_each(?1)) LIMIT 1 OFFSET 1")?
+        .exists([serde_json::json!(ids).to_string()])
+}
+
+/// Check the whole set before the first filesystem change. Keep the watcher and
+/// license edits out until each successful trash operation commits its own merge.
+pub fn consolidate(
+    conn: &mut Connection,
+    kept: &db::Asset,
+    copies: &[db::Asset],
+    digest: &str,
+    mut trash: impl FnMut(&db::Asset) -> std::result::Result<(), String>,
+) -> std::result::Result<usize, String> {
+    use crate::err;
+    let verify = |item: &db::Asset| {
+        if !crate::scan::matches_stamp(Path::new(&item.path), item.size, item.mtime) {
+            return Err("File changed during duplicate verification. Rescan the folder and try again.".to_string());
+        }
+        Ok(())
+    };
+    let mut ids = Vec::new();
+    for item in std::iter::once(kept).chain(copies) {
+        verify(item)?;
+        let current = db::asset(conn, item.id)?;
+        if current.path != item.path || current.size != item.size || current.cache_stamp != item.cache_stamp {
+            return Err("Duplicate changed during verification. Try again.".into());
+        }
+        ids.push(item.id);
+    }
+    if crate::projects::protected(conn, copies).map_err(err)? {
+        return Err("Cannot trash files in registered project folders.".into());
+    }
+    if grid_conflict(conn, &ids).map_err(err)? {
+        return Err("These copies have different saved sprite grids. Resolve them before removing duplicates.".into());
+    }
+    let conflicts = conn
+        .prepare(
+            "SELECT DISTINCT license,attribution,reviewed,document_id,document_stamp,document_size
+         FROM licenses WHERE asset_id IN (SELECT value FROM json_each(?1)) LIMIT 1 OFFSET 1",
+        )
+        .map_err(err)?
+        .exists([serde_json::to_string(&ids).map_err(err)?])
+        .map_err(err)?;
+    if conflicts {
+        return Err("These copies have different license overrides. Resolve them before removing duplicates.".into());
+    }
+    for copy in copies {
+        verify(kept)?;
+        verify(copy)?;
+        journal::begin(conn, kept, copy, digest).map_err(err)?;
+        let outcome = (|| {
+            let tx = conn.transaction().map_err(err)?;
+            // Stage the entire merge first so SQL failures cannot trash the file.
+            merge_and_forget(&tx, kept.id, copy.id).map_err(err)?;
+            verify(kept)?;
+            verify(copy)?;
+            trash(copy)?;
+            tx.commit().map_err(err)
+        })();
+        // On any failure the transaction has already rolled back. An intact
+        // original can be retried immediately. Otherwise retain crash recovery.
+        if let Err(e) = outcome {
+            if Path::new(&copy.path).exists() {
+                journal::clear(conn, copy.id).map_err(err)?;
+            }
+            return Err(e);
+        }
+    }
+    Ok(copies.len())
+}
+
+/// Transfer compatible edits and relationships before deleting the source row.
+fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO project_assets(project_id,asset_id) SELECT project_id,?1 FROM project_assets WHERE asset_id=?2",params![keep,remove])?;
+    conn.execute(
+        "UPDATE export_receipts SET asset_id=?1 WHERE asset_id=?2",
+        params![keep, remove],
+    )?;
+    conn.execute(
+        "INSERT OR IGNORE INTO pack_assets(pack_id,asset_id) SELECT pack_id,?1 FROM pack_assets WHERE asset_id=?2",
+        params![keep, remove],
+    )?;
+    conn.execute("UPDATE packs SET cover_id=?1 WHERE cover_id=?2", params![keep, remove])?;
+    conn.execute(
+        "INSERT OR IGNORE INTO sprite_sheets(asset_id,cols,rows,fps)
+        SELECT ?1,cols,rows,fps FROM sprite_sheets WHERE asset_id=?2",
+        params![keep, remove],
+    )?;
+    // Duplicate overrides are identical by preflight. Otherwise move the only one.
+    conn.execute(
+        "UPDATE licenses SET asset_id=?1 WHERE asset_id=?2 AND NOT EXISTS(SELECT 1 FROM licenses WHERE asset_id=?1)",
+        params![keep, remove],
+    )?;
+    // Byte-identical documents can have different timestamps. Carry the review
+    // forward only for the exact indexed revision that the user confirmed.
+    conn.execute(
+        "UPDATE licenses SET document_id=?1,
+         document_stamp=CASE WHEN document_stamp=(SELECT cache_stamp FROM assets WHERE id=?2)
+             AND document_size=(SELECT size FROM assets WHERE id=?2)
+             THEN (SELECT cache_stamp FROM assets WHERE id=?1) ELSE document_stamp END,
+         reviewed=CASE WHEN document_stamp=(SELECT cache_stamp FROM assets WHERE id=?2)
+             AND document_size=(SELECT size FROM assets WHERE id=?2) THEN reviewed ELSE 0 END
+         WHERE document_id=?2",
+        params![keep, remove],
+    )?;
     conn.execute(
         "INSERT OR IGNORE INTO asset_tags (asset_id, tag) SELECT ?1, tag FROM asset_tags WHERE asset_id = ?2",
         params![keep, remove],
     )?;
     conn.execute(
-        "UPDATE assets SET favorite = 1 WHERE id = ?1 AND (SELECT favorite FROM assets WHERE id = ?2) = 1",
+        "UPDATE assets SET favorite = 1 WHERE id = ?1 AND (SELECT favorite FROM available_assets WHERE id = ?2) = 1",
         params![keep, remove],
     )?;
     conn.execute(
@@ -162,6 +288,139 @@ mod tests {
     use super::*;
     use crate::{db, scan};
     use std::fs;
+
+    #[test]
+    fn failed_staging_can_be_retried_without_restarting() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in ["a.png", "b.png"] {
+            fs::write(root.join(name), "same").unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, root);
+        let keep = db::asset(&conn, 1).unwrap();
+        let copies = [db::asset(&conn, 2).unwrap()];
+        let digest = hash_file(Path::new(&keep.path)).unwrap();
+        db::set_note(&conn, 2, "transferred").unwrap();
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER reject_merge BEFORE DELETE ON assets
+            BEGIN SELECT RAISE(ABORT, 'cannot stage'); END;",
+        )
+        .unwrap();
+        let failure = consolidate(&mut conn, &keep, &copies, &digest, |_| panic!("trash before staging")).unwrap_err();
+        assert!(failure.contains("cannot stage"));
+        assert!(
+            !conn
+                .prepare("SELECT 1 FROM pending_duplicates")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        assert!(Path::new(&copies[0].path).exists());
+        assert!(!db::notes(&conn).unwrap().contains_key(&1));
+        conn.execute_batch("DROP TRIGGER reject_merge").unwrap();
+        assert_eq!(consolidate(&mut conn, &keep, &copies, &digest, |_| Ok(())).unwrap(), 1);
+        assert_eq!(db::notes(&conn).unwrap()[&1], "transferred");
+    }
+
+    #[test]
+    fn interrupted_cleanup_recovers_once_without_moving_another_file() {
+        for scenario in ["moved", "both present", "changed keeper", "restored backup"] {
+            let dir = tempfile::tempdir().unwrap();
+            let root = dir.path().join("images");
+            fs::create_dir(&root).unwrap();
+            for n in ["a.png", "b.png"] {
+                fs::write(root.join(n), "same").unwrap();
+            }
+            let path = dir.path().join("library.db");
+            let mut conn = db::open(&path).unwrap();
+            conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+                .unwrap();
+            scan::tests::scan(&mut conn, 1, &root);
+            let keep = db::asset(&conn, 1).unwrap();
+            let copy = db::asset(&conn, 2).unwrap();
+            let digest = hash_file(Path::new(&keep.path)).unwrap();
+            db::set_note(&conn, 1, "first").unwrap();
+            db::set_note(&conn, 2, "second").unwrap();
+            let sheet = db::SpriteSheet {
+                cols: 3,
+                rows: 2,
+                fps: 8,
+            };
+            db::set_sprite_sheet(&conn, 2, sheet).unwrap();
+            journal::begin(&conn, &keep, &copy, &digest).unwrap();
+            let tx = conn.transaction().unwrap();
+            merge_and_forget(&tx, 1, 2).unwrap();
+            if scenario != "both present" {
+                fs::rename(&copy.path, dir.path().join("trash")).unwrap();
+            }
+            drop(tx); // Simulate process death before commit.
+            drop(conn);
+            if scenario == "changed keeper" {
+                fs::write(&keep.path, "edit").unwrap();
+            }
+            let mut conn = db::open(&path).unwrap();
+            journal::recover(&mut conn, scenario == "restored backup").unwrap();
+            journal::recover(&mut conn, false).unwrap();
+            assert!(Path::new(&keep.path).exists());
+            assert_eq!(Path::new(&copy.path).exists(), scenario == "both present");
+            assert!(
+                !conn
+                    .prepare("SELECT 1 FROM pending_duplicates")
+                    .unwrap()
+                    .exists([])
+                    .unwrap()
+            );
+            if scenario == "moved" {
+                assert_eq!(db::notes(&conn).unwrap()[&1], "first\n\nsecond");
+                assert_eq!(db::sprite_sheet(&conn, 1).unwrap(), Some(sheet));
+                assert!(db::asset(&conn, 2).is_err());
+            } else {
+                assert_eq!(db::notes(&conn).unwrap().len(), 2);
+                assert_eq!(db::sprite_sheet(&conn, 2).unwrap(), Some(sheet));
+            }
+        }
+    }
+
+    #[test]
+    fn warn_only_for_referenced_paths_and_block_grid_conflicts_before_trash() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for n in ["a.png", "b.png"] {
+            fs::write(root.join(n), "same").unwrap();
+        }
+        fs::write(root.join("scene.mtl"), "map_Kd b.png").unwrap();
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, root);
+        let files = db::assets(&conn, None).unwrap();
+        let file = |name: &str| files.iter().find(|a| a.name == name).unwrap();
+        let keep = file("a.png");
+        let copy = file("b.png");
+        for (cols, a) in [(2, keep), (3, copy)] {
+            db::set_sprite_sheet(&conn, a.id, db::SpriteSheet { cols, rows: 2, fps: 8 }).unwrap();
+        }
+        let db = Mutex::new(conn);
+        let check = review(&db, keep.id, vec![copy.id]).unwrap();
+        assert!(check.grid_conflict);
+        assert_eq!(check.references.len(), 1);
+        assert!(check.references[0].ends_with("scene.mtl → b.png"));
+        assert!(review(&db, copy.id, vec![keep.id]).unwrap().references.is_empty());
+        assert!(
+            consolidate(
+                &mut db.into_inner().unwrap(),
+                keep,
+                std::slice::from_ref(copy),
+                "",
+                |_| panic!("grid conflict")
+            )
+            .unwrap_err()
+            .contains("sprite")
+        );
+    }
 
     #[test]
     fn finds_identical_files_only() {
@@ -195,6 +454,101 @@ mod tests {
             .collect();
         assert_eq!(names.len(), 2);
         assert!(names.contains(&"a.png".into()) && names.contains(&"copy/a.png".into()));
+    }
+
+    #[test]
+    fn consolidation_preserves_pack_credits_and_preflights_every_override() {
+        let dir = tempfile::tempdir().unwrap();
+        let r = dir.path();
+        for name in ["a.png", "b.png", "c.png"] {
+            fs::write(r.join(name), "same").unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [r.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, r);
+        let keep = db::asset(&conn, 1).unwrap();
+        let copies = [db::asset(&conn, 2).unwrap(), db::asset(&conn, 3).unwrap()];
+        conn.execute_batch("INSERT INTO packs(title,creator,source_url,version,root_id,folder,cover_id) VALUES('Art','','','',1,'',2);
+          INSERT INTO pack_assets VALUES(1,2),(1,3);
+          INSERT INTO licenses(asset_id,license,attribution,reviewed,tags) VALUES(2,'L1','Pine',1,''),(3,'L2','Pine',1,'');
+          INSERT INTO licenses(pack_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size)
+          SELECT 1,'L1','Pine',1,'tag',id,cache_stamp,size FROM assets WHERE id=2;").unwrap();
+        let conflict = consolidate(
+            &mut conn,
+            &keep,
+            &copies,
+            &hash_file(Path::new(&keep.path)).unwrap(),
+            |_| panic!("trash called despite conflict"),
+        )
+        .unwrap_err();
+        assert!(conflict.contains("license"));
+        conn.execute("UPDATE licenses SET license='L1' WHERE asset_id=3", [])
+            .unwrap();
+        assert!(
+            consolidate(
+                &mut conn,
+                &keep,
+                &copies,
+                &hash_file(Path::new(&keep.path)).unwrap(),
+                |_| Err("trash unavailable".into())
+            )
+            .is_err()
+        );
+        assert_eq!(db::assets(&conn, None).unwrap().len(), 3);
+        assert_eq!(crate::rights::list(&conn).unwrap().len(), 3);
+        let edited = &copies[1].path;
+        let original_time = fs::metadata(edited).unwrap().modified().unwrap();
+        fs::write(edited, "changed after the hash check").unwrap();
+        assert!(
+            consolidate(
+                &mut conn,
+                &keep,
+                &copies,
+                &hash_file(Path::new(&keep.path)).unwrap(),
+                |_| panic!("trash called for stale batch")
+            )
+            .is_err()
+        );
+        fs::write(edited, "same").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(edited)
+            .unwrap()
+            .set_modified(original_time)
+            .unwrap();
+        assert_eq!(
+            consolidate(
+                &mut conn,
+                &keep,
+                &copies,
+                &hash_file(Path::new(&keep.path)).unwrap(),
+                |_| Ok(())
+            )
+            .unwrap(),
+            2
+        );
+        assert_eq!(db::assets(&conn, None).unwrap().len(), 1);
+        assert_eq!(
+            conn.query_row("SELECT asset_id FROM pack_assets", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row("SELECT cover_id FROM packs", [], |r| r.get::<_, i64>(0))
+                .unwrap(),
+            1
+        );
+        assert_eq!(
+            conn.query_row(
+                "SELECT count(*) FROM licenses WHERE reviewed=1 AND (asset_id=1 OR document_id=1)",
+                [],
+                |r| r.get::<_, i64>(0)
+            )
+            .unwrap(),
+            2
+        );
+        db::validate(&conn).unwrap();
     }
 
     #[test]
@@ -337,7 +691,10 @@ mod tests {
         let keep = (1, a.as_path());
 
         // The kept file in the list is left out; a real copy can go.
-        assert_eq!(trashable(keep, &[(1, a.clone()), (2, b.clone())]), Ok(vec![2]));
+        assert_eq!(
+            trashable(keep, &[(1, a.clone()), (2, b.clone())]),
+            Ok((vec![2], hash_file(&a).unwrap()))
+        );
         // A copy that changed since the check.
         assert!(trashable(keep, &[(2, b.clone()), (3, r.join("c.png"))]).is_err());
         // The kept file, or a copy, reached by a second path: trashing "the copy" would delete the only file.

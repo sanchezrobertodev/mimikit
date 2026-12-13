@@ -5,6 +5,68 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [0.20.0] - 2026-12-12
+
+### Added
+
+- Register a project folder as a copy destination and relink it if it moves. Duplicate cleanup protects files
+  inside registered projects.
+- Browse a project's export history. Compare the original and the exported copy against the saved fingerprint
+  to see which files changed, without overwriting either one.
+- Keep a separate asset shortlist for each project and review project credits before exporting them.
+- Check Godot text files for references to assets in the project.
+
+## [0.19.0] - 2026-12-12
+
+### Added
+
+- In Copy to folder, preview the local buffers, textures and materials your glTF and OBJ models need. Copy them
+  together into a new folder, keep relative paths intact and optionally include Markdown credits.
+- Export receipts show which files copied successfully. You can cancel a copy in progress.
+- Duplicate cleanup warns you about files in use before you move them to the trash.
+
+### Fixed
+
+- Duplicate cleanup preserves sprite grids and can recover after an interruption.
+- If a write fails during export, Mimikit removes the incomplete copy of that file.
+
+## [0.18.0] - 2026-12-12
+
+### Added
+
+- Moved or renamed a file within a library folder while Mimikit was closed? Rescan to reconnect unique matches.
+  Open Missing files to relink other files and restore their tags, ratings, notes and collection memberships.
+- Create a pack from a folder and browse it from the sidebar. Add a cover, creator, source link, version and tags.
+- Set a license for a pack and override it for individual assets. Export credits as plain text or Markdown.
+
+### Fixed
+
+- Replacing a file with one of the same size and modification time could leave an outdated preview or analysis.
+  Mimikit now checks the file's identity when refreshing cached results.
+
+## [0.17.0] - 2026-12-12
+
+### Added
+
+- A selection bar and right-click menu for favorites, tags, collections and copying. Open the menu from the grid
+  or list with Shift+F10.
+- A copy preview with file counts, renamed files, unavailable sources and an option to preserve folders.
+- Automatic backups before upgrading an existing library. Restoring an older backup upgrades a temporary copy first.
+
+### Changed
+
+- Bulk actions and dragging skip selected assets hidden by the current filters. The hidden count includes a way to deselect them.
+- Home, the sidebar and Collections share smart collection results. Views that don't display a sorted asset list skip the sort.
+- Full-screen previews preserve the selection, including hidden assets. Smart collections refresh when files age out of a date filter.
+
+## [0.16.1] - 2026-12-12
+
+### Fixed
+
+- Undoing a bulk favorite or collection change now restores each asset's previous state. Assets that already
+  matched the change are left alone, and the confirmation counts only the assets that changed.
+- A pending Undo can no longer change a replacement file or collection that took a deleted one's place.
+
 ## [0.16.0] - 2026-11-17
 
 ### Added

@@ -25,6 +25,8 @@ const asset = (id: number, relPath: string, size = 10): Asset => ({
   bits: null,
 });
 const delta = (seq: number, upserted: Asset[] = [], removed: number[] = []): AssetsDelta => ({ seq, upserted, removed });
+const sameDate = asset(12, "a.png");
+assert.ok(applyDeltas([sameDate], [delta(1, [{ ...sameDate, cacheStamp: -42 }])]).changed.has(12));
 const all = [asset(1, "a.png"), asset(2, "b.png"), asset(3, "c.png")];
 
 // Changed rows keep their place, new rows go last, removed rows drop out.

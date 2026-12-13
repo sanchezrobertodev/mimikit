@@ -29,7 +29,7 @@ export function requestThumbnail(a: Asset, onReady: (path: string | null) => voi
   const queue = a.kind === "video" ? videoThumbs : a.kind === "model" && a.ext !== "blend" ? modelThumbs : thumbs;
   // Only a rendered model needs separate "authored sampler" and "force linear" thumbnails.
   const nearest = queue === modelThumbs ? filter : a.kind === "video" ? undefined : filter || undefined;
-  return queue.request(`${a.id}:${a.mtime}:${a.size}:${nearest ?? "default"}`, { asset: a, nearest }, onReady);
+  return queue.request(`${a.id}:${a.cacheStamp ?? a.mtime}:${a.size}:${nearest ?? "default"}`, { asset: a, nearest }, onReady);
 }
 
 /** After the thumbnail cache is cleared: cards that mount from now on ask the backend again, which rebuilds them. */

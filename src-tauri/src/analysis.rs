@@ -208,7 +208,7 @@ impl Todo {
             path,
             ext: a.ext.clone(),
             size: a.size,
-            mtime: a.mtime,
+            mtime: a.cache_stamp,
         }
     }
 
@@ -224,15 +224,15 @@ impl Todo {
 fn stale_sql(select: &str) -> String {
     let exts = kind::decodable_sql();
     format!(
-        "SELECT {select} FROM assets a JOIN roots r ON r.id = a.root_id
+        "SELECT {select} FROM available_assets a JOIN roots r ON r.id = a.root_id
          LEFT JOIN image_features f ON f.asset_id = a.id
          WHERE a.kind = 'image' AND a.ext IN ({exts})
-           AND (f.asset_id IS NULL OR f.size != a.size OR f.mtime != a.mtime)"
+           AND (f.asset_id IS NULL OR f.size != a.size OR f.mtime != a.cache_stamp)"
     )
 }
 
 pub fn stale(conn: &Connection) -> Result<Vec<Todo>> {
-    let mut stmt = conn.prepare(&stale_sql("a.id, r.path, a.rel_path, a.ext, a.size, a.mtime"))?;
+    let mut stmt = conn.prepare(&stale_sql("a.id, r.path, a.rel_path, a.ext, a.size, a.cache_stamp"))?;
     stmt.query_map([], |r| {
         let root: String = r.get(1)?;
         let rel: String = r.get(2)?;
@@ -258,7 +258,7 @@ pub fn todo(conn: &Connection, ids: &[i64]) -> Result<Vec<Todo>> {
 pub fn is_stale(conn: &Connection, a: &Asset) -> Result<bool> {
     conn.query_row(
         "SELECT NOT EXISTS (SELECT 1 FROM image_features WHERE asset_id = ?1 AND size = ?2 AND mtime = ?3)",
-        params![a.id, a.size, a.mtime],
+        params![a.id, a.size, a.cache_stamp],
         |r| r.get(0),
     )
 }
@@ -270,8 +270,8 @@ pub fn counts(conn: &Connection) -> Result<(usize, usize)> {
     let exts = kind::decodable_sql();
     conn.query_row(
         &format!(
-            "SELECT count(f.asset_id), count(*) FROM assets a
-             LEFT JOIN image_features f ON f.asset_id = a.id AND f.size = a.size AND f.mtime = a.mtime
+            "SELECT count(f.asset_id), count(*) FROM available_assets a
+             LEFT JOIN image_features f ON f.asset_id = a.id AND f.size = a.size AND f.mtime = a.cache_stamp
              WHERE a.kind = 'image' AND a.ext IN ({exts})"
         ),
         [],
@@ -309,7 +309,7 @@ fn keep_by_default(conn: &Connection) -> Result<()> {
 pub fn store(conn: &Connection, rows: &[(i64, i64, i64, Option<Features>)]) -> Result<()> {
     let mut stmt = conn.prepare(
         "INSERT INTO image_features (asset_id, size, mtime, dhash, colors)
-         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM assets WHERE id = ?1 AND size = ?2 AND mtime = ?3)
+         SELECT ?1, ?2, ?3, ?4, ?5 WHERE EXISTS (SELECT 1 FROM available_assets WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3)
          ON CONFLICT (asset_id) DO UPDATE SET
            size = excluded.size, mtime = excluded.mtime, dhash = excluded.dhash, colors = excluded.colors",
     )?;
@@ -320,8 +320,7 @@ pub fn store(conn: &Connection, rows: &[(i64, i64, i64, Option<Features>)]) -> R
     Ok(())
 }
 
-const FRESH: &str =
-    "FROM image_features f JOIN assets a ON a.id = f.asset_id AND a.size = f.size AND a.mtime = f.mtime";
+const FRESH: &str = "FROM image_features f JOIN available_assets a ON a.id = f.asset_id AND a.size = f.size AND a.cache_stamp = f.mtime";
 
 /// Dominant colours of every analysed image.
 pub fn colors(conn: &Connection) -> Result<Vec<(i64, Vec<Swatch>)>> {
@@ -962,7 +961,7 @@ mod tests {
         let a = db::assets(&conn, None).unwrap().remove(0);
         assert!(is_stale(&conn, &a).unwrap());
         // The thumbnail command writes this file, then `viewed` queues the image for the thread that analyses it.
-        let thumb = thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+        let thumb = thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
         thumbs::thumbnail(Path::new(&a.path), &a.ext, &thumb).unwrap();
         let t = Todo::of(&a);
         assert_eq!(t.thumb(&thumbs_dir), thumb);

@@ -1,4 +1,8 @@
 {
+  "checkingUses": "Comprobando referencias de modelos…",
+  "gridConflict": "Las cuadrículas de sprites son distintas. Iguala los ajustes antes de quitar copias.",
+  "inUse": "Quitar estas copias puede romper estas referencias.",
+  "unknownUses": "Solo se comprueban archivos glTF, OBJ y MTL indexados y legibles. Puede haber otros usos.",
   "sorts": {
     "space": "Espacio liberado",
     "copies": "Más copias",

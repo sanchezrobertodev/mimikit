@@ -16,6 +16,8 @@ export interface Asset {
   size: number;
   /** Milliseconds since the epoch. */
   mtime: number;
+  /** Cache version for same-size replacements with the same modification date. */
+  cacheStamp?: number;
   width: number | null;
   height: number | null;
   favorite: boolean;

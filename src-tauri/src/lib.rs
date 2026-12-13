@@ -5,11 +5,16 @@ mod audio;
 mod backup;
 mod blend;
 mod bridge;
+mod copy;
 mod db;
 mod dupes;
 mod kind;
 mod mcp;
 mod meaning;
+mod packs;
+mod projects;
+mod receipts;
+mod rights;
 mod scan;
 mod tagging;
 mod thumbs;
@@ -32,6 +37,7 @@ use db::{Asset, Collection, Root};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
     drag_icon: PathBuf,
@@ -342,7 +348,7 @@ struct RelinkCheck {
 fn check_relink(state: State<'_, AppState>, id: i64, path: String) -> Result<RelinkCheck, String> {
     let dir = PathBuf::from(root_path(&state, &path, Some(id))?);
     let rels: Vec<String> = with_db(&state, |c| {
-        c.prepare("SELECT rel_path FROM assets WHERE root_id = ?1 ORDER BY random() LIMIT 200")?
+        c.prepare("SELECT rel_path FROM available_assets WHERE root_id = ?1 ORDER BY random() LIMIT 200")?
             .query_map([id], |r| r.get(0))?
             .collect()
     })?;
@@ -406,7 +412,7 @@ async fn thumbnail(
 ) -> Result<Option<String>, String> {
     let a = asset(&state, id)?;
     let out = state.thumbs_dir.join(thumbs::filter_variant(
-        thumbs::cache_name(&a.path, a.size, a.mtime),
+        thumbs::cache_name(&a.path, a.size, a.cache_stamp),
         nearest,
     ));
     if !out.exists() {
@@ -439,7 +445,7 @@ fn save_thumbnail(
     nearest: Option<bool>,
 ) -> Result<String, String> {
     let a = asset(&state, id)?;
-    let name = thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?;
+    let name = thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
     let out = state.thumbs_dir.join(thumbs::filter_variant(name, nearest));
     thumbs::save_png(&png, &out)?;
     Ok(out.display().to_string())
@@ -449,7 +455,7 @@ fn save_thumbnail(
 #[tauri::command]
 fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<(), String> {
     let a = asset(&state, id)?;
-    thumbs::rendered_name(&a.path, (a.size, a.mtime), (size, mtime))?;
+    thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
     thumbs::save_png(&png, &state.thumbs_dir.join(thumbs::sample_name(&a.path, size, mtime)))
 }
 
@@ -461,7 +467,7 @@ async fn preview(state: State<'_, AppState>, id: i64, nearest: Option<bool>) -> 
         return Err("No preview for this file type".into());
     }
     let out = state.previews_dir.join(thumbs::filter_variant(
-        thumbs::cache_name(&a.path, a.size, a.mtime),
+        thumbs::cache_name(&a.path, a.size, a.cache_stamp),
         nearest,
     ));
     if out.exists() {
@@ -493,7 +499,7 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
     }
     let out = state
         .previews_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.mtime))
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("strip.png");
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -519,7 +525,7 @@ async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, S
     }
     let out = state
         .previews_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.mtime))
+        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("wav");
     if !out.exists() {
         let _permit = state.thumb_permits.acquire().await.map_err(err)?;
@@ -574,6 +580,142 @@ fn set_favorite(state: State<'_, AppState>, ids: Vec<i64>, favorite: bool) -> Re
 #[tauri::command]
 fn set_rating(state: State<'_, AppState>, ids: Vec<i64>, rating: u8) -> Result<(), String> {
     db::set_rating(&state.db.lock().unwrap(), &ids, rating)
+}
+
+#[tauri::command]
+fn list_licenses(state: State<'_, AppState>) -> Result<Vec<rights::Record>, String> {
+    with_db(&state, rights::list)
+}
+
+#[tauri::command]
+fn save_license(state: State<'_, AppState>, record: rights::Record, clear: bool) -> Result<(), String> {
+    rights::save(&mut state.db.lock().unwrap(), &record, clear)
+}
+
+#[tauri::command]
+fn write_credits(dir: String, markdown: bool, contents: String) -> Result<String, String> {
+    rights::write(Path::new(&dir), markdown, &contents)
+}
+
+#[tauri::command]
+fn list_projects(state: State<'_, AppState>) -> Result<Vec<projects::Project>, String> {
+    with_db(&state, projects::list)
+}
+
+#[tauri::command]
+async fn register_project(app: AppHandle, path: String) -> Result<i64, String> {
+    tauri::async_runtime::spawn_blocking(move || projects::register(&app.state::<AppState>().db.lock().unwrap(), &path))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+async fn relink_project(app: AppHandle, project: i64, path: String, combine: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::workspace::relink(
+            &app.state::<AppState>().db.lock().unwrap(),
+            project,
+            &path,
+            combine.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn project_items(
+    state: State<'_, AppState>,
+    project: i64,
+    exports: bool,
+) -> Result<Vec<projects::workspace::Item>, String> {
+    with_db(&state, |c| projects::workspace::items(c, project, exports))
+}
+
+#[tauri::command]
+fn set_shortlist(state: State<'_, AppState>, project: i64, ids: Vec<i64>, add: bool) -> Result<(), String> {
+    projects::workspace::shortlist(&state.db.lock().unwrap(), project, &ids, add)
+}
+
+#[tauri::command]
+fn forget_project(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    with_db(&state, |c| projects::forget(c, id))
+}
+
+#[tauri::command]
+async fn check_godot(app: AppHandle, project: i64) -> Result<projects::godot::Evidence, String> {
+    tauri::async_runtime::spawn_blocking(move || projects::godot::check(&app.state::<AppState>().db, project))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+async fn compare_export(app: AppHandle, project: i64, receipt: i64) -> Result<projects::Comparison, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::compare(&app.state::<AppState>().db, project, receipt).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn project_history(state: State<'_, AppState>, id: i64, before: Option<i64>) -> Result<Vec<projects::Receipt>, String> {
+    with_db(&state, |c| projects::history(c, id, before))
+}
+
+#[tauri::command]
+fn list_packs(state: State<'_, AppState>) -> Result<Vec<packs::Pack>, String> {
+    with_db(&state, packs::list)
+}
+
+#[tauri::command]
+fn create_pack(
+    state: State<'_, AppState>,
+    root_id: i64,
+    folder: String,
+    details: packs::Details,
+) -> Result<i64, String> {
+    packs::create(&mut state.db.lock().unwrap(), root_id, &folder, &details)
+}
+
+#[tauri::command]
+fn update_pack(state: State<'_, AppState>, id: i64, details: packs::Details) -> Result<(), String> {
+    packs::update(&state.db.lock().unwrap(), id, &details)
+}
+
+#[tauri::command]
+fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    with_db(&state, |conn| packs::remove(conn, id))
+}
+
+#[tauri::command]
+fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
+    with_db(&state, scan::recovery::list)
+}
+
+#[tauri::command]
+fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
+    with_db(&state, |c| scan::recovery::forget(c, id))
+}
+
+#[tauri::command]
+fn relink_asset(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    target: i64,
+    path: String,
+    stamp: i64,
+) -> Result<(), String> {
+    let ids = [id, target];
+    {
+        let mut conn = state.db.lock().unwrap();
+        scan::recovery::relink(&mut conn, id, target, &path, stamp)?;
+        emit_delta(&app, &conn, &ids);
+    }
+    analysis::changed(&app, &ids);
+    meaning::changed(&app, &ids);
+    Ok(())
 }
 
 #[tauri::command]
@@ -676,7 +818,9 @@ async fn find_similar(
             if a.kind != "image" || !kind::decodable(&a.ext) {
                 return Err("Find similar works on PNG, JPEG, GIF, WebP, BMP, TGA, PSD, TIFF, ICO, DDS, EXR, HDR, QOI and Aseprite images.".into());
             }
-            let thumb = state.thumbs_dir.join(thumbs::cache_name(&a.path, a.size, a.mtime));
+            let thumb = state
+                .thumbs_dir
+                .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
             let _permit = state.thumb_permits.acquire().await.map_err(err)?;
             let (path, ext) = (a.path.clone(), a.ext.clone());
             let f = tauri::async_runtime::spawn_blocking(move || analysis::features(Path::new(&path), &ext, &thumb))
@@ -685,7 +829,7 @@ async fn find_similar(
                 .map_err(|e| format!("Couldn't read {}: {e}", a.name))?;
             let hash = f.dhash;
             with_db(&state, |c| {
-                analysis::store(c, &[(a.id, a.size, a.mtime, Some(f))])?;
+                analysis::store(c, &[(a.id, a.size, a.cache_stamp, Some(f))])?;
                 analysis::emit_status(&app, c);
                 Ok(())
             })?;
@@ -733,10 +877,18 @@ fn set_duplicate_ignored(state: State<'_, AppState>, hash: String, ignored: bool
     with_db(&state, |c| dupes::set_ignored(c, &hash, ignored))
 }
 
+#[tauri::command]
+async fn review_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result<dupes::Review, String> {
+    tauri::async_runtime::spawn_blocking(move || dupes::review(&app.state::<AppState>().db, keep, remove))
+        .await
+        .map_err(err)?
+}
+
 /// The one command that changes files: moves copies of `keep` to the OS trash (restorable there), after
 /// re-checking byte for byte that they are still identical, and moves their tags, favorite and collections to `keep`.
 #[tauri::command]
-async fn trash_duplicates(state: State<'_, AppState>, keep: i64, remove: Vec<i64>) -> Result<usize, String> {
+async fn trash_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result<usize, String> {
+    let state = app.state::<AppState>();
     let kept = asset(&state, keep)?;
     let mut copies = remove
         .iter()
@@ -744,17 +896,16 @@ async fn trash_duplicates(state: State<'_, AppState>, keep: i64, remove: Vec<i64
         .collect::<Result<Vec<_>, _>>()?;
     let paths: Vec<(i64, PathBuf)> = copies.iter().map(|a| (a.id, PathBuf::from(&a.path))).collect();
     let keep_path = PathBuf::from(&kept.path);
-    let ids = tauri::async_runtime::spawn_blocking(move || dupes::trashable((keep, &keep_path), &paths))
-        .await
-        .map_err(err)??;
-    copies.retain(|a| ids.contains(&a.id));
-    let mut done = 0;
-    for copy in &copies {
-        trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))?;
-        with_db(&state, |c| dupes::merge_and_forget(c, keep, copy.id))?;
-        done += 1;
-    }
-    Ok(done)
+    tauri::async_runtime::spawn_blocking(move || {
+        let (ids, digest) = dupes::trashable((keep, &keep_path), &paths)?;
+        copies.retain(|a| ids.contains(&a.id));
+        let state = app.state::<AppState>();
+        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, &digest, |copy| {
+            trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))
+        })
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -785,43 +936,53 @@ fn free_path(dir: &Path, name: &str) -> PathBuf {
         .unwrap()
 }
 
-fn copy_into(files: &[Asset], dest: &Path) -> (usize, Vec<String>) {
-    let mut failed = Vec::new();
-    let mut copied = 0;
-    for a in files {
-        let target = free_path(dest, &a.name);
-        let r = std::fs::File::open(&a.path).and_then(|mut src| {
-            let mut out = std::fs::OpenOptions::new().write(true).create_new(true).open(&target)?;
-            std::io::copy(&mut src, &mut out)
-        });
-        match r {
-            Ok(_) => copied += 1,
-            Err(e) => failed.push(format!("{}: {e}", a.name)),
-        }
+fn copy_plan(app: &AppHandle, ids: &[i64], dest: &Path, tree: bool, models: bool) -> Result<copy::Plan, String> {
+    let state = app.state::<AppState>();
+    if models {
+        return copy::model_plan(&state.db, ids, dest);
     }
-    (copied, failed)
+    let files = with_db(&state, |c| db::assets(c, Some(ids)))?;
+    copy::plan(&files, ids, dest, tree)
 }
 
-#[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
-struct CopyResult {
-    copied: usize,
-    failed: Vec<String>,
-}
-
-/// Copies a collection's files (`ids`: the UI knows a smart collection's members) into `dest`. Originals are only read;
-/// existing files in `dest` are never replaced.
 #[tauri::command]
-async fn copy_collection(state: State<'_, AppState>, ids: Vec<i64>, dest: String) -> Result<CopyResult, String> {
-    let dest = PathBuf::from(dest);
-    if !dest.is_dir() {
-        return Err(format!("{} is not a folder.", dest.display()));
-    }
-    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
-    let (copied, failed) = tauri::async_runtime::spawn_blocking(move || copy_into(&files, &dest))
+async fn preview_copy(
+    app: AppHandle,
+    ids: Vec<i64>,
+    dest: String,
+    tree: bool,
+    models: Option<bool>,
+) -> Result<copy::Plan, String> {
+    tauri::async_runtime::spawn_blocking(move || copy_plan(&app, &ids, Path::new(&dest), tree, models.unwrap_or(false)))
         .await
-        .map_err(err)?;
-    Ok(CopyResult { copied, failed })
+        .map_err(err)?
+}
+
+#[tauri::command]
+fn cancel_copy(state: State<'_, AppState>, token: String) {
+    state.copies.cancel(&token);
+}
+
+/// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
+#[tauri::command]
+async fn copy_collection(
+    app: AppHandle,
+    ids: Vec<i64>,
+    dest: String,
+    tree: Option<bool>,
+    token: Option<String>,
+    models: Option<bool>,
+    credits: Option<String>,
+) -> Result<copy::ResultSummary, String> {
+    let job = app.state::<AppState>().copies.start(token.as_deref())?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let dest = Path::new(&dest);
+        let state = app.state::<AppState>();
+        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
+        copy::execute_job(plan, dest, token, credits, &state.db, &job.cancel)
+    })
+    .await
+    .map_err(err)?
 }
 
 /// The files an export wrote and the frames that failed.
@@ -1172,15 +1333,16 @@ pub fn run() {
                 Ok(false) => None,
                 r => Some(r.map(|_| ())),
             };
-            let conn = db::open(&db_path)?;
+            let mut conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            dupes::journal::recover(&mut conn, matches!(restored, Some(Ok(()))))?;
             db::reclassify(&conn)?;
-            conn.execute_batch(analysis::SCHEMA)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
             let roots = db::roots(&conn)?;
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             app.manage(AppState {
                 db: Mutex::new(conn),
+                copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
                 drag_icon,
@@ -1234,6 +1396,25 @@ pub fn run() {
             set_hidden,
             set_favorite,
             set_rating,
+            list_licenses,
+            save_license,
+            write_credits,
+            list_projects,
+            register_project,
+            forget_project,
+            relink_project,
+            project_items,
+            set_shortlist,
+            project_history,
+            compare_export,
+            check_godot,
+            list_packs,
+            create_pack,
+            update_pack,
+            delete_pack,
+            missing_assets,
+            relink_asset,
+            forget_missing,
             list_notes,
             set_note,
             add_tag,
@@ -1254,9 +1435,12 @@ pub fn run() {
             cancel_analysis,
             set_keep_analysed,
             set_duplicate_ignored,
+            review_duplicates,
             trash_duplicates,
             rename_collection,
+            preview_copy,
             copy_collection,
+            cancel_copy,
             export_frames,
             reveal,
             reveal_path,
@@ -1321,6 +1505,7 @@ mod tests {
             kind: "image".into(),
             size: 3,
             mtime: 0,
+            cache_stamp: 0,
             width: None,
             height: None,
             favorite: false,
@@ -1333,11 +1518,49 @@ mod tests {
             channels: None,
             bits: None,
         };
-        let (copied, failed) = super::copy_into(&[a.clone(), a], &dest);
-        assert_eq!((copied, failed.len()), (2, 0));
+        let files = [
+            a.clone(),
+            crate::db::Asset {
+                id: 2,
+                root_id: 2,
+                ..a.clone()
+            },
+        ];
+        let plan = super::copy::plan(&files, &[1, 2, 404], &dest, false).unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
+        assert_eq!((result.copied, result.failed.len()), (2, 1));
         assert_eq!(std::fs::read_to_string(dest.join("hero.png")).unwrap(), "old");
         assert_eq!(std::fs::read_to_string(dest.join("hero (2).png")).unwrap(), "new");
         assert!(dest.join("hero (3).png").exists());
+
+        let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
+        let token = plan.token.clone();
+        assert!(!dest.join("src (1)").exists());
+        assert!(super::copy::execute(plan, &dest, Some("stale".into()), None).is_err());
+        let plan = super::copy::plan(&files, &[1, 2], &dest, true).unwrap();
+        let result = super::copy::execute(plan, &dest, Some(token), None).unwrap();
+        assert_eq!(result.copied, 2);
+        for id in [1, 2] {
+            assert_eq!(
+                std::fs::read_to_string(dest.join(format!("src ({id})/hero.png"))).unwrap(),
+                "new"
+            );
+        }
+
+        let plan = super::copy::plan(&files, &[1], &dest, false).unwrap();
+        std::fs::write(src.join("hero.png"), "changed").unwrap();
+        let result = super::copy::execute(plan, &dest, None, None).unwrap();
+        assert_eq!(result.failed.len(), 1);
+        assert!(!dest.join("hero (4).png").exists());
+
+        let unsafe_path = crate::db::Asset {
+            rel_path: "../escape.png".into(),
+            size: 7,
+            ..a
+        };
+        let plan = super::copy::plan(&[unsafe_path], &[1], &dest, true).unwrap();
+        assert_eq!(super::copy::execute(plan, &dest, None, None).unwrap().copied, 0);
+        assert!(!dir.path().join("escape.png").exists());
     }
 
     #[test]

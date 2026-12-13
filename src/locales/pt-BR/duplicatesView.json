@@ -1,4 +1,8 @@
 {
+  "checkingUses": "Verificando referências de modelos…",
+  "gridConflict": "As grades de sprites são diferentes. Iguale os ajustes antes de remover cópias.",
+  "inUse": "Remover estas cópias pode quebrar estas referências.",
+  "unknownUses": "Apenas arquivos glTF, OBJ e MTL indexados e legíveis são verificados. Pode haver outros usos.",
   "sorts": {
     "space": "Espaço liberado",
     "copies": "Mais cópias",
