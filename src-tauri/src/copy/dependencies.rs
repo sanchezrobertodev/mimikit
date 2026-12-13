@@ -139,16 +139,59 @@ pub(super) struct Resolved {
 }
 
 fn lookup(db: &Mutex<Connection>, root: i64, rel: &str) -> Result<Option<Asset>, String> {
-    let conn = db.lock().unwrap();
-    let id = conn
-        .query_row(
-            "SELECT id FROM available_assets WHERE root_id=?1 AND rel_path=?2",
-            params![root, rel],
-            |r| r.get::<_, i64>(0),
-        )
-        .optional()
-        .map_err(err)?;
-    id.map(|id| db::asset(&conn, id)).transpose()
+    let find = |name: &str| {
+        let conn = db.lock().unwrap();
+        let id = conn
+            .query_row(
+                "SELECT id FROM available_assets WHERE root_id=?1 AND rel_path=?2",
+                params![root, name],
+                |r| r.get::<_, i64>(0),
+            )
+            .optional()
+            .map_err(err)?;
+        id.map(|id| db::asset(&conn, id)).transpose()
+    };
+    if let Some(a) = find(rel)? {
+        return Ok(Some(a));
+    }
+    // Ask the filesystem first. A SQL NOCASE match alone would silently select
+    // another file in a case-sensitive directory. Keep the indexed spelling.
+    let base = db::root(&db.lock().unwrap(), root).map_err(err)?.path;
+    let path = db::abs_path(&base, rel);
+    let Ok(canonical) = path.canonicalize() else {
+        return Ok(None);
+    };
+    let base = Path::new(&base).canonicalize().map_err(err)?;
+    let Ok(relative) = canonical.strip_prefix(&base) else {
+        return Ok(None);
+    };
+    let actual = relative.to_string_lossy().replace('\\', "/");
+    if actual.to_lowercase() != rel.to_lowercase() {
+        return Ok(None);
+    }
+    if actual != rel
+        && let Some(a) = find(&actual)?
+    {
+        return Ok(Some(a));
+    }
+    // Some case-insensitive volumes retain the requested spelling in realpath.
+    let mut dir = base;
+    let mut parts = Vec::new();
+    for name in rel.split('/') {
+        let wanted = dir.join(name);
+        let Ok(identity) = notify_debouncer_full::file_id::get_file_id(&wanted) else {
+            return Ok(None);
+        };
+        let Some(entry) = dir.read_dir().map_err(err)?.flatten().find(|entry| {
+            entry.file_name().to_string_lossy().to_lowercase() == name.to_lowercase()
+                && notify_debouncer_full::file_id::get_file_id(entry.path()).is_ok_and(|other| other == identity)
+        }) else {
+            return Ok(None);
+        };
+        parts.push(entry.file_name().to_string_lossy().into_owned());
+        dir = entry.path();
+    }
+    find(&parts.join("/"))
 }
 
 // Refuse links even if a path was indexed before a directory was swapped.
@@ -218,7 +261,6 @@ pub(super) fn resolve(db: &Mutex<Connection>, ids: &[i64]) -> Result<Resolved, S
         }
         .map_err(|e| format!("{rel}: {e}"))?;
         if a.ext == "obj"
-            && refs.is_empty()
             && let Some((stem, _)) = rel.rsplit_once('.')
             && let Some(m) = lookup(db, root, &format!("{stem}.mtl"))?
             && seen.insert(m.id)
@@ -247,4 +289,38 @@ pub(super) fn resolve(db: &Mutex<Connection>, ids: &[i64]) -> Result<Resolved, S
         }
     }
     Ok(result)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    #[test]
+    fn declared_and_basename_materials_follow_the_volume_case_rules() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        fs::create_dir(root.join("Textures")).unwrap();
+        for (path, text) in [
+            ("chair.obj", "mtllib studio.mtl\nmtllib studio.mtl\n"),
+            ("studio.mtl", "map_Kd wood.png"),
+            ("chair.mtl", "map_Kd Textures/Base.png"),
+            ("wood.png", "wood"),
+            ("Textures/Base.png", "base"),
+        ] {
+            fs::write(root.join(path), text).unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+            .unwrap();
+        crate::scan::tests::scan(&mut conn, 1, root);
+        let db = Mutex::new(conn);
+        let id = lookup(&db, 1, "chair.obj").unwrap().unwrap().id;
+        let resolved = resolve(&db, &[id]).unwrap();
+        assert_eq!(resolved.files.len(), 5);
+        assert!(resolved.problems.is_empty());
+        let alias = lookup(&db, 1, "textures/BASE.png").unwrap();
+        assert_eq!(alias.is_some(), root.join("textures/BASE.png").is_file());
+        if let Some(a) = alias {
+            assert_eq!(a.rel_path, "Textures/Base.png");
+        }
+    }
 }
