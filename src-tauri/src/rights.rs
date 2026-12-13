@@ -20,6 +20,11 @@ CREATE TABLE licenses (
     CHECK ((pack_id IS NULL) != (asset_id IS NULL))
 );
 CREATE INDEX license_documents ON licenses(document_id);
+CREATE TRIGGER pack_credit_changed AFTER UPDATE OF creator,source_url,version ON packs
+WHEN OLD.creator IS NOT NEW.creator OR OLD.source_url IS NOT NEW.source_url OR OLD.version IS NOT NEW.version
+BEGIN
+    UPDATE licenses SET reviewed=0 WHERE pack_id=NEW.id;
+END;
 ";
 
 #[derive(Debug, Default, Serialize, Deserialize, PartialEq)]
@@ -186,6 +191,16 @@ mod tests {
         backup::stage(&copy, &staged).unwrap();
         let mut restored = db::open(&staged).unwrap();
         assert_eq!(list(&restored).unwrap(), list(&conn).unwrap());
+        conn.execute("UPDATE packs SET creator='New artist' WHERE id=?1", [id])
+            .unwrap();
+        assert!(
+            !list(&conn)
+                .unwrap()
+                .iter()
+                .find(|r| r.pack_id == Some(id))
+                .unwrap()
+                .reviewed
+        );
         save(&mut restored, &personal, true).unwrap();
         std::fs::remove_file(doc).unwrap();
         let records = list(&restored).unwrap();

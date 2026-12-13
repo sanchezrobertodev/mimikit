@@ -61,7 +61,8 @@ export function renderCredits(result: ReturnType<typeof credits>, markdown: bool
     lines.push("", (markdown ? "## " : "") + escape(credit.license.replace(/[\r\n]+/g, " ")));
     for (const line of credit.attribution.split(/\r\n?|\n/)) lines.push((markdown ? "> " : "") + escape(line));
     if (credit.source) lines.push(escape(credit.source));
-    lines.push("", ...files.map((f) => "- " + escape(f.replace(/[\r\n]+/g, " "))));
+    lines.push("");
+    for (const file of files) lines.push("- " + escape(file.replace(/[\r\n]+/g, " ")));
   }
   if (result.issues.length) {
     lines.push("", (markdown ? "## " : "") + labels.unresolved);
