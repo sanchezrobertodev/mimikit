@@ -1,4 +1,6 @@
 {
+  "mergeProjects": "Zusammenführen und verbinden",
+  "mergeProjectHint": "Der Ordner enthält Daten. Vorauswahlen und Exportverläufe zusammenführen, ohne Dateien zu verschieben?",
   "shortlist": "Vorauswahl",
   "addShortlist": "Zur Vorauswahl hinzufügen",
   "removeShortlist": "Aus Vorauswahl entfernen",

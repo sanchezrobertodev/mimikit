@@ -1,4 +1,6 @@
 {
+  "mergeProjects": "Combinar y reconectar",
+  "mergeProjectHint": "Esta carpeta tiene datos guardados. ¿Combinar las preselecciones e historiales sin mover archivos?",
   "shortlist": "Preselección",
   "addShortlist": "Añadir a la preselección",
   "removeShortlist": "Quitar de la preselección",

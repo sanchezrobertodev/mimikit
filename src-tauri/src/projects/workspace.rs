@@ -45,7 +45,9 @@ pub fn register(conn: &Connection, path: &str) -> Result<i64, String> {
     Ok(id)
 }
 
-pub fn relink(conn: &Connection, project: i64, path: &str) -> Result<(), String> {
+/// False requests confirmation before combining a forgotten folder's saved data.
+pub fn relink(conn: &Connection, project: i64, path: &str, combine: bool) -> Result<bool, String> {
+    use rusqlite::OptionalExtension;
     let dir = Path::new(path);
     if !dir.is_absolute() || !dir.is_dir() {
         return Err("Choose an existing project directory.".into());
@@ -58,7 +60,31 @@ pub fn relink(conn: &Connection, project: i64, path: &str) -> Result<(), String>
     {
         return Err("That folder belongs to a different project.".into());
     }
-    if conn
+    let tx = conn.unchecked_transaction().map_err(err)?;
+    let inactive = tx
+        .query_row("SELECT id FROM projects WHERE path=?1 AND active=0", [path], |r| {
+            r.get::<_, i64>(0)
+        })
+        .optional()
+        .map_err(err)?;
+    if let Some(old) = inactive {
+        if !combine && tx.prepare("SELECT 1 FROM project_assets WHERE project_id=?1 UNION ALL SELECT 1 FROM export_receipts WHERE project_id=?1").map_err(err)?.exists([old]).map_err(err)? {
+            return Ok(false);
+        }
+        tx.execute(
+            "INSERT OR IGNORE INTO project_assets SELECT ?1,asset_id FROM project_assets WHERE project_id=?2",
+            params![project, old],
+        )
+        .map_err(err)?;
+        tx.execute(
+            "UPDATE export_receipts SET project_id=?1 WHERE project_id=?2",
+            params![project, old],
+        )
+        .map_err(err)?;
+        tx.execute("DELETE FROM projects WHERE id=?1 AND active=0", [old])
+            .map_err(err)?;
+    }
+    if tx
         .execute(
             "UPDATE projects SET path=?2 WHERE id=?1 AND active=1",
             params![project, path],
@@ -68,7 +94,8 @@ pub fn relink(conn: &Connection, project: i64, path: &str) -> Result<(), String>
     {
         return Err("This project is no longer registered.".into());
     }
-    Ok(())
+    tx.commit().map_err(err)?;
+    Ok(true)
 }
 
 // Associate new exports with the most specific registered destination.
@@ -161,6 +188,27 @@ mod tests {
     use std::{fs, sync::Mutex};
 
     #[test]
+    fn inactive_history_is_combined_only_after_confirmation() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = db::open_memory();
+        let new = dir.path().join("new");
+        let original = dir.path().join("original");
+        fs::create_dir(&original).unwrap();
+        fs::create_dir(&new).unwrap();
+        let a = register(&conn, original.to_str().unwrap()).unwrap();
+        let b = register(&conn, new.to_str().unwrap()).unwrap();
+        for path in [&original, &new] {
+            receipts::record(&conn, 3, "image.png", path, Path::new("copy.png"), "digest").unwrap();
+        }
+        projects::forget(&conn, b).unwrap();
+        assert!(!relink(&conn, a, new.to_str().unwrap(), false).unwrap());
+        assert_eq!(projects::history(&conn, a, None).unwrap().len(), 1);
+        assert!(relink(&conn, a, new.to_str().unwrap(), true).unwrap());
+        assert_eq!(projects::history(&conn, a, None).unwrap().len(), 2);
+        assert_eq!(register(&conn, new.to_str().unwrap()).unwrap(), a);
+    }
+
+    #[test]
     fn two_projects_keep_distinct_edits_history_and_shortlists_through_move_and_backup() {
         let dir = tempfile::tempdir().unwrap();
         let base = dir.path();
@@ -192,8 +240,10 @@ mod tests {
         assert!(items(&conn, b, false).unwrap().is_empty());
         assert_eq!(items(&conn, b, true).unwrap().len(), 1);
         fs::rename(&first, &moved).unwrap();
-        assert!(relink(&conn, a, second.to_str().unwrap()).is_err());
-        relink(&conn, a, moved.to_str().unwrap()).unwrap();
+        assert!(relink(&conn, a, second.to_str().unwrap(), true).is_err());
+        let accidental = register(&conn, moved.to_str().unwrap()).unwrap();
+        projects::forget(&conn, accidental).unwrap();
+        assert!(relink(&conn, a, moved.to_str().unwrap(), false).unwrap());
         fs::write(moved.join("art/same.txt"), "local edit").unwrap();
         let backup = crate::backup::backup_to(&path, base).unwrap();
         let restored = Mutex::new(db::open(&backup).unwrap());

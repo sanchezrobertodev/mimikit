@@ -1,4 +1,6 @@
 {
+  "mergeProjects": "合并并重新连接",
+  "mergeProjectHint": "此文件夹已有项目数据。要合并候选清单与导出历史吗？文件不会移动。",
   "shortlist": "候选清单",
   "addShortlist": "加入候选清单",
   "removeShortlist": "从候选清单移除",

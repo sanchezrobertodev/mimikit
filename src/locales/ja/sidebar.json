@@ -1,4 +1,6 @@
 {
+  "mergeProjects": "統合して再接続",
+  "mergeProjectHint": "保存済みの候補と書き出し履歴を統合しますか？ファイルは移動しません。",
   "shortlist": "候補リスト",
   "addShortlist": "候補リストに追加",
   "removeShortlist": "候補リストから外す",
