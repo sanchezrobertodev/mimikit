@@ -1,4 +1,12 @@
 {
+  "shortlist": "Vorauswahl",
+  "addShortlist": "Zur Vorauswahl hinzufügen",
+  "removeShortlist": "Aus Vorauswahl entfernen",
+  "emptyShortlist": "Wähle in der Bibliothek Dateien und dann Vorauswahl.",
+  "lostSource": "Quelle nicht verfügbar",
+  "moveProject": "Verschobenes Projekt suchen",
+  "reviewExports": "Exportierte Dateien prüfen",
+  "history": "Verlauf",
   "checkFiles": "Mit Export vergleichen",
   "originalFile": "Original",
   "exportedFile": "Projektkopie",

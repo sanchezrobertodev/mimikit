@@ -1,9 +1,11 @@
 //! User-selected destinations are separate from library roots. Never crawl them.
-use crate::{db, err};
+pub mod workspace;
+use crate::db;
 use notify_debouncer_full::file_id::get_file_id;
 use rusqlite::{Connection, Result, params};
 use serde::Serialize;
 use std::path::Path;
+pub use workspace::register;
 
 pub const SCHEMA: &str = "
 CREATE TABLE projects(
@@ -18,7 +20,7 @@ pub struct Project {
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<Project>> {
-    conn.prepare("SELECT id,path FROM projects ORDER BY path COLLATE NOCASE")?
+    conn.prepare("SELECT id,path FROM projects WHERE active=1 ORDER BY path COLLATE NOCASE")?
         .query_map([], |r| {
             Ok(Project {
                 id: r.get(0)?,
@@ -28,24 +30,8 @@ pub fn list(conn: &Connection) -> Result<Vec<Project>> {
         .collect()
 }
 
-pub fn register(conn: &Connection, path: &str) -> std::result::Result<i64, String> {
-    let dir = Path::new(path);
-    if !dir.is_absolute() || !dir.is_dir() {
-        return Err("Choose an existing project directory.".into());
-    }
-    let identity = get_file_id(dir).map_err(err)?;
-    for project in list(conn).map_err(err)? {
-        if project.path == path || get_file_id(&project.path).is_ok_and(|id| id == identity) {
-            return Ok(project.id);
-        }
-    }
-    conn.execute("INSERT INTO projects(path) VALUES (?1)", [path])
-        .map_err(err)?;
-    Ok(conn.last_insert_rowid())
-}
-
 pub fn forget(conn: &Connection, id: i64) -> Result<()> {
-    conn.execute("DELETE FROM projects WHERE id=?1", [id])?;
+    conn.execute("UPDATE projects SET active=0 WHERE id=?1", [id])?;
     Ok(())
 }
 
@@ -55,17 +41,17 @@ pub struct Receipt {
     id: i64,
     source_id: i64,
     source_path: String,
+    destination: String,
     relative_path: String,
     fingerprint: String,
     copied_at: i64,
 }
 
-/// Show only exports targeted to this exact saved destination, including
-/// nested output paths. Source deletion does not erase historical receipts.
+/// Use the saved project association even after the destination moves.
 pub fn history(conn: &Connection, id: i64, before: Option<i64>) -> Result<Vec<Receipt>> {
     conn.prepare(
-        "SELECT e.id,e.source_id,e.source_path,e.relative_path,e.fingerprint,e.copied_at
-        FROM projects p JOIN export_receipts e ON e.destination=p.path
+        "SELECT e.id,e.source_id,e.source_path,e.project_path,e.fingerprint,e.copied_at,e.destination
+        FROM projects p JOIN export_receipts e ON e.project_id=p.id AND p.active=1
         WHERE p.id=?1 AND e.id < coalesce(?2,9223372036854775807) ORDER BY e.id DESC LIMIT 50",
     )?
     .query_map(params![id, before], |r| {
@@ -76,6 +62,7 @@ pub fn history(conn: &Connection, id: i64, before: Option<i64>) -> Result<Vec<Re
             relative_path: r.get(3)?,
             fingerprint: r.get(4)?,
             copied_at: r.get(5)?,
+            destination: r.get(6)?,
         })
     })?
     .collect()
@@ -158,8 +145,8 @@ fn compare_file(base: &Path, rel: &Path, digest: &str) -> Status {
 /// through its nullable link so a recycled source ID is never followed.
 pub fn compare(db: &std::sync::Mutex<Connection>, project: i64, receipt: i64) -> Result<Comparison> {
     let (dest, rel, digest, root, source) = db.lock().unwrap().query_row(
-        "SELECT p.path,e.relative_path,e.fingerprint,r.path,coalesce(a.missing_path,a.rel_path) FROM projects p
-        JOIN export_receipts e ON e.destination=p.path
+        "SELECT p.path,e.project_path,e.fingerprint,r.path,coalesce(a.missing_path,a.rel_path) FROM projects p
+        JOIN export_receipts e ON e.project_id=p.id AND p.active=1
         LEFT JOIN assets a ON a.id=e.asset_id LEFT JOIN roots r ON r.id=a.root_id
         WHERE p.id=?1 AND e.id=?2",
         params![project, receipt],

@@ -1,4 +1,12 @@
 {
+  "shortlist": "候选清单",
+  "addShortlist": "加入候选清单",
+  "removeShortlist": "从候选清单移除",
+  "emptyShortlist": "在资源库中选择文件，点击候选清单即可添加。",
+  "lostSource": "源文件不可用",
+  "moveProject": "定位已移动的项目",
+  "reviewExports": "检查已导出文件",
+  "history": "历史记录",
   "checkFiles": "与导出时比较",
   "originalFile": "源文件",
   "exportedFile": "项目副本",

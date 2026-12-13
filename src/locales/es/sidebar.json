@@ -1,4 +1,12 @@
 {
+  "shortlist": "Preselección",
+  "addShortlist": "Añadir a la preselección",
+  "removeShortlist": "Quitar de la preselección",
+  "emptyShortlist": "Selecciona recursos en la biblioteca y elige Preselección para añadirlos aquí.",
+  "lostSource": "Origen no disponible",
+  "moveProject": "Localizar proyecto movido",
+  "reviewExports": "Revisar archivos exportados",
+  "history": "Historial",
   "checkFiles": "Comparar con la exportación",
   "originalFile": "Original",
   "exportedFile": "Copia del proyecto",

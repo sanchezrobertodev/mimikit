@@ -1,4 +1,12 @@
 {
+  "shortlist": "Shortlist",
+  "addShortlist": "Add to shortlist",
+  "removeShortlist": "Remove from shortlist",
+  "emptyShortlist": "Select assets in the library and choose Shortlist to add them here.",
+  "lostSource": "Source unavailable",
+  "moveProject": "Locate moved project",
+  "reviewExports": "Review exported files",
+  "history": "History",
   "checkFiles": "Compare with export",
   "originalFile": "Original",
   "exportedFile": "Project copy",

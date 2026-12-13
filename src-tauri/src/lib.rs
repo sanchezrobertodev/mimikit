@@ -542,6 +542,29 @@ async fn register_project(app: AppHandle, path: String) -> Result<i64, String> {
 }
 
 #[tauri::command]
+async fn relink_project(app: AppHandle, project: i64, path: String) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::workspace::relink(&app.state::<AppState>().db.lock().unwrap(), project, &path)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn project_items(
+    state: State<'_, AppState>,
+    project: i64,
+    exports: bool,
+) -> Result<Vec<projects::workspace::Item>, String> {
+    with_db(&state, |c| projects::workspace::items(c, project, exports))
+}
+
+#[tauri::command]
+fn set_shortlist(state: State<'_, AppState>, project: i64, ids: Vec<i64>, add: bool) -> Result<(), String> {
+    projects::workspace::shortlist(&state.db.lock().unwrap(), project, &ids, add)
+}
+
+#[tauri::command]
 fn forget_project(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     with_db(&state, |c| projects::forget(c, id))
 }
@@ -1285,6 +1308,9 @@ pub fn run() {
             list_projects,
             register_project,
             forget_project,
+            relink_project,
+            project_items,
+            set_shortlist,
             project_history,
             compare_export,
             list_packs,

@@ -1,4 +1,12 @@
 {
+  "shortlist": "候補リスト",
+  "addShortlist": "候補リストに追加",
+  "removeShortlist": "候補リストから外す",
+  "emptyShortlist": "ライブラリで素材を選択し、候補リストを押して追加します。",
+  "lostSource": "元ファイルが利用できません",
+  "moveProject": "移動したプロジェクトを指定",
+  "reviewExports": "書き出したファイルを確認",
+  "history": "履歴",
   "checkFiles": "書き出し時と比較",
   "originalFile": "元ファイル",
   "exportedFile": "プロジェクトのコピー",

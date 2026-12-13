@@ -225,6 +225,11 @@ pub fn consolidate(
 
 /// Transfer compatible edits and relationships before deleting the source row.
 fn merge_and_forget(conn: &Connection, keep: i64, remove: i64) -> Result<()> {
+    conn.execute("INSERT OR IGNORE INTO project_assets(project_id,asset_id) SELECT project_id,?1 FROM project_assets WHERE asset_id=?2",params![keep,remove])?;
+    conn.execute(
+        "UPDATE export_receipts SET asset_id=?1 WHERE asset_id=?2",
+        params![keep, remove],
+    )?;
     conn.execute(
         "INSERT OR IGNORE INTO pack_assets(pack_id,asset_id) SELECT pack_id,?1 FROM pack_assets WHERE asset_id=?2",
         params![keep, remove],
