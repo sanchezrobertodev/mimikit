@@ -57,4 +57,52 @@ In an isolated Windows WebView2 profile, load 100,000 offline PNG records across
 
 With the production frontend and CPU profiling on, the median of six direction changes fell from 298.2 to 29.5 ms. The median of six chip changes fell from 329.3 to 15.9 ms. Timings span the click through the second animation frame. Searching for `sprite_134` returned 111 matches starting with `sprite_134.png`, `sprite_1340.png` and `sprite_1341.png`. These measurements exclude scan time and thumbnail generation.
 
+### Memory during library updates
+
+Use the updated `scripts/bench-library.mjs` on both revisions. Run each command in a separate Node process. The earlier fresh-array test kept filenames in the same positions. A new array alone no longer forces a rebuild.
+
+```sh
+node --experimental-strip-types scripts/bench-library.mjs --stress
+node --experimental-strip-types scripts/bench-library.mjs --stress --refresh
+node --experimental-strip-types scripts/bench-library.mjs --mixed --refresh
+```
+
+The default rebuild swaps two entries between samples. With `--refresh`, a rating change replaces a row and the array while every filename stays in place. Both paths check the identity and order of every returned row. A repeat sorts the same input again.
+
+These Windows x64 measurements compare the merged sorting PR (`97b2768`) against the new code on Node 24.14.0. Peak RSS includes the entire Node run, including filtering and 20 smart collections. The two 500k fixtures use numbered files.
+
+| Workload | Peak MiB before | Peak MiB after |
+| --- | ---: | ---: |
+| 500k reordered | 740 | 592 |
+| 500k metadata refresh | 736 | 534 |
+| 100k mixed metadata refresh | 304 | 276 |
+
+I also alternated revisions in one process, reversing which ran first each round. Each round changed the position of two files, sorted that array a second time, then replaced one row without changing its name. The table shows median / p95 in milliseconds for 20 rounds after warmup on 500,000 files. Timing varies with system load.
+
+| Action | Before | After |
+| --- | ---: | ---: |
+| Rebuild after reordering | 460.8 / 498.4 | 480.7 / 535.9 |
+| Repeat on the same array | 48.4 / 62.8 | 37.8 / 45.5 |
+| Replace one row after a rating change | 482.0 / 571.9 | 35.1 / 44.4 |
+
+Reusing the buffers reduced peak memory. A full reorder still requires sorting and took about 4% longer in this comparison.
+
+### Storage and first interaction
+
+Run the following ignored test explicitly to create 10,000 temporary 16×16 PNGs in 20 folders. It measures 20 fresh databases, each followed by an unchanged rescan. Files are reused, so the filesystem cache may be warm. Generating files and opening the database are outside the timed section.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib scan::bench::scan_fixture_bench -- --exact --ignored --nocapture
+```
+
+| Windows x64, release build | Median | p95 |
+| --- | ---: | ---: |
+| First committed assets | 39.8 ms | 54.2 ms |
+| Full initial scan | 1,716 ms | 1,946 ms |
+| Unchanged rescan | 174 ms | 218 ms |
+
+The first commit is the first callback with changed IDs. It excludes IPC and rendering. To measure the grid separately, use the offline 100k profile above and set Library as the start view, with ungrouped cards. In WebView2, alternate production frontend builds on the same debug Tauri host. After one warmup per build, time ten page reloads per build from navigation to the frame after the first visible card, then Ctrl-click the card and wait for its selected state.
+
+The median time to a visible grid was 2,795 ms before and 2,770 ms after. First selection took 2,806 ms and 2,783 ms from navigation respectively. The difference is small compared with run-to-run variation. WebView2 resource timing for the `list_assets` request alone had a median duration of 2,079 ms after the change. Profile that request on a release build before drawing conclusions about installed app startup. These reloads exclude process launch, disk scans and thumbnail decoding.
+
 A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.
