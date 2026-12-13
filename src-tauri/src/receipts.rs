@@ -41,8 +41,22 @@ pub fn record(
     Ok(())
 }
 
-#[derive(Default)]
-pub struct Jobs(Mutex<HashMap<String, Arc<AtomicBool>>>);
+#[derive(Default, Clone)]
+pub struct Jobs(Arc<Mutex<HashMap<String, Arc<AtomicBool>>>>);
+
+pub struct Job {
+    jobs: Jobs,
+    token: Option<String>,
+    pub cancel: Arc<AtomicBool>,
+}
+
+impl Drop for Job {
+    fn drop(&mut self) {
+        if let Some(key) = &self.token {
+            self.jobs.0.lock().unwrap().remove(key);
+        }
+    }
+}
 
 impl Jobs {
     pub fn cancel(&self, token: &str) {
@@ -51,18 +65,20 @@ impl Jobs {
         }
     }
 
-    pub fn run<T>(&self, token: Option<&str>, f: impl FnOnce(&AtomicBool) -> Result<T, String>) -> Result<T, String> {
-        let flag = Arc::new(AtomicBool::new(false));
-        let Some(key) = token else { return f(&flag) };
-        {
+    /// Register before queueing blocking work, even if every worker is busy.
+    pub fn start(&self, token: Option<&str>) -> Result<Job, String> {
+        let cancel = Arc::new(AtomicBool::new(false));
+        if let Some(key) = token {
             let mut jobs = self.0.lock().unwrap();
             if jobs.contains_key(key) {
                 return Err("This copy is already running.".into());
             }
-            jobs.insert(key.into(), flag.clone());
+            jobs.insert(key.into(), cancel.clone());
         }
-        let result = f(&flag);
-        self.0.lock().unwrap().remove(key);
-        result
+        Ok(Job {
+            jobs: self.clone(),
+            token: token.map(str::to_owned),
+            cancel,
+        })
     }
 }

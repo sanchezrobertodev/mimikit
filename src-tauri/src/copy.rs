@@ -522,19 +522,18 @@ mod receipt_tests {
             }
         }
         let jobs = receipts::Jobs::default();
-        jobs.run(Some("job"), |flag| {
-            assert!(transfer(&mut &b"test"[..], &mut Full, flag).is_err());
-            jobs.cancel("job");
+        let queued = jobs.start(Some("job")).unwrap();
+        assert!(jobs.start(Some("job")).is_err());
+        jobs.cancel("job");
+        std::thread::spawn(move || {
             let mut data = Vec::new();
-            assert!(transfer(&mut &b"test"[..], &mut data, flag).is_err());
+            assert!(transfer(&mut &b"test"[..], &mut data, &queued.cancel).is_err());
             assert!(data.is_empty());
-            Ok(())
         })
+        .join()
         .unwrap();
-        jobs.run(Some("job"), |flag| {
-            assert!(!flag.load(Ordering::Acquire));
-            Ok(())
-        })
-        .unwrap();
+        let retry = jobs.start(Some("job")).unwrap();
+        assert!(!retry.cancel.load(Ordering::Acquire));
+        assert!(transfer(&mut &b"test"[..], &mut Full, &retry.cancel).is_err());
     }
 }
