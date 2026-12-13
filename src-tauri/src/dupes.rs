@@ -202,17 +202,23 @@ pub fn consolidate(
         verify(kept)?;
         verify(copy)?;
         journal::begin(conn, kept, copy, digest).map_err(err)?;
-        let tx = conn.transaction().map_err(err)?;
-        // Stage the entire merge first so SQL failures cannot trash the file.
-        merge_and_forget(&tx, kept.id, copy.id).map_err(err)?;
-        if let Err(e) = verify(kept).and_then(|_| verify(copy)).and_then(|_| trash(copy)) {
-            tx.rollback().map_err(err)?;
+        let outcome = (|| {
+            let tx = conn.transaction().map_err(err)?;
+            // Stage the entire merge first so SQL failures cannot trash the file.
+            merge_and_forget(&tx, kept.id, copy.id).map_err(err)?;
+            verify(kept)?;
+            verify(copy)?;
+            trash(copy)?;
+            tx.commit().map_err(err)
+        })();
+        // On any failure the transaction has already rolled back. An intact
+        // original can be retried immediately. Otherwise retain crash recovery.
+        if let Err(e) = outcome {
             if Path::new(&copy.path).exists() {
                 journal::clear(conn, copy.id).map_err(err)?;
             }
             return Err(e);
         }
-        tx.commit().map_err(err)?;
     }
     Ok(copies.len())
 }
@@ -277,6 +283,42 @@ mod tests {
     use super::*;
     use crate::{db, scan};
     use std::fs;
+
+    #[test]
+    fn failed_staging_can_be_retried_without_restarting() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        for name in ["a.png", "b.png"] {
+            fs::write(root.join(name), "same").unwrap();
+        }
+        let mut conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.display().to_string()])
+            .unwrap();
+        scan::tests::scan(&mut conn, 1, root);
+        let keep = db::asset(&conn, 1).unwrap();
+        let copies = [db::asset(&conn, 2).unwrap()];
+        let digest = hash_file(Path::new(&keep.path)).unwrap();
+        db::set_note(&conn, 2, "transferred").unwrap();
+        conn.execute_batch(
+            "CREATE TEMP TRIGGER reject_merge BEFORE DELETE ON assets
+            BEGIN SELECT RAISE(ABORT, 'cannot stage'); END;",
+        )
+        .unwrap();
+        let failure = consolidate(&mut conn, &keep, &copies, &digest, |_| panic!("trash before staging")).unwrap_err();
+        assert!(failure.contains("cannot stage"));
+        assert!(
+            !conn
+                .prepare("SELECT 1 FROM pending_duplicates")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        assert!(Path::new(&copies[0].path).exists());
+        assert!(!db::notes(&conn).unwrap().contains_key(&1));
+        conn.execute_batch("DROP TRIGGER reject_merge").unwrap();
+        assert_eq!(consolidate(&mut conn, &keep, &copies, &digest, |_| Ok(())).unwrap(), 1);
+        assert_eq!(db::notes(&conn).unwrap()[&1], "transferred");
+    }
 
     #[test]
     fn interrupted_cleanup_recovers_once_without_moving_another_file() {
