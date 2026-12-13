@@ -138,6 +138,8 @@ const MIGRATIONS: &[&[&str]] = &[
     &[crate::rights::SCHEMA],
     &[crate::receipts::SCHEMA],
     &[crate::dupes::journal::SCHEMA],
+    &[crate::projects::SCHEMA],
+    &[crate::projects::workspace::SCHEMA],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -164,6 +166,9 @@ pub fn validate(conn: &Connection) -> Result<()> {
     conn.prepare("SELECT pack_id,asset_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size FROM licenses LIMIT 0")?;
     conn.prepare("SELECT id,asset_id,source_id,source_path,destination,relative_path,fingerprint,copied_at FROM export_receipts LIMIT 0")?;
     conn.prepare("SELECT keep_id,remove_id,keep_path,remove_path,fingerprint FROM pending_duplicates LIMIT 0")?;
+    conn.prepare("SELECT id,path,active FROM projects LIMIT 0")?;
+    conn.prepare("SELECT project_id,asset_id FROM project_assets LIMIT 0")?;
+    conn.prepare("SELECT project_id,project_path FROM export_receipts LIMIT 0")?;
     notes(conn)?;
     collections(conn)?;
     ignored_folders(conn)?;

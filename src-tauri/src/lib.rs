@@ -12,6 +12,7 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+mod projects;
 mod receipts;
 mod rights;
 mod scan;
@@ -526,6 +527,72 @@ fn save_license(state: State<'_, AppState>, record: rights::Record, clear: bool)
 #[tauri::command]
 fn write_credits(dir: String, markdown: bool, contents: String) -> Result<String, String> {
     rights::write(Path::new(&dir), markdown, &contents)
+}
+
+#[tauri::command]
+fn list_projects(state: State<'_, AppState>) -> Result<Vec<projects::Project>, String> {
+    with_db(&state, projects::list)
+}
+
+#[tauri::command]
+async fn register_project(app: AppHandle, path: String) -> Result<i64, String> {
+    tauri::async_runtime::spawn_blocking(move || projects::register(&app.state::<AppState>().db.lock().unwrap(), &path))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+async fn relink_project(app: AppHandle, project: i64, path: String, combine: Option<bool>) -> Result<bool, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::workspace::relink(
+            &app.state::<AppState>().db.lock().unwrap(),
+            project,
+            &path,
+            combine.unwrap_or(false),
+        )
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn project_items(
+    state: State<'_, AppState>,
+    project: i64,
+    exports: bool,
+) -> Result<Vec<projects::workspace::Item>, String> {
+    with_db(&state, |c| projects::workspace::items(c, project, exports))
+}
+
+#[tauri::command]
+fn set_shortlist(state: State<'_, AppState>, project: i64, ids: Vec<i64>, add: bool) -> Result<(), String> {
+    projects::workspace::shortlist(&state.db.lock().unwrap(), project, &ids, add)
+}
+
+#[tauri::command]
+fn forget_project(state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    with_db(&state, |c| projects::forget(c, id))
+}
+
+#[tauri::command]
+async fn check_godot(app: AppHandle, project: i64) -> Result<projects::godot::Evidence, String> {
+    tauri::async_runtime::spawn_blocking(move || projects::godot::check(&app.state::<AppState>().db, project))
+        .await
+        .map_err(err)?
+}
+
+#[tauri::command]
+async fn compare_export(app: AppHandle, project: i64, receipt: i64) -> Result<projects::Comparison, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        projects::compare(&app.state::<AppState>().db, project, receipt).map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn project_history(state: State<'_, AppState>, id: i64, before: Option<i64>) -> Result<Vec<projects::Receipt>, String> {
+    with_db(&state, |c| projects::history(c, id, before))
 }
 
 #[tauri::command]
@@ -1250,6 +1317,15 @@ pub fn run() {
             list_licenses,
             save_license,
             write_credits,
+            list_projects,
+            register_project,
+            forget_project,
+            relink_project,
+            project_items,
+            set_shortlist,
+            project_history,
+            compare_export,
+            check_godot,
             list_packs,
             create_pack,
             update_pack,

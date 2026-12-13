@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState } from "react";
-import { api, errorText, type CopyPlan } from "../api";
+import { api, errorText, type CopyPlan, type Project } from "../api";
 import { bytes } from "../lib/fmt";
+import { rootLabel } from "../lib/format";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
 import type { Asset } from "../types";
@@ -13,12 +14,13 @@ function previewCredits(plan: CopyPlan) {
 
 interface Props {
   selected: Asset[];
+  destination?: string;
   visible?: Asset[];
   all?: Asset[];
   close: () => void;
 }
 
-export function CopyDialog({ selected, visible, all, close }: Props) {
+export function CopyDialog({ selected, destination, visible, all, close }: Props) {
   // Freeze membership while scans, smart collection rules and filters keep updating in the background.
   const [choices] = useState(() => {
     const options = [{ title: t("peek.selected", { count: selected.length }), items: selected }];
@@ -35,7 +37,8 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
   const [includeCredits, setIncludeCredits] = useState(false);
   const [credits, setCredits] = useState<string>();
   const wantsCredits = models && includeCredits;
-  const [dest, setDest] = useState("");
+  const [dest, setDest] = useState(destination ?? "");
+  const [projects, setProjects] = useState<Project[]>([]);
   const [tree, setTree] = useState(false);
   const [plan, setPlan] = useState<CopyPlan | null>(null);
   const [limit, setLimit] = useState(100);
@@ -66,14 +69,21 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
     return () => { live = false; };
   }, [plan, wantsCredits]);
 
+  useEffect(() => {
+    let live = true;
+    api.listProjects().then((rows) => live && setProjects(rows), (e) => live && setError(errorText(e)));
+    return () => { live = false; };
+  }, []);
+
+  const choose = (path: string) => {
+    reset();
+    setDest(path);
+    setRevision((r) => r + 1);
+  };
   const pick = async () => {
     try {
       const path = await api.pickFolder(t("store.copyTo", { name: title }));
-      if (path) {
-        reset();
-        setDest(path);
-        setRevision((r) => r + 1);
-      }
+      if (path) choose(path);
     } catch (e) {
       setError(errorText(e));
     }
@@ -138,6 +148,16 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
           <input type="checkbox" checked={includeCredits} onChange={() => { setError(""); setIncludeCredits(!includeCredits); }} />
           {t("sidebar.credits")} · Markdown
         </label>}
+        {projects.length > 0 && (
+          <label className="flex min-w-0 items-center gap-3">
+            <span className="shrink-0">{t("sidebar.projectDestination")}</span>
+            <select className="min-w-0 flex-1 truncate rounded-lg border border-line bg-bg px-2 py-1.5"
+              value={projects.find((p) => p.path === dest)?.path ?? ""} onChange={(e) => choose(e.target.value)}>
+              <option value="">—</option>
+              {projects.map((p) => <option key={p.id} value={p.path} title={p.path}>{rootLabel(projects, p.id) || p.path}</option>)}
+            </select>
+          </label>
+        )}
         <div className="flex items-center gap-3">
           <Button data-autofocus onClick={pick}>{t("viewers.export.chooseFolder")}</Button>
           <span title={dest} className="truncate font-mono text-xs">{dest}</span>

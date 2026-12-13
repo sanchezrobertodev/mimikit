@@ -369,7 +369,7 @@ export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAsset
               </Button>
               <Button
                 variant="danger"
-                disabled={!result?.check || result.check.gridConflict}
+                disabled={!result?.check || result.check.gridConflict || result.check.protected}
                 onClick={() => {
                   setConfirming(null);
                   void trashDuplicates(confirming.keep.id, confirming.remove.map((a) => a.id));
@@ -390,6 +390,7 @@ export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAsset
           <div className="mt-3 space-y-2 text-sm" aria-live="polite">
             {!result && <p>{t("duplicatesView.checkingUses")}</p>}
             {result?.error && <p role="alert">{result.error}</p>}
+            {result?.check?.protected && <p role="alert" className="font-medium text-danger">{t("sidebar.projectGuard")}</p>}
             {result?.check?.gridConflict && <p role="alert" className="font-medium text-danger">{t("duplicatesView.gridConflict")}</p>}
             {!!result?.check?.references.length && <>
               <p className="font-medium text-fg">{t("duplicatesView.inUse")}</p>

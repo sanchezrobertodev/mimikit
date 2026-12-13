@@ -133,7 +133,7 @@ export function CreditsButton({ items, collection }: { items: Asset[]; collectio
   </>;
 }
 
-function Preview({ items, close }: { items: Asset[]; close: () => void }) {
+export function Preview({ items, close }: { items: Pick<Asset, "id" | "relPath">[]; close: () => void }) {
   const [data, setData] = useState<Awaited<ReturnType<typeof loadRecords>>>();
   const [markdown, setMarkdown] = useState(true);
   const [busy, setBusy] = useState(false);
