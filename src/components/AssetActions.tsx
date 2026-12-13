@@ -1,4 +1,4 @@
-import { Copy, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
+import { Copy, Bookmark, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -7,10 +7,11 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { CollectionChecks, revealAsset, TagEditor } from "./Peek";
 import { CopyDialog } from "./CopyDialog";
+import { Projects } from "./Projects";
 import { Button, focusAssets, IconButton, Modal } from "./ui";
 
 type Position = { x: number; y: number };
-type Editor = "tags" | "collections" | "copy";
+type Editor = "tags" | "collections" | "copy" | "project";
 
 /** Keep the menu inside the window, including after a right click on the bottom row. */
 function Menu({ at, close, children }: { at: Position; close: () => void; children: ReactNode }) {
@@ -70,6 +71,7 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
       run: () => void useStore.getState().setFavorite(ids, !all) },
     { icon: Tags, label: t("peek.tags.label"), run: () => setEditor("tags") },
     { icon: Layers, label: t("peek.collections.label"), run: () => setEditor("collections") },
+    { icon: Bookmark, label: t("sidebar.shortlist"), run: () => setEditor("project") },
     { icon: Copy, label: t("assetBrowser.copy"), run: () => setEditor("copy") },
   ];
   const buttons = (popup: boolean) => actions.map(({ icon: Icon, label, run }) => (
@@ -128,7 +130,8 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
         </Menu>
       )}
       {editor === "copy" && <CopyDialog selected={selected} close={() => setEditor(null)} />}
-      {editor && editor !== "copy" && ids.length > 0 && (
+      {editor === "project" && <Projects selection={selected} close={() => setEditor(null)} />}
+      {editor && editor !== "project" && editor !== "copy" && ids.length > 0 && (
         <Modal title={count} onClose={() => setEditor(null)}>
           {editor === "tags" ? <TagEditor items={selected} /> : <CollectionChecks items={selected} />}
         </Modal>

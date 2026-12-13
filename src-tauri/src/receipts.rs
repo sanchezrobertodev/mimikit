@@ -33,10 +33,11 @@ pub fn record(
     rel: &Path,
     digest: &str,
 ) -> rusqlite::Result<()> {
+    let (project, project_path) = crate::projects::workspace::binding(conn, dest, rel)?.unzip();
     conn.execute(
-        "INSERT INTO export_receipts(asset_id,source_id,source_path,destination,relative_path,fingerprint)
-        VALUES((SELECT id FROM assets WHERE id=?1),?1,?2,?3,?4,?5)",
-        params![source_id, source, dest.to_string_lossy(), rel.to_string_lossy(), digest],
+        "INSERT INTO export_receipts(asset_id,source_id,source_path,destination,relative_path,fingerprint,project_id,project_path)
+        VALUES((SELECT id FROM assets WHERE id=?1),?1,?2,?3,?4,?5,?6,?7)",
+        params![source_id, source, dest.to_string_lossy(), rel.to_string_lossy(), digest,project,project_path],
     )?;
     Ok(())
 }

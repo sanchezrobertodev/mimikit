@@ -14,12 +14,13 @@ function previewCredits(plan: CopyPlan) {
 
 interface Props {
   selected: Asset[];
+  destination?: string;
   visible?: Asset[];
   all?: Asset[];
   close: () => void;
 }
 
-export function CopyDialog({ selected, visible, all, close }: Props) {
+export function CopyDialog({ selected, destination, visible, all, close }: Props) {
   // Freeze membership while scans, smart collection rules and filters keep updating in the background.
   const [choices] = useState(() => {
     const options = [{ title: t("peek.selected", { count: selected.length }), items: selected }];
@@ -36,7 +37,7 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
   const [includeCredits, setIncludeCredits] = useState(false);
   const [credits, setCredits] = useState<string>();
   const wantsCredits = models && includeCredits;
-  const [dest, setDest] = useState("");
+  const [dest, setDest] = useState(destination ?? "");
   const [projects, setProjects] = useState<Project[]>([]);
   const [tree, setTree] = useState(false);
   const [plan, setPlan] = useState<CopyPlan | null>(null);

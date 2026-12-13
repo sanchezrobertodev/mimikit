@@ -1,6 +1,11 @@
 import { useEffect, useState } from "react";
 import { FolderPlus, ShieldCheck } from "lucide-react";
-import { api, errorText, type Project, type ProjectReceipt } from "../api";
+import { api, errorText, type Project, type ProjectItem, type ProjectReceipt } from "../api";
+import type { Asset } from "../types";
+import { useStore } from "../store";
+import { CopyDialog } from "./CopyDialog";
+import { Preview } from "./Credits";
+import { ProjectList } from "./ProjectList";
 import { baseName } from "../lib/format";
 import { t } from "../lib/i18n";
 import { Button, Modal } from "./ui";
@@ -67,7 +72,7 @@ function History({ project }: { project: Project }) {
             </div>
             <details className="mt-1 text-xs text-muted">
               <summary className="cursor-pointer break-all">#{row.sourceId} · {baseName(row.sourcePath)} · BLAKE3 {row.fingerprint.slice(0, 10)}…</summary>
-              <p className="mt-1 select-text break-all">{row.sourcePath}</p>
+              <p className="mt-1 select-text break-all">{row.sourcePath} → {row.destination}</p>
               <code className="select-text break-all">{row.fingerprint}</code>
               <Compare project={project.id} receipt={row.id} />
             </details>
@@ -80,7 +85,14 @@ function History({ project }: { project: Project }) {
   );
 }
 
-export function Projects({ close }: { close: () => void }) {
+export function Projects({ selection, close }: { selection?: Asset[]; close: () => void }) {
+  const [mergePath, setMergePath] = useState("");
+  const [targets] = useState(() => selection?.map((a) => a.id) ?? []);
+  const [section, setSection] = useState<"history" | "shortlist" | "reviewExports">(targets.length ? "shortlist" : "history");
+  const [revision, setRevision] = useState(0);
+  const refresh = () => setRevision((n) => n + 1);
+  const [preview, setPreview] = useState<ProjectItem[]>();
+  const [copying, setCopying] = useState<Asset[]>();
   const [items, setItems] = useState<Project[]>([]);
   const [selected, setSelected] = useState<number>();
   const [busy, setBusy] = useState(true);
@@ -94,15 +106,20 @@ export function Projects({ close }: { close: () => void }) {
     );
     return () => { active = false; };
   }, []);
-  const update = async (remove?: Project) => {
+  const update = async (action: "add" | "forget" | "move" | "shortlist") => {
     setBusy(true);
     setError("");
     try {
-      if (remove) await api.forgetProject(remove.id);
-      else {
-        const path = await api.pickFolder(t("sidebar.addProject"));
+      if (action === "forget") await api.forgetProject(current.id);
+      else if (action === "shortlist") {
+        await api.setShortlist(current.id, targets, true);
+        setSection("shortlist");
+        refresh();
+      } else {
+        const path = await api.pickFolder(t(action === "add" ? "sidebar.addProject" : "sidebar.moveProject"));
         if (!path) return;
-        setSelected(await api.registerProject(path));
+        if (action === "add") setSelected(await api.registerProject(path));
+        else if (!await api.relinkProject(current.id, path)) setMergePath(path);
       }
       setItems(await api.listProjects());
     } catch (e) {
@@ -111,18 +128,44 @@ export function Projects({ close }: { close: () => void }) {
       setBusy(false);
     }
   };
+  if (mergePath && current) return (
+    <Modal title={t("sidebar.moveProject")} onClose={() => !busy && setMergePath("")}
+      footer={<>
+        <Button data-autofocus disabled={busy} onClick={() => setMergePath("")}>{t("sidebar.cancel")}</Button>
+        <Button variant="accent" disabled={busy} onClick={async () => {
+          setBusy(true);
+          try {
+            await api.relinkProject(current.id, mergePath, true);
+            setItems(await api.listProjects());
+          } catch (e) {
+            setError(errorText(e));
+          } finally {
+            setBusy(false);
+            setMergePath("");
+          }
+        }}>{t("sidebar.mergeProjects")}</Button>
+      </>}>
+      <p>{t("sidebar.mergeProjectHint")}</p>
+      <p className="mt-2 break-all">{current.path} → {mergePath}</p>
+    </Modal>
+  );
+  if (preview) return <Preview items={preview.map((item) => ({
+    id: item.assetId ?? -1, relPath: item.path.replaceAll("\\", "/"),
+  }))} close={() => setPreview(undefined)} />;
+  if (copying && current) return <CopyDialog selected={copying} destination={current.path}
+    close={() => { setCopying(undefined); setSection("history"); }} />;
   return (
-    <Modal wide title={t("sidebar.projects")} onClose={close}>
+    <Modal wide title={t("sidebar.projects")} onClose={() => !busy && close()}>
       <div className="space-y-4">
         <p className="leading-relaxed">{t("sidebar.projectHint")}</p>
-        <Button data-autofocus variant="accent" disabled={busy} onClick={() => void update()}>
+        <Button data-autofocus variant={current ? "outline" : "accent"} disabled={busy} onClick={() => void update("add")}>
           <FolderPlus className="size-4" />{t("sidebar.addProject")}
         </Button>
         {error && <p role="alert" className="text-danger">{error}</p>}
         {current && <>
           <div className="space-y-1">
             {items.map((project) => (
-              <button key={project.id} aria-pressed={project.id === current.id} onClick={() => setSelected(project.id)}
+              <button key={project.id} disabled={busy} aria-pressed={project.id === current.id} onClick={() => setSelected(project.id)}
                 className="flex w-full items-center gap-3 rounded-lg border border-line p-3 text-left hover:bg-hover aria-pressed:bg-active">
                 <ShieldCheck className="size-4 shrink-0 text-accent" />
                 <span className="min-w-0"><span className="font-medium text-fg">{baseName(project.path)}</span>
@@ -131,8 +174,26 @@ export function Projects({ close }: { close: () => void }) {
               </button>
             ))}
           </div>
-          <Button disabled={busy} onClick={() => void update(current)}>{t("sidebar.forgetProject", {name:baseName(current.path)})}</Button>
-          <History key={current.id} project={current} />
+          <div className="flex flex-wrap gap-2">
+            {!!targets.length && <Button variant="accent" disabled={busy} onClick={() => void update("shortlist")}>
+              {t("sidebar.addShortlist")} · {targets.length}
+            </Button>}
+            <Button size="sm" disabled={busy} onClick={() => void update("move")}>{t("sidebar.moveProject")}</Button>
+            <Button size="sm" disabled={busy} onClick={() => void update("forget")}>{t("sidebar.forgetProject", {name:baseName(current.path)})}</Button>
+          </div>
+          <div className="flex flex-wrap gap-1 border-t border-line pt-3">
+            {(["history", "shortlist", "reviewExports"] as const).map((tab) =>
+              <Button key={tab} size="sm" variant={section === tab ? "invert" : "ghost"} aria-pressed={section === tab}
+                onClick={() => setSection(tab)}>{t(`sidebar.${tab}`)}</Button>)}
+          </div>
+          {section === "history" ? <History key={current.path} project={current} /> :
+            <ProjectList key={current.id + section} project={current} exports={section === "reviewExports"} revision={revision}
+              refresh={refresh} review={setPreview} copy={(rows) => {
+                const ids = new Set(rows.map((r) => r.assetId));
+                const assets = useStore.getState().assets.filter((a) => ids.has(a.id));
+                if (assets.length !== ids.size) return setError(t("sidebar.lostSource"));
+                setCopying(assets);
+              }} />}
         </>}
       </div>
     </Modal>
