@@ -10,11 +10,19 @@ Confirm that one test ran. The fixture starts with the unversioned v0.16.0 table
 
 ## Automated desktop checks
 
-Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions and skips signing and publishing.
+Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions, disposable signing keys and no release credentials.
 
 For a local run, use a disposable desktop account. Run `npm ci`, `npm run build` and `node scripts/validate-desktop.mjs` from the repository root. On headless Linux use `xvfb-run -a dbus-run-session -- node scripts/validate-desktop.mjs` for the last step. The script rebuilds the debug binary with a unique app identifier and a temporary loopback URL. It leaves the test profile and fixture for inspection. Rebuild normally before using the debug binary again.
 
-The check selects a card, exports a model to two projects, checks keyboard focus around collapsed receipts and verifies the exported files byte for byte. It restarts with a staged backup and the source offline, reconnects a moved project and compares both copies. The following checks also cover interactions outside the automated run.
+The check selects a card, exports a model to two projects and verifies the files byte for byte. It exercises focus in Projects and Credits with the high contrast theme and the reduced-motion CSS rule active. It cancels a 192 MiB copy after data reaches disk and retries the same preview. After an offline restore it reconnects a moved project, compares both copies, loads both models with the viewer's loader, checks texture dimensions and duplicate protection, then reconnects the source.
+
+## Installed updates on disposable runners
+
+The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice as synthetic versions 0.99.0 and 1.0.0. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
+
+The runner installs the NSIS package, copies the app from its DMG or launches the AppImage. The Debian package is installed separately to check that updates remain with the package manager. The other packages must reject an invalid download and accept the signed bundle on retry. The restarted application must show the newer version, retain a test note and report that it is current.
+
+These checks use debug packages and the runner's native architecture. Before publishing, verify the final release artifacts, production feed entries and signing identity separately. Also check native input, rendering and OS accessibility settings on physical displays.
 
 ## Desktop checks
 
