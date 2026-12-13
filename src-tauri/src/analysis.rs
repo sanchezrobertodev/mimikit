@@ -981,7 +981,7 @@ mod tests {
         let db = Mutex::new(conn);
         // Cancelled after two images: from then on the gate lets nothing through.
         let allowed = AtomicUsize::new(2);
-        let gate = || allowed.fetch_update(SeqCst, SeqCst, |n| n.checked_sub(1)).ok();
+        let gate = || allowed.try_update(SeqCst, SeqCst, |n| n.checked_sub(1)).ok();
         let mut reported = 0;
         analyse_and_store(&db, &work, 1, &thumbs_dir, gate, |_, colors| reported += colors.len()).unwrap();
         assert_eq!(reported, 2);

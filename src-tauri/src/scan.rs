@@ -91,7 +91,7 @@ fn seen_now() -> i64 {
     let now = std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as i64);
-    let last = LAST_SEEN.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(now.max(l + 1)));
+    let last = LAST_SEEN.try_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(now.max(l + 1)));
     now.max(last.unwrap() + 1)
 }
 
