@@ -743,7 +743,8 @@ fn set_duplicate_ignored(state: State<'_, AppState>, hash: String, ignored: bool
 /// The one command that changes files: moves copies of `keep` to the OS trash (restorable there), after
 /// re-checking byte for byte that they are still identical, and moves their tags, favorite and collections to `keep`.
 #[tauri::command]
-async fn trash_duplicates(state: State<'_, AppState>, keep: i64, remove: Vec<i64>) -> Result<usize, String> {
+async fn trash_duplicates(app: AppHandle, keep: i64, remove: Vec<i64>) -> Result<usize, String> {
+    let state = app.state::<AppState>();
     let kept = asset(&state, keep)?;
     let mut copies = remove
         .iter()
@@ -751,17 +752,16 @@ async fn trash_duplicates(state: State<'_, AppState>, keep: i64, remove: Vec<i64
         .collect::<Result<Vec<_>, _>>()?;
     let paths: Vec<(i64, PathBuf)> = copies.iter().map(|a| (a.id, PathBuf::from(&a.path))).collect();
     let keep_path = PathBuf::from(&kept.path);
-    let ids = tauri::async_runtime::spawn_blocking(move || dupes::trashable((keep, &keep_path), &paths))
-        .await
-        .map_err(err)??;
-    copies.retain(|a| ids.contains(&a.id));
-    let mut done = 0;
-    for copy in &copies {
-        trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))?;
-        with_db(&state, |c| dupes::merge_and_forget(c, keep, copy.id))?;
-        done += 1;
-    }
-    Ok(done)
+    tauri::async_runtime::spawn_blocking(move || {
+        let ids = dupes::trashable((keep, &keep_path), &paths)?;
+        copies.retain(|a| ids.contains(&a.id));
+        let state = app.state::<AppState>();
+        dupes::consolidate(&mut state.db.lock().unwrap(), &kept, &copies, |copy| {
+            trash::delete(&copy.path).map_err(|e| format!("Couldn't move {} to the trash: {e}", copy.name))
+        })
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
