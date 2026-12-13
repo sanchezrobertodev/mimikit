@@ -244,6 +244,9 @@ pub fn reclassify(conn: &Connection) -> Result<()> {
 }
 
 #[cfg(test)]
+mod workflow;
+
+#[cfg(test)]
 pub fn open_memory() -> Connection {
     open(Path::new(":memory:")).unwrap()
 }
