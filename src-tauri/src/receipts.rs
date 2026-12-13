@@ -25,6 +25,43 @@ CREATE INDEX receipt_asset ON export_receipts(asset_id);
 CREATE INDEX receipt_destination ON export_receipts(destination,copied_at);
 ";
 
+pub struct Destination<'a> {
+    dir: &'a Path,
+    binding: Option<(i64, std::path::PathBuf)>,
+}
+
+impl<'a> Destination<'a> {
+    /// Resolve aliases once per copy job, outside the library lock.
+    pub fn new(dir: &'a Path, projects: &[crate::projects::Project]) -> Self {
+        Self {
+            dir,
+            binding: crate::projects::workspace::binding(projects, dir),
+        }
+    }
+
+    pub fn record(
+        &self,
+        conn: &Connection,
+        source_id: i64,
+        source: &str,
+        rel: &Path,
+        digest: &str,
+    ) -> rusqlite::Result<()> {
+        let (project, project_path) = self
+            .binding
+            .as_ref()
+            .map(|(id, suffix)| (*id, suffix.join(rel).to_string_lossy().into_owned()))
+            .unzip();
+        conn.execute(
+            "INSERT INTO export_receipts(asset_id,source_id,source_path,destination,relative_path,fingerprint,project_id,project_path)
+            VALUES((SELECT id FROM assets WHERE id=?1),?1,?2,?3,?4,?5,?6,?7)",
+            params![source_id,source,self.dir.to_string_lossy(),rel.to_string_lossy(),digest,project,project_path],
+        )?;
+        Ok(())
+    }
+}
+
+#[cfg(test)]
 pub fn record(
     conn: &Connection,
     source_id: i64,
@@ -33,13 +70,7 @@ pub fn record(
     rel: &Path,
     digest: &str,
 ) -> rusqlite::Result<()> {
-    let (project, project_path) = crate::projects::workspace::binding(conn, dest, rel)?.unzip();
-    conn.execute(
-        "INSERT INTO export_receipts(asset_id,source_id,source_path,destination,relative_path,fingerprint,project_id,project_path)
-        VALUES((SELECT id FROM assets WHERE id=?1),?1,?2,?3,?4,?5,?6,?7)",
-        params![source_id, source, dest.to_string_lossy(), rel.to_string_lossy(), digest,project,project_path],
-    )?;
-    Ok(())
+    Destination::new(dest, &crate::projects::list(conn)?).record(conn, source_id, source, rel, digest)
 }
 
 #[derive(Default, Clone)]

@@ -280,6 +280,8 @@ pub fn execute_job(
             canceled: true,
         });
     }
+    let projects = crate::projects::list(&db.lock().unwrap()).map_err(crate::err)?;
+    let destination = crate::receipts::Destination::new(dest, &projects);
     if let Some(bundle) = &plan.bundle {
         if token.is_none()
             || !bundle.problems.is_empty()
@@ -307,7 +309,7 @@ pub fn execute_job(
         match copy_one(dest, &row, rel, cancel) {
             Ok(digest) => {
                 result.copied += 1;
-                if let Err(e) = crate::receipts::record(&db.lock().unwrap(), row.id, &row.source, dest, rel, &digest) {
+                if let Err(e) = destination.record(&db.lock().unwrap(), row.id, &row.source, rel, &digest) {
                     result
                         .failed
                         .push(format!("{}: copied, but receipt failed: {e}", row.source));
