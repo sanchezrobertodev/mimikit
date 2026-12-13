@@ -832,13 +832,12 @@ async fn copy_collection(
     models: Option<bool>,
     credits: Option<String>,
 ) -> Result<copy::ResultSummary, String> {
+    let job = app.state::<AppState>().copies.start(token.as_deref())?;
     tauri::async_runtime::spawn_blocking(move || {
         let dest = Path::new(&dest);
         let state = app.state::<AppState>();
-        state.copies.run(token.as_deref(), |cancel| {
-            let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
-            copy::execute_job(plan, dest, token.clone(), credits, &state.db, cancel)
-        })
+        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
+        copy::execute_job(plan, dest, token, credits, &state.db, &job.cancel)
     })
     .await
     .map_err(err)?
