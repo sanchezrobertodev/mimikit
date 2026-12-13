@@ -5,6 +5,7 @@ import { folderKey, treeFor, type FolderNode } from "../lib/folders";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
 import { Thumb } from "./Thumb";
+import { LicenseButton } from "./Credits";
 import { Button, IconButton, Label, Modal } from "./ui";
 
 export function Packs() {
@@ -50,6 +51,7 @@ export function Packs() {
           <span className="truncate">{p.title}</span>
           <span className="ml-auto font-mono text-[11px] text-faint">{count}</span>
         </button>
+        <LicenseButton pack={p} />
         <IconButton label={t("sidebar.editPack", { name: p.title })} className="size-6 opacity-0 group-hover:opacity-100 group-focus-within:opacity-100"
           onClick={() => setEditing(p)}><Pencil className="size-3.5" /></IconButton>
       </div>;

@@ -9,6 +9,7 @@ import type { Asset } from "../types";
 import { LooksNote } from "./Analysis";
 import { AssetBrowser } from "./AssetBrowser";
 import { CopyDialog } from "./CopyDialog";
+import { CreditsButton } from "./Credits";
 import { BrowseBar } from "./Header";
 import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
@@ -150,6 +151,7 @@ export function CollectionsView({ items, selected, groups, scopeAssets, smart }:
             <Button variant="danger" onClick={() => (all.length ? setConfirmDelete(true) : void s.deleteCollection(current.id))}>
               {t("collectionsView.delete")}
             </Button>
+            <CreditsButton items={all} collection />
             <Button variant="accent" disabled={!all.length} onClick={() => setCopy(true)}>
               {t("collectionsView.copyToFolder")}
             </Button>

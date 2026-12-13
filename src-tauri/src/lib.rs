@@ -12,6 +12,7 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+mod rights;
 mod scan;
 mod tagging;
 mod thumbs;
@@ -508,6 +509,21 @@ fn set_favorite(state: State<'_, AppState>, ids: Vec<i64>, favorite: bool) -> Re
 #[tauri::command]
 fn set_rating(state: State<'_, AppState>, ids: Vec<i64>, rating: u8) -> Result<(), String> {
     db::set_rating(&state.db.lock().unwrap(), &ids, rating)
+}
+
+#[tauri::command]
+fn list_licenses(state: State<'_, AppState>) -> Result<Vec<rights::Record>, String> {
+    with_db(&state, rights::list)
+}
+
+#[tauri::command]
+fn save_license(state: State<'_, AppState>, record: rights::Record, clear: bool) -> Result<(), String> {
+    rights::save(&mut state.db.lock().unwrap(), &record, clear)
+}
+
+#[tauri::command]
+fn write_credits(dir: String, markdown: bool, contents: String) -> Result<String, String> {
+    rights::write(Path::new(&dir), markdown, &contents)
 }
 
 #[tauri::command]
@@ -1203,6 +1219,9 @@ pub fn run() {
             read_text,
             set_favorite,
             set_rating,
+            list_licenses,
+            save_license,
+            write_credits,
             list_packs,
             create_pack,
             update_pack,
