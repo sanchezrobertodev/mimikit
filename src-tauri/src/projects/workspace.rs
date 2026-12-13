@@ -98,21 +98,30 @@ pub fn relink(conn: &Connection, project: i64, path: &str, combine: bool) -> Res
     Ok(true)
 }
 
-// Associate new exports with the most specific registered destination.
-pub fn binding(conn: &Connection, dest: &Path, rel: &Path) -> rusqlite::Result<Option<(i64, String)>> {
-    Ok(list(conn)?
-        .into_iter()
-        .filter_map(|project| {
-            let prefix = Path::new(&project.path);
-            let suffix = dest.strip_prefix(prefix).ok()?;
-            Some((
-                prefix.components().count(),
-                project.id,
-                suffix.join(rel).to_string_lossy().into_owned(),
-            ))
+/// Match the nearest physical project ancestor. An alias can point into a
+/// project or escape it. Never use the unresolved spelling as a fallback.
+pub fn binding(projects: &[super::Project], dest: &Path) -> Option<(i64, std::path::PathBuf)> {
+    if projects.is_empty() {
+        return None;
+    }
+    let actual = dest.canonicalize().ok()?;
+    let roots: Vec<_> = projects
+        .iter()
+        .filter_map(|p| {
+            let root = Path::new(&p.path).canonicalize().ok()?;
+            Some((p.id, get_file_id(&root).ok(), root))
         })
-        .max_by_key(|p| p.0)
-        .map(|(_, id, path)| (id, path)))
+        .collect();
+    for ancestor in actual.ancestors() {
+        let identity = get_file_id(ancestor).ok();
+        if let Some((project, _, _)) = roots
+            .iter()
+            .find(|(_, id, root)| root == ancestor || (identity.is_some() && *id == identity))
+        {
+            return Some((*project, actual.strip_prefix(ancestor).ok()?.to_owned()));
+        }
+    }
+    None
 }
 
 pub fn shortlist(conn: &Connection, project: i64, ids: &[i64], add: bool) -> Result<(), String> {
@@ -186,6 +195,55 @@ mod tests {
     use super::*;
     use crate::{db, projects, receipts, scan};
     use std::{fs, sync::Mutex};
+
+    #[test]
+    fn receipts_follow_physical_directories_and_choose_the_nearest_project() {
+        let dir = tempfile::tempdir().unwrap();
+        let conn = db::open_memory();
+        let outer = dir.path().join("Game");
+        let inner = outer.join("Expansion");
+        let art = inner.join("art");
+        let outside = dir.path().join("outside");
+        fs::create_dir_all(&art).unwrap();
+        fs::create_dir(&outside).unwrap();
+        let parent = register(&conn, outer.to_str().unwrap()).unwrap();
+        let child = register(&conn, inner.to_str().unwrap()).unwrap();
+        let alias = dir.path().join("GameAlias");
+        let escape = inner.join("away");
+        #[cfg(unix)]
+        {
+            std::os::unix::fs::symlink(&inner, &alias).unwrap();
+            std::os::unix::fs::symlink(&outside, &escape).unwrap();
+        }
+        #[cfg(windows)]
+        {
+            // Junctions work on Windows without Developer Mode or symlink privileges.
+            for (link, target) in [(&alias, &inner), (&escape, &outside)] {
+                let status=std::process::Command::new("powershell.exe")
+                    .args(["-NoProfile","-NonInteractive","-Command","New-Item -ItemType Junction -Path $env:FIXTURE_LINK -Target $env:FIXTURE_TARGET -ErrorAction Stop | Out-Null"])
+                    .env("FIXTURE_LINK",link).env("FIXTURE_TARGET",target).status().unwrap();
+                assert!(status.success());
+            }
+        }
+        receipts::record(
+            &conn,
+            3,
+            "hero.png",
+            &alias.join("art"),
+            Path::new("hero.png"),
+            "digest",
+        )
+        .unwrap();
+        receipts::record(&conn, 3, "hero.png", &escape, Path::new("hero.png"), "digest").unwrap();
+        assert!(items(&conn, parent, true).unwrap().is_empty());
+        let exports = items(&conn, child, true).unwrap();
+        assert_eq!(exports.len(), 1);
+        assert_eq!(Path::new(&exports[0].path), Path::new("art/hero.png"));
+        assert_eq!(
+            projects::history(&conn, child, None).unwrap()[0].destination,
+            alias.join("art").to_string_lossy()
+        );
+    }
 
     #[test]
     fn inactive_history_is_combined_only_after_confirmation() {
