@@ -11,6 +11,19 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
+export interface LicenseRecord {
+  packId: number | null;
+  assetId: number | null;
+  license: string;
+  attribution: string;
+  reviewed: boolean;
+  tags: string;
+  documentId: number | null;
+  documentStamp: number | null;
+  documentSize: number | null;
+  stale: boolean;
+}
+
 export interface PackDetails {
   title: string;
   creator: string;
@@ -53,6 +66,9 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
+  saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
+  writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
