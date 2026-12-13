@@ -137,8 +137,15 @@ pub fn consolidate(
     mut trash: impl FnMut(&db::Asset) -> std::result::Result<(), String>,
 ) -> std::result::Result<usize, String> {
     use crate::err;
+    let verify = |item: &db::Asset| {
+        if !crate::scan::matches_stamp(Path::new(&item.path), item.size, item.mtime) {
+            return Err("File changed during duplicate verification. Rescan the folder and try again.".to_string());
+        }
+        Ok(())
+    };
     let mut ids = Vec::new();
     for item in std::iter::once(kept).chain(copies) {
+        verify(item)?;
         let current = db::asset(conn, item.id)?;
         if current.path != item.path || current.size != item.size || current.cache_stamp != item.cache_stamp {
             return Err("Duplicate changed during verification. Try again.".into());
@@ -159,6 +166,8 @@ pub fn consolidate(
     for copy in copies {
         let tx = conn.transaction().map_err(err)?;
         merge_and_forget(&tx, kept.id, copy.id).map_err(err)?;
+        verify(kept)?;
+        verify(copy)?;
         trash(copy)?;
         tx.commit().map_err(err)?;
     }
@@ -280,6 +289,17 @@ mod tests {
         assert!(consolidate(&mut conn, &keep, &copies, |_| Err("trash unavailable".into())).is_err());
         assert_eq!(db::assets(&conn, None).unwrap().len(), 3);
         assert_eq!(crate::rights::list(&conn).unwrap().len(), 3);
+        let edited = &copies[1].path;
+        let original_time = fs::metadata(edited).unwrap().modified().unwrap();
+        fs::write(edited, "changed after the hash check").unwrap();
+        assert!(consolidate(&mut conn, &keep, &copies, |_| panic!("trash called for stale batch")).is_err());
+        fs::write(edited, "same").unwrap();
+        fs::OpenOptions::new()
+            .write(true)
+            .open(edited)
+            .unwrap()
+            .set_modified(original_time)
+            .unwrap();
         assert_eq!(consolidate(&mut conn, &keep, &copies, |_| Ok(())).unwrap(), 2);
         assert_eq!(db::assets(&conn, None).unwrap().len(), 1);
         assert_eq!(
