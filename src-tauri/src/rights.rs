@@ -37,15 +37,28 @@ pub struct Record {
     reviewed: bool,
     tags: String,
     document_id: Option<i64>,
+    document_stamp: Option<i64>,
+    document_size: Option<i64>,
     #[serde(default)]
     stale: bool,
+}
+
+fn current(path: &Path, size: i64, mtime: i64) -> bool {
+    path.metadata().is_ok_and(|m| {
+        m.is_file()
+            && m.len() as i64 == size
+            && m.modified()
+                .ok()
+                .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
+                .is_some_and(|t| t.as_millis() as i64 == mtime)
+    })
 }
 
 pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Record>> {
     let mut stmt = conn.prepare(
         "SELECT l.pack_id,l.asset_id,l.license,l.attribution,l.reviewed,l.tags,l.document_id,
           l.document_stamp IS NOT NULL AND (a.cache_stamp IS NOT l.document_stamp OR a.size IS NOT l.document_size),
-          r.path,a.rel_path,a.size,a.mtime
+          r.path,a.rel_path,a.size,a.mtime,l.document_stamp,l.document_size
          FROM licenses l LEFT JOIN available_assets a ON a.id=l.document_id LEFT JOIN roots r ON r.id=a.root_id",
     )?;
     stmt.query_map([], |r| {
@@ -55,14 +68,7 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Record>> {
             let path = db::abs_path(&r.get::<_, String>(8)?, &r.get::<_, String>(9)?);
             let size: i64 = r.get(10)?;
             let mtime: i64 = r.get(11)?;
-            stale = !path.metadata().is_ok_and(|m| {
-                m.is_file()
-                    && m.len() as i64 == size
-                    && m.modified()
-                        .ok()
-                        .and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok())
-                        .is_some_and(|t| t.as_millis() as i64 == mtime)
-            });
+            stale = !current(&path, size, mtime);
         }
         Ok(Record {
             pack_id: r.get(0)?,
@@ -72,6 +78,8 @@ pub fn list(conn: &Connection) -> rusqlite::Result<Vec<Record>> {
             reviewed: r.get::<_, bool>(4)? && !stale,
             tags: r.get(5)?,
             document_id,
+            document_stamp: r.get(12)?,
+            document_size: r.get(13)?,
             stale,
         })
     })?
@@ -101,9 +109,11 @@ pub fn save(conn: &mut Connection, record: &Record, clear: bool) -> Result<(), S
         }
         let doc = record.document_id.map(|id| db::asset(&tx, id)).transpose()?;
         if let Some(a) = &doc
-            && !Path::new(&a.path).is_file()
+            && (record.document_stamp != Some(a.cache_stamp)
+                || record.document_size != Some(a.size)
+                || !current(Path::new(&a.path), a.size, a.mtime))
         {
-            return Err("Source document unavailable.".into());
+            return Err("The source document changed. Select it again and review the new version.".into());
         }
         let tags = if record.pack_id.is_some() {
             record.tags.trim()
@@ -175,10 +185,21 @@ mod tests {
             reviewed: true,
             tags: "forest".into(),
             document_id: Some(2),
+            document_stamp: Some(time),
+            document_size: Some(4),
             ..Default::default()
         };
         save(&mut conn, &record, false).unwrap();
         assert_eq!(list(&conn).unwrap(), [record]);
+        let open_editor = list(&conn).unwrap().pop().unwrap();
+        conn.execute("UPDATE assets SET replacement=-321 WHERE id=2", [])
+            .unwrap();
+        assert!(save(&mut conn, &open_editor, false).is_err());
+        let after = list(&conn).unwrap().pop().unwrap();
+        assert!(after.stale && !after.reviewed);
+        assert_eq!(after.document_stamp, Some(time));
+        conn.execute("UPDATE assets SET replacement=NULL WHERE id=2", [])
+            .unwrap();
         let personal = Record {
             asset_id: Some(1),
             license: "Other".into(),

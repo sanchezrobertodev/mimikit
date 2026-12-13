@@ -38,7 +38,16 @@ export function credits(items: Pick<Asset, "id" | "relPath">[], packs: Pack[], r
   const index = licenseIndex(packs, records);
   const groups = new Map<string, Group>();
   const issues: { file: string; issue: Issue }[] = [];
-  for (const { id, relPath } of items) {
+  // Keep credits stable across folder moves. Qualify duplicate filenames only.
+  const names = new Map<string, number>();
+  const basename = (path: string) => path.split("/").pop()!;
+  for (const item of items) {
+    const name = basename(item.relPath);
+    names.set(name, (names.get(name) ?? 0) + 1);
+  }
+  for (const { id, relPath: path } of items) {
+    const name = basename(path);
+    const relPath = names.get(name) === 1 ? name : path;
     const override = index.overrides.get(id);
     const values = override ? [resolve(override)] : (index.parents.get(id) ?? []).map((p) => resolve(index.defaults.get(p.id), p));
     const credit = values[0] ?? "missingLicense";

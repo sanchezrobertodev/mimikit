@@ -40,7 +40,7 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
       if (!live) return;
       const index = licenseIndex(packs, records);
       const found = records.find((r) => r.packId === packId && r.assetId === assetId);
-      setRecord(found ?? { packId, assetId, license: "", tags: "", attribution: "", documentId: null, reviewed: false, stale: false });
+      setRecord(found ?? { packId, assetId, license: "", tags: "", attribution: "", documentId: null, documentStamp: null, documentSize: null, reviewed: false, stale: false });
       setExisting(!!found);
       if (assetId !== null) {
         setTags(inheritedTags(assetId, index));
@@ -66,11 +66,14 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
   }
   const docs = assets.filter((a) => a.kind === "text" || a.ext === "pdf" || a.id === record?.documentId || /^(licen[sc]e|copying|readme)/i.test(a.name));
   const change = (delta: Partial<LicenseRecord>) => record && setRecord({ ...record, reviewed: false, ...delta });
+  const doc = docs.find((a) => a.id === record?.documentId);
+  const stale = record?.stale || (!!record?.documentId &&
+    (!doc || (doc.cacheStamp ?? doc.mtime) !== record.documentStamp || doc.size !== record.documentSize));
   return <Modal wide title={t("sidebar.packLicense", { name: pack?.title ?? asset?.name ?? "" })} onClose={() => !busy && close()}
     footer={<>
       {asset && existing && <Button className="mr-auto" disabled={busy} onClick={() => void save(true)}>{t("sidebar.resetLicense")}</Button>}
       <Button disabled={busy} onClick={close}>{t("sidebar.cancel")}</Button>
-      <Button disabled={busy || !record || record.stale} variant="accent" onClick={() => void save(false)}>{t("sidebar.saveLicense")}</Button>
+      <Button disabled={busy || !record || stale} variant="accent" onClick={() => void save(false)}>{t("sidebar.saveLicense")}</Button>
     </>}>
     {record && <div className="flex flex-col gap-3 text-muted">
       {asset && <>
@@ -85,8 +88,11 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
         <input className={field} data-autofocus value={record.license} onChange={(e) => change({ license: e.target.value })} />
       </label>
       <label>{t("sidebar.document")}
-        <select className={field} value={record.stale ? "stale" : record.documentId ?? ""} onChange={(e) => change({ documentId: Number(e.target.value) || null, stale: false })}>
-          {record.stale && <option disabled value="stale">{t("sidebar.checkDocument")}</option>}
+        <select className={field} value={stale ? "stale" : record.documentId ?? ""} onChange={(e) => {
+          const next = docs.find((a) => a.id === Number(e.target.value));
+          change({ documentId: next?.id ?? null, documentStamp: next?.cacheStamp ?? next?.mtime ?? null, documentSize: next?.size ?? null, stale: false });
+        }}>
+          {stale && <option disabled value="stale">{t("sidebar.checkDocument")}</option>}
           <option value="">{t("sidebar.noDocument")}</option>
           {docs.map((a) => <option value={a.id} key={a.id}>{a.path}</option>)}
         </select>
@@ -96,8 +102,8 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
           onChange={(e) => change({ attribution: e.target.value })} />
       </label>
       <label className="flex items-center gap-2 text-fg">
-        <input type="checkbox" disabled={!record.license.trim() || record.stale || !(record.attribution.trim() || pack?.creator)}
-          checked={record.reviewed} onChange={(e) => change({ reviewed: e.target.checked })} />
+        <input type="checkbox" disabled={!record.license.trim() || stale || !(record.attribution.trim() || pack?.creator)}
+          checked={!stale && record.reviewed} onChange={(e) => change({ reviewed: e.target.checked })} />
         {t("sidebar.reviewed")}
       </label>
     </div>}

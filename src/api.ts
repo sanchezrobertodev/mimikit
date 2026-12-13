@@ -19,6 +19,8 @@ export interface LicenseRecord {
   reviewed: boolean;
   tags: string;
   documentId: number | null;
+  documentStamp: number | null;
+  documentSize: number | null;
   stale: boolean;
 }
 
