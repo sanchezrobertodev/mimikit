@@ -12,6 +12,7 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+mod receipts;
 mod rights;
 mod scan;
 mod tagging;
@@ -33,6 +34,7 @@ use db::{Asset, Collection, Root};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
     drag_icon: PathBuf,
@@ -814,6 +816,11 @@ async fn preview_copy(
         .map_err(err)?
 }
 
+#[tauri::command]
+fn cancel_copy(state: State<'_, AppState>, token: String) {
+    state.copies.cancel(&token);
+}
+
 /// The desktop confirms the preview token. Agent calls retain their existing flat, copy-only behavior.
 #[tauri::command]
 async fn copy_collection(
@@ -827,8 +834,11 @@ async fn copy_collection(
 ) -> Result<copy::ResultSummary, String> {
     tauri::async_runtime::spawn_blocking(move || {
         let dest = Path::new(&dest);
-        let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
-        copy::execute(plan, dest, token, credits)
+        let state = app.state::<AppState>();
+        state.copies.run(token.as_deref(), |cancel| {
+            let plan = copy_plan(&app, &ids, dest, tree.unwrap_or(false), models.unwrap_or(false))?;
+            copy::execute_job(plan, dest, token.clone(), credits, &state.db, cancel)
+        })
     })
     .await
     .map_err(err)?
@@ -1183,6 +1193,7 @@ pub fn run() {
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             app.manage(AppState {
                 db: Mutex::new(conn),
+                copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
                 drag_icon,
@@ -1263,6 +1274,7 @@ pub fn run() {
             rename_collection,
             preview_copy,
             copy_collection,
+            cancel_copy,
             export_frames,
             reveal,
             reveal_path,

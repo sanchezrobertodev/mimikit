@@ -1,4 +1,4 @@
-import { useEffect, useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { api, errorText, type CopyPlan } from "../api";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -40,6 +40,7 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
   const [plan, setPlan] = useState<CopyPlan | null>(null);
   const [limit, setLimit] = useState(100);
   const [busy, setBusy] = useState(false);
+  const cancelRequested = useRef(false);
   const [error, setError] = useState("");
   const [revision, setRevision] = useState(0);
   const reset = () => {
@@ -77,16 +78,24 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
       setError(errorText(e));
     }
   };
+  const cancel = () => {
+    if (!busy || !plan) return close();
+    cancelRequested.current = true;
+    void api.cancelCopy(plan.token).catch((e) => setError(errorText(e)));
+  };
   const copy = async () => {
     if (!plan || busy) return;
+    cancelRequested.current = false;
     setBusy(true);
     try {
       if (wantsCredits && await previewCredits(plan) !== credits) throw t("sidebar.changedCredits");
+      if (cancelRequested.current) return close();
       const r = await api.copyCollection(ids, dest, tree, plan.token, models, wantsCredits ? credits : undefined);
       const s = useStore.getState();
       if (r.failed.length) {
         s.setError(t("store.copyFailed", { copied: t("store.copiedPart", { count: r.copied }), count: r.failed.length, errors: r.failed.slice(0, 3).join("; ") }));
-      } else s.showToast(t("store.copied", { count: r.copied, folder: dest }));
+      } else if (r.canceled) s.showToast(t("assetBrowser.stopped") + " · " + t("store.copiedPart", { count: r.copied }));
+      else s.showToast(t("store.copied", { count: r.copied, folder: dest }));
       close();
     } catch (e) {
       setError(e === "Copy plan changed" ? t("assetBrowser.stale") : errorText(e));
@@ -103,7 +112,7 @@ export function CopyDialog({ selected, visible, all, close }: Props) {
   return (
     <Modal wide title={t("collectionsView.copyToFolder")} onClose={() => !busy && close()}
       footer={<>
-        <Button disabled={busy} onClick={close}>{t("collectionsView.deleteConfirm.cancel")}</Button>
+        <Button onClick={cancel}>{t("collectionsView.deleteConfirm.cancel")}</Button>
         <Button variant="accent" disabled={!ready.length || busy || blocked} onClick={copy}>
           {t("assetBrowser.copy")}{plan && " · " + ready.length}{busy && "…"}
         </Button>
