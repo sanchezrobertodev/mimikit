@@ -200,7 +200,8 @@ export function focusAssets() {
 export function trapTab(e: { key: string; shiftKey: boolean; preventDefault: () => void }, box: HTMLElement | null) {
   if (e.key !== "Tab" || !box || (modalOpen() && openModals.at(-1) !== box)) return;
   const items = [...box.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, summary, [tabindex]")].filter(
-    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && el.getClientRects().length > 0,
+    // WebView2 can report client rectangles for controls inside collapsed receipt details.
+    (el) => el.tabIndex >= 0 && !el.matches(":disabled") && (el.checkVisibility?.() ?? el.getClientRects().length > 0),
   );
   const at = document.activeElement;
   // Focus on the dialog itself (full screen) counts as outside its controls.

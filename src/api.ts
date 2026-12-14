@@ -5,7 +5,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
-import type { AssetsDelta } from "./lib/delta";
+import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
 import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
@@ -125,7 +125,7 @@ export const api = {
   relinkRoot: (id: number, path: string) => invoke<Root>("relink_root", { id, path }),
   rescan: (id: number) => invoke<void>("rescan", { id }),
   /** Every asset, with the number of the last delta it includes. */
-  listAssets: () => invoke<{ seq: number; assets: Asset[] }>("list_assets"),
+  listAssets: () => invoke<AssetSnapshot>("list_assets").then(unpackAssets),
   thumbnail: (id: number, nearest?: boolean) => invoke<string | null>("thumbnail", { id, nearest }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array, nearest?: boolean) =>

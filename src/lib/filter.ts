@@ -2,6 +2,7 @@ import type { Asset, Collection, CollectionRule, FolderFilter, Kind, Notes, Root
 import { hasColor, parseColor, type LabSwatch } from "./colors.ts";
 import { folderOf, rootLabel } from "./format.ts";
 import type { SortKey } from "./prefs";
+import { collator, filterByName } from "./nameOrder.ts";
 
 const DAY_MS = 86_400_000;
 
@@ -190,8 +191,6 @@ export function matchesQuery(a: Asset, q: Query, notes: Notes = {}, palettes?: P
   return q.text.every((t) => hay.includes(t) || a.tags.includes(t));
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
 export const compare: Record<SortKey, (a: Asset, b: Asset) => number> = {
   name: (a, b) => collator.compare(a.name, b.name),
   kind: (a, b) => a.kind.localeCompare(b.kind) || collator.compare(a.name, b.name),
@@ -295,7 +294,7 @@ export function visibleAssets(assets: Asset[], s: Scope, sort: { key: SortKey; d
   const order = s.similar ?? (rule && parseQuery(rule.query).looks.length ? smart!.map((a) => a.id) : null);
   const rank = order ? new Map(order.map((id, i) => [id, i])) : null;
   const q = parseQuery(s.query);
-  const out = assets.filter((a) => {
+  const keep = (a: Asset) => {
     // A collection's members, narrowed by the type chips, search and Filters panel like any other view.
     if (members && !members.has(a.id)) return false;
     if (s.view === "favorites" && !a.favorite) return false;
@@ -311,7 +310,13 @@ export function visibleAssets(assets: Asset[], s: Scope, sort: { key: SortKey; d
       } else if (s.folder.path && !a.relPath.startsWith(s.folder.path + "/")) return false;
     }
     return matchesFilters(a, s.filters, now, s.palettes) && matchesQuery(a, q, s.notes, s.palettes, s.looks);
-  });
+  };
+  // Similarity and meaning searches have their own rank. Keep arbitrary
+  // callbacks on the original path in case they modify assets while filtering.
+  if (sort?.key === "name" && !s.meaning && !rank && !q.looks.length && !s.within) {
+    return filterByName(assets, keep, sort.desc);
+  }
+  const out = assets.filter(keep);
   // The cuts are taken after the other filters, so a narrow folder still gets its own best matches; even unsorted
   // (the type chips' counts), since they decide what's in.
   const looked = closeLooks(out, q.looks, s.looks);

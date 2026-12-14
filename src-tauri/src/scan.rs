@@ -1334,30 +1334,70 @@ pub mod tests {
 
 #[cfg(test)]
 mod bench {
-    /// `BENCH_DIR=<folder> cargo test --release scan_bench -- --ignored --nocapture`
-    #[test]
-    #[ignore]
-    fn scan_bench() {
-        let dir = std::path::PathBuf::from(std::env::var("BENCH_DIR").unwrap());
+    use std::path::Path;
+    use std::time::{Duration, Instant};
+
+    /// Scan a fresh database, then immediately rescan without changing the files.
+    fn sample(dir: &Path) -> (usize, Duration, Duration, Duration) {
         let tmp = tempfile::tempdir().unwrap();
         let conn = crate::db::open(&tmp.path().join("b.db")).unwrap();
         conn.execute("INSERT INTO roots (path) VALUES (?1)", [dir.display().to_string()])
             .unwrap();
         let db = std::sync::Mutex::new(conn);
-        let t = std::time::Instant::now();
+        let t = Instant::now();
         let mut first = None;
-        let n = super::scan_root(&db, 1, &dir, |_, _, _| {
-            first.get_or_insert(t.elapsed());
+        let n = super::scan_root(&db, 1, dir, |_, _, touched| {
+            if !touched.is_empty() {
+                first.get_or_insert(t.elapsed());
+            }
         })
         .unwrap()
         .expect("BENCH_DIR can't be read");
-        println!(
-            "cold scan: {n} files in {:?}, first batch visible after {:?}",
-            t.elapsed(),
-            first.unwrap()
-        );
-        let t = std::time::Instant::now();
-        super::scan_root(&db, 1, &dir, |_, _, _| {}).unwrap();
-        println!("rescan: {:?}", t.elapsed());
+        let cold = t.elapsed();
+        let t = Instant::now();
+        let rescan = super::scan_root(&db, 1, dir, |_, _, _| {}).unwrap();
+        assert_eq!(rescan, Some(n));
+        (n, first.expect("no assets indexed"), cold, t.elapsed())
+    }
+
+    /// `BENCH_DIR=<folder> cargo test --release scan_bench -- --ignored --nocapture`
+    #[test]
+    #[ignore]
+    fn scan_bench() {
+        let dir = std::path::PathBuf::from(std::env::var("BENCH_DIR").unwrap());
+        let (n, first, cold, rescan) = sample(&dir);
+        println!("cold scan: {n} files in {cold:?}, first committed assets after {first:?}");
+        println!("rescan: {rescan:?}");
+    }
+
+    /// Reuse the same files, keeping fixture creation and database setup outside the timings.
+    #[test]
+    #[ignore]
+    fn scan_fixture_bench() {
+        let fixture = tempfile::tempdir().unwrap();
+        let dir = fixture.path();
+        let mut png = std::io::Cursor::new(Vec::new());
+        image::RgbaImage::new(16, 16)
+            .write_to(&mut png, image::ImageFormat::Png)
+            .unwrap();
+        for pack in 0..20 {
+            let folder = dir.join(format!("pack{pack}"));
+            std::fs::create_dir(&folder).unwrap();
+            for frame in 0..500 {
+                std::fs::write(folder.join(format!("frame{frame}.png")), png.get_ref()).unwrap();
+            }
+        }
+
+        let samples: [[Duration; 3]; 20] = std::array::from_fn(|_| {
+            let (n, first, cold, rescan) = sample(dir);
+            assert_eq!(n, 10_000);
+            [first, cold, rescan]
+        });
+        for (i, label) in ["first commit", "cold scan", "rescan"].into_iter().enumerate() {
+            let mut times = samples.map(|row| row[i]);
+            times.sort_unstable();
+            let median = (times[9] + times[10]) / 2;
+            println!("10k {label}: median {median:?}, p95 {:?}", times[18]);
+        }
     }
 }

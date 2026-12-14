@@ -534,7 +534,16 @@ export const useStore = create<State>((set, get, store) => {
       try {
         const [roots, list, collections, notes] = await Promise.all([api.listRoots(), api.listAssets(), api.listCollections(), api.listNotes()]);
         seq = list.seq;
-        const ids = new Set(list.assets.map((a) => a.id));
+        // Initial load has no selection or caches to reconcile. Only index
+        // IDs when keepOnly actually needs to check one on a later reload.
+        let ids: Set<number> | undefined;
+        const has = (id: number) => {
+          if (!ids) {
+            ids = new Set<number>();
+            for (const asset of list.assets) ids.add(asset.id);
+          }
+          return ids.has(id);
+        };
         set((s) => ({
           roots,
           // A backup restore can bring other folders back.
@@ -543,7 +552,7 @@ export const useStore = create<State>((set, get, store) => {
           assets: list.assets,
           collections,
           colSel: collections.some((c) => c.id === s.colSel) ? s.colSel : (collections[0]?.id ?? null),
-          ...keepOnly(s, (id) => ids.has(id)),
+          ...keepOnly(s, has),
           notes,
         }));
       } catch (e) {

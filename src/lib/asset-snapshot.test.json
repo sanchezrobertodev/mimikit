@@ -1,0 +1,7 @@
+{
+  "seq": 37,
+  "rows": [
+    [2, 7, "Tile 2.png", "Tile 2.png", "Tile 2.png", "png", "image", 4100, 500, -12, 32, 48, 1, 4, [["sand"], ["tile"]], null],
+    [9, 7, "音.ogg", "音.ogg", "音.ogg", "ogg", "audio", 6000, 300, 300, null, null, 2, 0, null, [1700, 44100, 2, null]]
+  ]
+}

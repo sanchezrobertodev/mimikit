@@ -1,5 +1,35 @@
 import type { Asset } from "../types";
 
+// Full snapshots omit repeated property names on the wire. Keep this order
+// in sync with serialize_rows in src-tauri/src/lib.rs.
+type AssetRow = [
+  id: number, rootId: number, relPath: string, path: string, name: string, ext: string, kind: Asset["kind"],
+  size: number, mtime: number, cacheStamp: number, width: number | null, height: number | null,
+  flags: number, rating: number, tags: [string[], string[]] | null,
+  audio: [number | null, number | null, number | null, number | null] | null,
+];
+
+export interface AssetSnapshot {
+  seq: number;
+  rows: AssetRow[];
+}
+
+export function unpackAssets({ seq, rows }: AssetSnapshot): { seq: number; assets: Asset[] } {
+  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, flags, rating, tags, audio]) => ({
+    id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height,
+    favorite: (flags & 1) !== 0,
+    hidden: (flags & 2) !== 0,
+    rating,
+    tags: tags?.[0] ?? [],
+    suggested: tags?.[1] ?? [],
+    durationMs: audio?.[0] ?? null,
+    sampleRate: audio?.[1] ?? null,
+    channels: audio?.[2] ?? null,
+    bits: audio?.[3] ?? null,
+  }));
+  return { seq, assets };
+}
+
 /** One backend change: the current rows of changed or added assets, and the ids that are gone. `seq` counts changes in commit order. */
 export interface AssetsDelta {
   seq: number;

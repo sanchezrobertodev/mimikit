@@ -384,19 +384,50 @@ fn relink_root(app: AppHandle, state: State<'_, AppState>, id: i64, path: String
 }
 
 #[derive(Serialize)]
-#[serde(rename_all = "camelCase")]
 struct AssetList {
     /// The last delta these rows include; the UI applies only later ones.
     seq: u64,
-    assets: Vec<Asset>,
+    #[serde(serialize_with = "serialize_rows")]
+    rows: Vec<Asset>,
 }
 
-#[tauri::command]
+// Only the full load uses positional rows (see AssetRow in src/lib/delta.ts).
+// Stream the fields into the response without building a second copy of the
+// library. Deltas and individual assets keep their named fields.
+fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result<S::Ok, S::Error> {
+    serializer.collect_seq(rows.iter().map(|a| {
+        // Share one slot so the snapshot stays within Serde's 16-element tuple limit.
+        let flags = u8::from(a.favorite) | (u8::from(a.hidden) << 1);
+        let audio = [a.duration_ms, a.sample_rate, a.channels, a.bits];
+        let tags = (!a.tags.is_empty() || !a.suggested.is_empty()).then_some((&a.tags, &a.suggested));
+        (
+            a.id,
+            a.root_id,
+            &a.rel_path,
+            &a.path,
+            &a.name,
+            &a.ext,
+            &a.kind,
+            a.size,
+            a.mtime,
+            a.cache_stamp,
+            a.width,
+            a.height,
+            flags,
+            a.rating,
+            tags,
+            audio.iter().any(Option::is_some).then_some(audio),
+        )
+    }))
+}
+
+// Read the sequence and rows under the same lock, then serialize off the UI thread.
+#[tauri::command(async)]
 fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
     with_db(&state, |c| {
         Ok(AssetList {
             seq: state.seq.load(Ordering::SeqCst),
-            assets: db::assets(c, None)?,
+            rows: db::assets(c, None)?,
         })
     })
 }
@@ -1487,6 +1518,41 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn snapshot_and_filtered_reads_agree() {
+        let db = crate::db::open_memory();
+        db.execute_batch(
+            "INSERT INTO roots (id, path) VALUES (7, '');
+             INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, replacement, width, height, favorite)
+             VALUES (2, 7, 'Tile 2.png', 'Tile 2.png', 'png', 'image', 4100, 500, -12, 32, 48, 1),
+                    (9, 7, '音.ogg', '音.ogg', 'ogg', 'audio', 6000, 300, NULL, NULL, NULL, 0);
+             INSERT INTO hidden_assets VALUES (9);
+             INSERT INTO asset_tags VALUES (2, 'sand');
+             INSERT INTO tag_suggestions VALUES (2, 'tile');
+             INSERT INTO asset_meta (asset_id, rating) VALUES (2, 4);
+             INSERT INTO audio_info VALUES (9, 6000, 300, 1700, 44100, 2, NULL);",
+        )
+        .unwrap();
+        let mut rows = crate::db::assets(&db, None).unwrap();
+        rows.sort_by_key(|a| a.id);
+        let (mut selected, removed) = crate::db::delta(&db, &[9, 7, 2, 2]).unwrap();
+        selected.sort_by_key(|a| a.id);
+        assert_eq!(removed, [7]);
+        assert_eq!(
+            serde_json::to_value(selected).unwrap(),
+            serde_json::to_value(&rows).unwrap()
+        );
+        assert!(crate::db::assets(&db, Some(&[])).unwrap().is_empty());
+
+        // The frontend decodes this same fixture in delta.test.ts.
+        let expected: serde_json::Value =
+            serde_json::from_str(include_str!("../../src/lib/asset-snapshot.test.json")).unwrap();
+        assert_eq!(
+            serde_json::to_value(super::AssetList { seq: 37, rows }).unwrap(),
+            expected
+        );
+    }
+
     #[test]
     fn copies_never_overwrite() {
         let dir = tempfile::tempdir().unwrap();

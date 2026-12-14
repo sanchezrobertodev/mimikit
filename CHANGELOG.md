@@ -5,6 +5,17 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.0.0] - 2026-12-13
+
+### Changed
+
+- Large libraries open faster and send less data to the asset grid.
+- Sorting numbered filenames and switching between saved views reuse more of the work from previous sorts.
+
+### Fixed
+
+- Tabbing past the last collapsed receipt in project history now keeps focus inside the dialog.
+
 ## [0.20.0] - 2026-12-12
 
 ### Added
