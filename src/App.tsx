@@ -10,6 +10,7 @@ import { LibraryContextMenu } from "./components/LibraryContextMenu";
 import { AssetBrowser } from "./components/AssetBrowser";
 import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
+import { ExplorerPreview, startExplorer } from "./components/ExplorerPreview";
 import { FullView } from "./components/FullView";
 import { CloseWindow } from "./components/CloseWindow";
 import { BrowseBar, Header } from "./components/Header";
@@ -139,7 +140,12 @@ export default function App() {
 
   useEffect(() => {
     // Agent calls read the library, so the bridge starts once it's loaded.
-    void useStore.getState().init().then(startAgents);
+    let mounted = true;
+    const explorer = useStore.getState().init().then(() => {
+      if (!mounted) return;
+      void startAgents();
+      if (supportsTray) return startExplorer();
+    }).catch(useStore.getState().setError);
     void useAppUpdate.getState().init();
     const off = onSystemThemeChange(() => applyTheme(useStore.getState().theme, useStore.getState().accent));
     // The OS can leave or enter full screen too (macOS's green button), so the window says which it is.
@@ -148,6 +154,8 @@ export default function App() {
     sync();
     const unlisten = win.onResized(sync);
     return () => {
+      mounted = false;
+      void explorer.then((stop) => stop?.());
       off();
       void unlisten.then((f) => f());
     };
@@ -258,6 +266,10 @@ export default function App() {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
+      if (st.explorerPreview) {
+        if (!typing(e.target) && viewerKey(e, letter(e))) e.preventDefault();
+        return;
+      }
       // A dialog handles its own keys (Escape closes it).
       if (st.modal || modalOpen()) return;
       if ((e.metaKey || e.ctrlKey) && letter(e) === "k") {
@@ -462,16 +474,17 @@ export default function App() {
           )}
           <ScanStatus />
         </main>
-        {peekOn && <Peek list={order} selectedAssets={selection.items} asset={details} />}
+        {peekOn && !s.explorerPreview && <Peek list={order} selectedAssets={selection.items} asset={details} />}
       </div>
 
-      {s.full && active && <FullView list={order} />}
+      {s.full && active && !s.explorerPreview && <FullView list={order} />}
       {s.palette && <Palette shown={navigable ? order : undefined} />}
       {s.suggestFor && <SuggestTags ids={s.suggestFor} />}
       {s.modal === "shortcuts" && <ShortcutsDialog />}
       {s.modal === "settings" && <SettingsDialog />}
       <UpdateDialog />
       <AgentAsk />
+      {s.explorerPreview && <ExplorerPreview key={s.explorerPreview.id} asset={s.explorerPreview} />}
       {supportsTray && <CloseWindow />}
       <Toast />
     </div>

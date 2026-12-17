@@ -15,9 +15,15 @@
     "nearest": "Nächster Nachbar (scharf)",
     "linear": "Linear (weich)"
   },
+  "explorer": {
+    "folders": "Diesen Ordner zu Mimikit hinzufügen",
+    "folderHint": "Im Explorer für Ordner außer Desktop und Laufwerkswurzeln anzeigen.",
+    "previews": "Mit Mimikit anzeigen",
+    "previewHint": "Vorschau für unterstützte Dateien im Explorer, ohne sie in die Bibliothek aufzunehmen."
+  },
   "summon": {
-    "label": "Mimikit in den Vordergrund holen",
-    "hint": "Eine Tastenkombination eingeben. Sie funktioniert auch im Infobereich. Standard: {{shortcut}}.",
+    "label": "Mimikit ein- oder ausblenden",
+    "hint": "Im Vordergrund wird Mimikit in den Infobereich minimiert. Erneutes Drücken holt es zurück. Standard ist {{shortcut}}.",
     "invalid": "Gib eine gültige Tastenkombination ein, z. B. Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} ist nicht verfügbar. Wähle eine andere Kombination oder gib sie frei und speichere erneut."
   },

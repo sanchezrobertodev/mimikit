@@ -18,6 +18,18 @@ export const folderKey = (rootId: number, path: string) => `${rootId}:${path}`;
 
 export const assetFolderKey = (a: Asset) => folderKey(a.rootId, folderOf(a.relPath));
 
+/** An Explorer import inside a managed root should navigate there without adding an overlapping root. */
+export function managedFolder(roots: Root[], path: string): FolderFilter | null {
+  const normalize = (p: string) => p.replaceAll("\\", "/").replace(/\/+$/, "");
+  const dir = normalize(path);
+  const key = dir.toLowerCase();
+  for (const root of roots) {
+    const base = normalize(root.path).toLowerCase();
+    if (key === base || key.startsWith(base + "/")) return { rootId: root.id, path: dir.slice(base.length + 1) };
+  }
+  return null;
+}
+
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** One tree per root, built from the indexed files (folders without assets don't appear). */

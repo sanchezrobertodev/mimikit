@@ -1,8 +1,9 @@
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Window};
+use tauri::{AppHandle, Manager, State, WebviewWindow};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use windows_sys::Win32::UI::WindowsAndMessaging::GetForegroundWindow;
 
 const TRAY: &str = "main-tray";
 const SHOW: &str = "tray-show";
@@ -11,10 +12,18 @@ const QUIT: &str = "tray-quit";
 #[derive(Default)]
 pub struct SummonShortcut {
     active: Mutex<Option<Shortcut>>,
+    labels: Mutex<(String, String)>,
 }
 
 #[tauri::command]
-pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, binding: String) -> Result<(), String> {
+pub fn set_summon_shortcut(
+    app: AppHandle,
+    state: State<'_, SummonShortcut>,
+    binding: String,
+    show_label: String,
+    quit_label: String,
+) -> Result<(), String> {
+    *state.labels.lock().unwrap() = (show_label, quit_label);
     let next: Shortcut = binding.parse().map_err(|_| "invalid_shortcut")?;
     let mut active = state.active.lock().unwrap();
     if *active == Some(next) {
@@ -25,7 +34,7 @@ pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, bin
     shortcuts
         .on_shortcut(next, |app, _, event| {
             if event.state == ShortcutState::Pressed
-                && let Err(error) = restore(app)
+                && let Err(error) = toggle(app)
             {
                 eprintln!("Summon Mimikit: {error}");
             }
@@ -41,7 +50,19 @@ pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, bin
     Ok(())
 }
 
-fn restore(app: &AppHandle) -> tauri::Result<()> {
+fn toggle(app: &AppHandle) -> Result<(), String> {
+    if let Some(window) = app.get_webview_window("main") {
+        // WebView2 often has keyboard focus in a child HWND. Compare the top-level foreground window.
+        let hwnd = window.hwnd().map_err(super::err)?;
+        if unsafe { GetForegroundWindow() } == hwnd.0 && !window.is_minimized().map_err(super::err)? {
+            let (show, quit) = app.state::<SummonShortcut>().labels.lock().unwrap().clone();
+            return hide_to_tray(window, show, quit);
+        }
+    }
+    restore(app).map_err(super::err)
+}
+
+pub fn restore(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("main") {
         window.show()?;
         if window.is_minimized()? {
@@ -79,7 +100,7 @@ pub fn listen(app: &AppHandle) {
 }
 
 #[tauri::command]
-pub fn hide_to_tray(window: Window, show_label: String, quit_label: String) -> Result<(), String> {
+pub fn hide_to_tray(window: WebviewWindow, show_label: String, quit_label: String) -> Result<(), String> {
     let app = window.app_handle();
     if app.tray_by_id(TRAY).is_none() {
         let show = MenuItem::with_id(app, SHOW, show_label, true, None::<&str>).map_err(super::err)?;

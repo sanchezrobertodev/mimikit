@@ -5,6 +5,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Windows
+
+- Opening Mimikit again brings the running window back, including from the tray. The global shortcut hides the foreground window in the tray and brings it back on the next press.
+- File Explorer can add a folder to the library or preview a supported file without importing it. Both commands are on by default and can be switched off independently in Settings → General. Folder import excludes desktops and drive roots.
+
 ## [1.0.0] - 2026-12-13
 
 ### Changed

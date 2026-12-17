@@ -130,6 +130,60 @@ fn wavefront(text: &str, material: bool) -> Result<Vec<String>, String> {
     Ok(refs)
 }
 
+/// Resolve only the selected model's local buffers, materials and images. Granting its entire
+/// folder would also expose unrelated files, potentially an entire drive, to the webview.
+#[cfg(windows)]
+pub(crate) fn preview_dependencies(model: &Asset) -> Vec<PathBuf> {
+    if !matches!(model.ext.as_str(), "obj" | "gltf") {
+        return vec![];
+    }
+    let Some(root) = Path::new(&model.path).parent() else {
+        return vec![];
+    };
+    let mut pending = vec![(model.name.clone(), model.ext.clone())];
+    let mut paths = HashSet::new();
+    while let Some((rel, ext)) = pending.pop() {
+        let Ok((text, _)) = read_text(&root.join(&rel)) else {
+            continue;
+        };
+        let text = text.trim_start_matches('\u{feff}');
+        let mut refs = if ext == "gltf" {
+            gltf(text)
+        } else {
+            wavefront(text, ext == "mtl")
+        }
+        .unwrap_or_default();
+        if ext == "obj"
+            && let Some((stem, _)) = rel.rsplit_once('.')
+        {
+            refs.push(format!("{stem}.mtl"));
+        }
+        for reference in refs {
+            let Ok(target) = local(&rel, &reference, ext == "gltf") else {
+                continue;
+            };
+            let Ok(path) = dunce::canonicalize(root.join(&target)) else {
+                continue;
+            };
+            if !path.starts_with(root) || !path.is_file() || paths.contains(&path) {
+                continue;
+            }
+            let suffix = path
+                .extension()
+                .unwrap_or_default()
+                .to_string_lossy()
+                .to_ascii_lowercase();
+            if ext == "obj" && suffix == "mtl" {
+                pending.push((target, suffix));
+            } else if crate::kind::kind_of(&suffix) != "image" && !matches!(suffix.as_str(), "bin" | "ktx2") {
+                continue;
+            }
+            paths.insert(path);
+        }
+    }
+    paths.into_iter().collect()
+}
+
 #[derive(Default)]
 pub(super) struct Resolved {
     pub files: Vec<Asset>,

@@ -15,9 +15,15 @@
     "nearest": "最近邻（像素清晰）",
     "linear": "线性（平滑）"
   },
+  "explorer": {
+    "folders": "将此目录加入mimikit管理",
+    "folderHint": "在文件资源管理器的文件夹右键菜单中显示，桌面和磁盘根目录除外。",
+    "previews": "使用mimikit预览",
+    "previewHint": "在支持的资产文件右键菜单中显示。预览不会将文件加入资源库。"
+  },
   "summon": {
     "label": "全局唤回快捷键",
-    "hint": "输入组合键即可更改。从托盘也能唤回主窗口。默认使用 {{shortcut}}。",
+    "hint": "窗口在前台时按下会收进托盘，再按即可唤回。默认使用 {{shortcut}}。",
     "invalid": "请输入有效的组合键，例如 Ctrl+Shift+M。",
     "unavailable": "{{shortcut}} 已被占用或不可用。请更换组合键，或释放后重新保存。"
   },

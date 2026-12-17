@@ -77,7 +77,9 @@ function ImageView({ asset, full }: { asset: Asset; full: boolean }) {
   const [fit, setFit] = useState<number | null>(null);
   const drag = useRef<{ x: number; y: number } | null>(null);
   const img = useRef<HTMLImageElement>(null);
-  const sheet = useStore((s) => s.sheets[asset.id]);
+  const [temporarySheet, setTemporarySheet] = useState<SpriteSheet | null>(null);
+  const savedSheet = useStore((s) => s.sheets[asset.id]);
+  const sheet = asset.id < 0 ? temporarySheet : savedSheet;
   const loadSheet = useStore((s) => s.loadSheet);
   const saveSheet = useStore((s) => s.saveSheet);
   // null follows the saved slicing: an asset animated before opens animated.
@@ -103,7 +105,7 @@ function ImageView({ asset, full }: { asset: Asset; full: boolean }) {
   }, [ase, asset.id, asset.mtime, asset.cacheStamp]);
 
   useEffect(() => {
-    if (useStore.getState().sheets[asset.id] === undefined) void loadSheet(asset.id);
+    if (asset.id >= 0 && useStore.getState().sheets[asset.id] === undefined) void loadSheet(asset.id);
   }, [asset.id, loadSheet]);
 
   useEffect(() => {
@@ -180,7 +182,7 @@ function ImageView({ asset, full }: { asset: Asset; full: boolean }) {
     );
   if (animating && sheet !== undefined)
     return (
-      <SpriteView asset={asset} src={src} sheet={sheet} onSheet={(v) => void saveSheet(asset.id, v)} pixelated={pixelated} full={full} toggle={toggle} />
+      <SpriteView asset={asset} src={src} sheet={sheet} onSheet={asset.id < 0 ? setTemporarySheet : (v) => void saveSheet(asset.id, v)} pixelated={pixelated} full={full} toggle={toggle} />
     );
   const dims = asset.width && asset.height ? `${asset.width}×${asset.height}` : "";
   return (
@@ -443,10 +445,14 @@ function SpriteView({
             <button type="button" aria-pressed={loop} onClick={() => setLoop(!loop)} className={clsx(pill(loop), "ml-2")}>
               <Repeat aria-hidden className="size-3" /> {t("viewers.sprite.loop")}
             </button>
-            <button type="button" aria-pressed={pixelated} title={t("settings.textureFilter.file")} onClick={() => void setTextureFilter(asset.rootId, asset.relPath, !pixelated)} className={pill(pixelated)}>
-              <Grid3x3 aria-hidden className="size-3" /> {t("viewers.sprite.pixel")}
-            </button>
-            <ExportFrames asset={asset} sheet={sheet} />
+            {asset.id >= 0 && (
+              <>
+                <button type="button" aria-pressed={pixelated} title={t("settings.textureFilter.file")} onClick={() => void setTextureFilter(asset.rootId, asset.relPath, !pixelated)} className={pill(pixelated)}>
+                  <Grid3x3 aria-hidden className="size-3" /> {t("viewers.sprite.pixel")}
+                </button>
+                <ExportFrames asset={asset} sheet={sheet} />
+              </>
+            )}
           </>
         )}
       </div>

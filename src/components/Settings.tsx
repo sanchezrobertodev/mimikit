@@ -389,6 +389,14 @@ function General() {
         <Switch label={t("settings.appearance.spaceOpensFull")} on={s.spaceOpensFull} onChange={s.setSpaceOpensFull} />
       </Row>
       {supportsTray && <SummonShortcutSetting />}
+      {supportsTray && (["folders", "previews"] as const).map((key) => {
+        const label = t(key === "folders" ? "settings.explorer.folders" : "settings.explorer.previews");
+        return (
+          <Row key={key} label={label} hint={t(key === "folders" ? "settings.explorer.folderHint" : "settings.explorer.previewHint")}>
+            <Switch label={label} on={s.explorerMenus[key]} onChange={(value) => s.setExplorerMenus({ [key]: value })} />
+          </Row>
+        );
+      })}
       {supportsTray && (
         <Row label={t("settings.closeWindow.label")}>
           <select

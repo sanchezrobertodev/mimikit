@@ -15,9 +15,15 @@
     "nearest": "Vecino más cercano (nítido)",
     "linear": "Lineal (suave)"
   },
+  "explorer": {
+    "folders": "Añadir esta carpeta a Mimikit",
+    "folderHint": "Mostrar en el Explorador salvo para el escritorio y las raíces de unidad.",
+    "previews": "Vista previa con Mimikit",
+    "previewHint": "Mostrar para archivos compatibles en el Explorador sin añadirlos a la biblioteca."
+  },
   "summon": {
-    "label": "Traer Mimikit al frente",
-    "hint": "Escribe una combinación. También funciona desde la bandeja del sistema. Predeterminada: {{shortcut}}.",
+    "label": "Mostrar u ocultar Mimikit",
+    "hint": "En primer plano, Mimikit se minimiza a la bandeja. Pulsa de nuevo para mostrarlo. Atajo predeterminado {{shortcut}}.",
     "invalid": "Introduce una combinación válida, como Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} no está disponible. Prueba otra combinación o libérala y vuelve a guardar."
   },

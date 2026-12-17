@@ -8,6 +8,8 @@ mod bridge;
 mod copy;
 mod db;
 mod dupes;
+#[cfg(windows)]
+mod explorer;
 mod kind;
 mod mcp;
 mod meaning;
@@ -37,6 +39,8 @@ use db::{Asset, Collection, Root};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    #[cfg(windows)]
+    external_preview: Mutex<Option<Asset>>,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
@@ -110,6 +114,22 @@ fn set_texture_filter(
 
 fn asset(state: &AppState, id: i64) -> Result<Asset, String> {
     db::asset(&state.db.lock().unwrap(), id)
+}
+
+/// Only read-only viewer commands can resolve an Explorer preview id.
+fn viewer_asset(state: &AppState, id: i64) -> Result<Asset, String> {
+    #[cfg(windows)]
+    if id < 0 {
+        return state
+            .external_preview
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|asset| asset.id == id)
+            .cloned()
+            .ok_or_else(|| "Preview closed".into());
+    }
+    asset(state, id)
 }
 
 /// Puts the calling thread at low OS priority, so background work yields the CPU to the UI and on-screen thumbnails.
@@ -493,7 +513,7 @@ fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, 
 /// Full-size PNG for image formats the webview can't display (TGA, PSD, TIFF, Aseprite), and of a .blend's preview.
 #[tauri::command]
 async fn preview(state: State<'_, AppState>, id: i64, nearest: Option<bool>) -> Result<String, String> {
-    let a = asset(&state, id)?;
+    let a = viewer_asset(&state, id)?;
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
     }
@@ -524,7 +544,7 @@ struct AsepriteFrames {
 /// The frames of an Aseprite file, for Animate.
 #[tauri::command]
 async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
-    let a = asset(&state, id)?;
+    let a = viewer_asset(&state, id)?;
     if !matches!(a.ext.as_str(), "ase" | "aseprite") {
         return Err("Not an Aseprite file".into());
     }
@@ -550,7 +570,7 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
 /// A WAV copy of a sound the webview can't play (AIFF), converted on first request and cached with the previews.
 #[tauri::command]
 async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, String> {
-    let a = asset(&state, id)?;
+    let a = viewer_asset(&state, id)?;
     if !kind::needs_wav(&a.ext) {
         return Err("No preview for this file type".into());
     }
@@ -591,7 +611,7 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<TextPreview, String
 
 #[tauri::command]
 fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String> {
-    read_capped(Path::new(&asset(&state, id)?.path), TEXT_LIMIT)
+    read_capped(Path::new(&viewer_asset(&state, id)?.path), TEXT_LIMIT)
 }
 
 #[tauri::command]
@@ -1165,7 +1185,9 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    app.opener().reveal_item_in_dir(asset(&state, id)?.path).map_err(err)
+    app.opener()
+        .reveal_item_in_dir(viewer_asset(&state, id)?.path)
+        .map_err(err)
 }
 
 /// Opens in the default app. Refused for unknown file types, which could be programs or scripts.
@@ -1330,9 +1352,18 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--remove-explorer-menus")) {
+        if let Err(error) = explorer::set_explorer_menus(None, None) {
+            eprintln!("Remove Explorer menus: {error}");
+        }
+        return;
+    }
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder
+        .manage(explorer::Requests::initial())
+        .plugin(tauri_plugin_single_instance::init(explorer::relaunch))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(tray::SummonShortcut::default());
     builder
@@ -1373,6 +1404,8 @@ pub fn run() {
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             app.manage(AppState {
                 db: Mutex::new(conn),
+                #[cfg(windows)]
+                external_preview: Mutex::new(None),
                 copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
@@ -1404,6 +1437,10 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            explorer::next_explorer_action,
+            #[cfg(windows)]
+            explorer::set_explorer_menus,
             #[cfg(windows)]
             tray::hide_to_tray,
             #[cfg(windows)]

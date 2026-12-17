@@ -65,7 +65,7 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
           )}
         </div>
         <div className="flex gap-2">
-          {a.kind !== "other" && (
+          {a.id >= 0 && a.kind !== "other" && (
             <Button size="sm" onClick={() => void openAsset(a)}>
               {t("peek.open")}
             </Button>

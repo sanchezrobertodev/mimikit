@@ -15,9 +15,15 @@
     "nearest": "Nearest neighbor (sharp)",
     "linear": "Linear (smooth)"
   },
+  "explorer": {
+    "folders": "Add this folder to Mimikit",
+    "folderHint": "Show in File Explorer for folders except the desktop and drive roots.",
+    "previews": "Preview with Mimikit",
+    "previewHint": "Show for supported files in File Explorer. Previewing leaves the library unchanged."
+  },
   "summon": {
-    "label": "Bring Mimikit to the foreground",
-    "hint": "Type a key combination. It also works from the system tray. Default: {{shortcut}}.",
+    "label": "Show Mimikit or hide to tray",
+    "hint": "When Mimikit is in front, this hides it in the tray. Press again to bring it back. Default shortcut is {{shortcut}}.",
     "invalid": "Enter a key combination such as Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} is unavailable. Try another combination or release it and save again."
   },

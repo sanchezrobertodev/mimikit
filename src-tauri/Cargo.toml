@@ -70,7 +70,10 @@ sha2 = "0.10"
 tauri-plugin-global-shortcut = "2"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 winapi-util = "0.1"
-windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading"] }
+windows-sys = { version = "0.61", features = ["Win32_Foundation", "Win32_System_LibraryLoader", "Win32_System_Threading", "Win32_UI_Shell", "Win32_UI_WindowsAndMessaging"] }
+tauri-plugin-single-instance = "2"
+winreg = "0.56"
+dunce = "1"
 
 [target.'cfg(unix)'.dependencies]
 libc = "0.2"

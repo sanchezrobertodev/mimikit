@@ -5,7 +5,7 @@ import { api, errorText } from "./api";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
-import { ancestorKeys, assetFolderKey, folderKey } from "./lib/folders";
+import { ancestorKeys, assetFolderKey, folderKey, managedFolder } from "./lib/folders";
 import type { TextureFilters } from "./lib/textureFilter";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
@@ -95,7 +95,7 @@ interface State extends Prefs {
 
   init: () => Promise<void>;
   reload: () => Promise<void>;
-  importFolder: () => Promise<void>;
+  importFolder: (explorerPath?: string) => Promise<void>;
   removeRoot: (id: number) => Promise<void>;
   rescan: (id: number) => Promise<void>;
   /** Points a library folder at the place it moved to, keeping its assets' tags and collections. */
@@ -131,6 +131,8 @@ interface State extends Prefs {
   setSpaceOpensFull: (on: boolean) => void;
   setCloseBehavior: (value: Prefs["closeBehavior"]) => void;
   summonActive: boolean;
+  explorerPreview: Asset | null;
+  setExplorerMenus: (changes: Partial<Prefs["explorerMenus"]>) => void;
   setSummonShortcut: (binding: string) => Promise<void>;
   setCheckUpdates: (on: boolean) => void;
   setAudioLoop: (on: boolean) => void;
@@ -254,9 +256,10 @@ const noSimilar = () => {
 
 export const useStore = create<State>((set, get, store) => {
   let filterWrites = Promise.resolve();
+  let menuWrites = Promise.resolve();
   const persist = () => {
     const { theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, explorerMenus: get().explorerMenus, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -397,6 +400,24 @@ export const useStore = create<State>((set, get, store) => {
   return {
     ...prefs,
     summonActive: false,
+    explorerPreview: null,
+    setExplorerMenus: (changes) => {
+      // Serialize registry writes, including the startup refresh after an update or language change.
+      menuWrites = menuWrites.then(async () => {
+        const previous = get().explorerMenus;
+        const explorerMenus = { ...previous, ...changes };
+        try {
+          await api.setExplorerMenus(explorerMenus);
+          if (Object.keys(changes).length) {
+            set({ explorerMenus });
+            persist();
+          }
+        } catch (error) {
+          if (Object.keys(changes).length) await api.setExplorerMenus(previous).catch(() => {});
+          get().setError(error);
+        }
+      });
+    },
     textureFilters: {},
     setTextureFilter: (rootId, path, nearest) => {
       filterWrites = filterWrites.then(async () => {
@@ -449,6 +470,7 @@ export const useStore = create<State>((set, get, store) => {
     expanded: new Set(),
 
     init: async () => {
+      if (supportsTray) get().setExplorerMenus({});
       if (supportsTray) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
       await api.onAssetsDelta((d) => {
         incoming.push(d);
@@ -567,13 +589,24 @@ export const useStore = create<State>((set, get, store) => {
       applyIncoming();
     },
 
-    importFolder: async () => {
-      const path = await api.pickFolder();
+    importFolder: async (explorerPath) => {
+      const path = explorerPath ?? await api.pickFolder();
       if (!path) return;
       try {
-        const root = await api.addRoot(path);
-        const folder = { rootId: root.id, path: "" };
-        set((s) => ({ roots: [...s.roots, root], scanning: { ...s.scanning, [root.id]: 0 }, view: "library", folder, ...noSimilar(), ...folderState(folder) }));
+        const existing = explorerPath ? managedFolder(get().roots, path) : null;
+        if (!existing) {
+          const root = await api.addRoot(path);
+          // A small scan may already have finished and reported its missing status.
+          set((s) => ({
+            roots: [...s.roots, root],
+            scanning: root.id in s.missing ? s.scanning : { [root.id]: 0, ...s.scanning },
+          }));
+          const folder = { rootId: root.id, path: "" };
+          get().go("library", { folder });
+        } else {
+          get().go("library", { folder: existing });
+        }
+        if (explorerPath) set({ explorerPreview: null, modal: null, peek: false, selected: new Set(), activeId: null, filters: noFilters, kinds: [], query: "" });
       } catch (e) {
         get().setError(e);
       }

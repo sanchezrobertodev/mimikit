@@ -2,9 +2,15 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { browserContents, groupByFolder, noFilters, visibleAssets, type Scope } from "./filter.ts";
-import { ancestorKeys, buildTree, parentOf, pathTo } from "./folders.ts";
+import { ancestorKeys, buildTree, managedFolder, parentOf, pathTo } from "./folders.ts";
 import { differingParts, rootLabel } from "./format.ts";
 import { textureFilter } from "./textureFilter.ts";
+
+const managed = [{ id: 42, path: "D:\\素材\\Hero Art\\", missing: false }];
+assert.deepEqual(managedFolder(managed, "d:/素材/HERO ART"), { rootId: 42, path: "" });
+assert.deepEqual(managedFolder(managed, "D:\\素材\\Hero Art\\FX\\光效"), { rootId: 42, path: "FX/光效" });
+assert.equal(managedFolder(managed, "D:\\素材\\Hero Artwork"), null);
+assert.equal(managedFolder(managed, "D:\\素材"), null);
 
 const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   id,

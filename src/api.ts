@@ -7,7 +7,7 @@ import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
-import type { AiPrefs } from "./lib/prefs";
+import type { AiPrefs, ExplorerMenus } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
@@ -89,11 +89,24 @@ export interface DownloadProgress {
 /** The update found by the last check, kept for installing. */
 let pendingUpdate: Update | null = null;
 
+export type ExplorerAction =
+  | { type: "folder"; path: string }
+  | { type: "preview"; asset: Asset }
+  | { type: "error"; message: string }
+  | { type: "skipped" };
+const trayLabels = () => ({ showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") });
+
 export const api = {
-  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding }),
+  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding, ...trayLabels() }),
+  setExplorerMenus: ({ folders, previews }: ExplorerMenus) => invoke<void>("set_explorer_menus", {
+    folder: folders ? t("settings.explorer.folders") : null,
+    preview: previews ? t("settings.explorer.previews") : null,
+  }),
+  nextExplorerAction: () => invoke<ExplorerAction | null>("next_explorer_action"),
+  onExplorerRequest: (wake: () => void) => listen("explorer-request", wake),
   listTextureFilters: () => invoke<Record<string, boolean>>("list_texture_filters"),
   setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => invoke<void>("set_texture_filter", { rootId, path, nearest }),
-  hideToTray: () => invoke<void>("hide_to_tray", { showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") }),
+  hideToTray: () => invoke<void>("hide_to_tray", trayLabels()),
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
