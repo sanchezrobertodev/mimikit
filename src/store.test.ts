@@ -13,6 +13,7 @@ const vite = await createServer({
 });
 const { useStore } = await vite.ssrLoadModule("/src/store.ts");
 const { api } = await vite.ssrLoadModule("/src/api.ts");
+const { loadPrefs, MODEL_BACKGROUNDS } = await vite.ssrLoadModule("/src/lib/prefs.ts");
 const { addLocale } = await vite.ssrLoadModule("/src/lib/i18n.ts");
 addLocale("en", "store", messages);
 const state = useStore.getState;
@@ -51,6 +52,38 @@ beforeEach(async () => {
   });
   state().dismissToast();
   await state().reload();
+});
+
+test("model backdrops persist separately from image colours, including upgrades and invalid values", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const { imageBackground, modelBackground } = state();
+  let json = JSON.stringify({ imageBackground: "black" });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => json, setItem: (_key: string, value: string) => { json = value; } },
+  });
+  try {
+    assert.equal(loadPrefs().imageBackground, "black");
+    assert.equal(loadPrefs().modelBackground, "studio");
+    assert.deepEqual(MODEL_BACKGROUNDS, ["studio", "stripes", "white", "black", "gray"]);
+    json = JSON.stringify({ imageBackground: "studio", modelBackground: "checker" });
+    assert.equal(loadPrefs().imageBackground, "checker");
+    assert.equal(loadPrefs().modelBackground, "studio");
+    state().setImageBackground("white");
+    for (const value of MODEL_BACKGROUNDS) {
+      state().setModelBackground(value);
+      assert.equal(loadPrefs().modelBackground, value);
+      assert.equal(loadPrefs().imageBackground, "white");
+    }
+    state().setModelBackground("stripes");
+    state().setImageBackground("black");
+    assert.equal(loadPrefs().modelBackground, "stripes");
+    assert.equal(loadPrefs().imageBackground, "black");
+  } finally {
+    useStore.setState({ imageBackground, modelBackground });
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });
 
 test("reload keeps only selections and cached data still in the library", async () => {
@@ -164,4 +197,31 @@ test("mixed ratings still restore each previous value", async () => {
   await state().setRating([1, 2], 5);
   await undo();
   assert.deepEqual(assets, initial());
+});
+
+test("hiding a visible selection closes its preview and keeps selections outside the current filter", async () => {
+  const { browserContents } = await vite.ssrLoadModule("/src/lib/filter.ts");
+  const { resolveSelection } = await vite.ssrLoadModule("/src/lib/selection.ts");
+  const files = assets.map((a) => ({ ...a, rootId: 1, relPath: `art/${a.name}.png`, size: 1, hidden: false }));
+  api.setHidden = async (ids: number[]) => { writes.push(ids); };
+  useStore.setState({ assets: files });
+  state().select(1);
+  state().setSelected([1, 2]);
+  state().setFull(true, 1);
+  const visible = () => browserContents(state().assets.slice(0, 1), [], null, true, state().expandedHidden);
+  const selection = () => resolveSelection(visible().order, state().selected, state().activeId);
+  await state().setHidden(selection().items.map((a: { id: number }) => a.id), true);
+  assert.deepEqual(writes, [[1]]);
+  assert.deepEqual([...state().selected], [2]);
+  assert.equal(state().full, false);
+  assert.equal(state().peek, false);
+  assert.equal(state().activeId, null);
+  assert.deepEqual(visible().order, []);
+  assert.equal(selection().hidden, 1);
+  state().setHiddenExpanded("1:art", true);
+  assert.equal(visible().order[0].id, 1);
+  assert.deepEqual(selection().targets, []);
+  await state().setHidden([1], false);
+  state().setHiddenExpanded("1:art", false);
+  assert.equal(visible().order[0].hidden, false);
 });

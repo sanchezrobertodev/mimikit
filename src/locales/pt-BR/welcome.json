@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "Visualize sem sair daqui",
-    "body": "Selecione um recurso e pressione {{peekKey}} para ver, ou Enter para tela cheia."
+    "body": "Selecione um recurso e pressione {{peekKey}} para ver, ou {{fullKey}} para tela cheia."
   },
   "search": {
     "title": "Encontre qualquer coisa",

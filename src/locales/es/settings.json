@@ -8,6 +8,35 @@
     "data": "Copias y almacenamiento",
     "about": "Acerca de"
   },
+  "textureFilter": {
+    "folder": "Filtro de texturas de la carpeta",
+    "file": "Filtro de texturas del archivo",
+    "inherit": "Heredar",
+    "nearest": "Vecino más cercano (nítido)",
+    "linear": "Lineal (suave)"
+  },
+  "explorer": {
+    "folders": "Añadir esta carpeta a Mimikit",
+    "folderHint": "Mostrar en el Explorador salvo para el escritorio y las raíces de unidad.",
+    "previews": "Vista previa con Mimikit",
+    "previewHint": "Mostrar para archivos compatibles en el Explorador sin añadirlos a la biblioteca."
+  },
+  "summon": {
+    "label": "Mostrar u ocultar Mimikit",
+    "hint": "En primer plano, Mimikit se minimiza a la bandeja. Pulsa de nuevo para mostrarlo. Atajo predeterminado {{shortcut}}.",
+    "invalid": "Introduce una combinación válida, como Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} no está disponible. Prueba otra combinación o libérala y vuelve a guardar."
+  },
+  "closeWindow": {
+    "label": "Al cerrar la ventana",
+    "ask": "Preguntar siempre",
+    "tray": "Minimizar a la bandeja",
+    "quit": "Salir de Mimikit",
+    "title": "¿Cerrar Mimikit?",
+    "hint": "Al minimizar, Mimikit sigue en ejecución. Haz clic en su icono del área de notificación para volver.",
+    "remember": "Recordar mi elección",
+    "show": "Mostrar Mimikit"
+  },
   "appearance": {
     "language": "Idioma",
     "languageHint": "La ventana se recarga para cambiarlo.",
@@ -24,6 +53,8 @@
     "startViewHint": "La vista con la que se abre Mimikit.",
     "startViewHome": "Inicio",
     "startViewLibrary": "Biblioteca",
+    "spaceOpensFull": "Abrir la vista previa a pantalla completa con Espacio",
+    "spaceOpensFullHint": "Si se activa, Enter abre el panel lateral. Si se desactiva, Espacio abre el panel lateral y Enter abre la vista a pantalla completa.",
     "hoverSound": "Reproducir sonidos al pasar el cursor",
     "hoverSoundHint": "Las tarjetas y filas de audio suenan mientras el puntero está sobre ellas. Nunca si el sistema reduce el movimiento.",
     "thumbSize": "Tamaño de las miniaturas",

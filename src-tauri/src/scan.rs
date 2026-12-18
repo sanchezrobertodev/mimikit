@@ -91,7 +91,7 @@ fn seen_now() -> i64 {
     let now = std::time::SystemTime::now()
         .duration_since(UNIX_EPOCH)
         .map_or(1, |d| d.as_nanos() as i64);
-    let last = LAST_SEEN.fetch_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(now.max(l + 1)));
+    let last = LAST_SEEN.try_update(Ordering::Relaxed, Ordering::Relaxed, |l| Some(now.max(l + 1)));
     now.max(last.unwrap() + 1)
 }
 
@@ -831,7 +831,7 @@ pub mod tests {
             .find(|a| a.name == "c.txt")
             .unwrap();
         assert!(new.tags.is_empty());
-        assert!(!recovery::forget(&conn, new.id).unwrap());
+        let reviewed = recovery::list(&conn).unwrap();
         db::set_favorite(&conn, &[new.id], true).unwrap();
         assert!(recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp).is_err());
         db::set_favorite(&conn, &[new.id], false).unwrap();
@@ -840,9 +840,12 @@ pub mod tests {
         assert_eq!(db::asset(&conn, id).unwrap().tags, ["retained"]);
         assert!(db::asset(&conn, id).unwrap().suggested.is_empty());
         assert!(recovery::list(&conn).unwrap().is_empty());
+        assert_eq!(recovery::forget(&mut conn, &reviewed).unwrap(), 0);
         fs::remove_file(&new.path).unwrap();
         scan(&mut conn, root, r);
-        assert!(recovery::forget(&conn, id).unwrap());
+        assert_eq!(recovery::forget(&mut conn, &reviewed).unwrap(), 0);
+        let missing = recovery::list(&conn).unwrap();
+        assert_eq!(recovery::forget(&mut conn, &missing).unwrap(), 1);
         assert_eq!(fs::read_to_string(r.join("b.txt")).unwrap(), "duplicate");
     }
 

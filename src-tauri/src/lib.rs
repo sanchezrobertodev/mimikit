@@ -8,6 +8,8 @@ mod bridge;
 mod copy;
 mod db;
 mod dupes;
+#[cfg(windows)]
+mod explorer;
 mod kind;
 mod mcp;
 mod meaning;
@@ -18,6 +20,8 @@ mod rights;
 mod scan;
 mod tagging;
 mod thumbs;
+#[cfg(windows)]
+mod tray;
 mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -32,9 +36,12 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use db::{Asset, Collection, Root};
+use scan::recovery::{Missing, folder};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    #[cfg(windows)]
+    external_preview: Mutex<Option<Asset>>,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
@@ -69,8 +76,61 @@ fn with_db<T>(state: &AppState, f: impl FnOnce(&Connection) -> rusqlite::Result<
     f(&state.db.lock().unwrap()).map_err(err)
 }
 
+#[tauri::command]
+fn list_texture_filters(state: State<'_, AppState>) -> Result<HashMap<String, bool>, String> {
+    with_db(&state, |conn| {
+        let mut stmt = conn.prepare("SELECT root_id, path, nearest FROM texture_filters")?;
+        stmt.query_map([], |row| {
+            let root: i64 = row.get(0)?;
+            let path: String = row.get(1)?;
+            Ok((format!("{root}:{path}"), row.get(2)?))
+        })?
+        .collect()
+    })
+}
+
+#[tauri::command]
+fn set_texture_filter(
+    state: State<'_, AppState>,
+    root_id: i64,
+    path: String,
+    nearest: Option<bool>,
+) -> Result<(), String> {
+    with_db(&state, |conn| {
+        if let Some(nearest) = nearest {
+            conn.execute(
+                "INSERT INTO texture_filters(root_id, path, nearest) VALUES (?1, ?2, ?3)
+                          ON CONFLICT(root_id, path) DO UPDATE SET nearest=excluded.nearest",
+                rusqlite::params![root_id, path, nearest],
+            )?;
+        } else {
+            conn.execute(
+                "DELETE FROM texture_filters WHERE root_id=?1 AND path=?2",
+                rusqlite::params![root_id, path],
+            )?;
+        }
+        Ok(())
+    })
+}
+
 fn asset(state: &AppState, id: i64) -> Result<Asset, String> {
     db::asset(&state.db.lock().unwrap(), id)
+}
+
+/// Only read-only viewer commands can resolve an Explorer preview id.
+fn viewer_asset(state: &AppState, id: i64) -> Result<Asset, String> {
+    #[cfg(windows)]
+    if id < 0 {
+        return state
+            .external_preview
+            .lock()
+            .unwrap()
+            .as_ref()
+            .filter(|asset| asset.id == id)
+            .cloned()
+            .ok_or_else(|| "Preview closed".into());
+    }
+    asset(state, id)
 }
 
 /// Puts the calling thread at low OS priority, so background work yields the CPU to the UI and on-screen thumbnails.
@@ -357,6 +417,8 @@ struct AssetList {
 // library. Deltas and individual assets keep their named fields.
 fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result<S::Ok, S::Error> {
     serializer.collect_seq(rows.iter().map(|a| {
+        // Share one slot so the snapshot stays within Serde's 16-element tuple limit.
+        let flags = u8::from(a.favorite) | (u8::from(a.hidden) << 1);
         let audio = [a.duration_ms, a.sample_rate, a.channels, a.bits];
         let tags = (!a.tags.is_empty() || !a.suggested.is_empty()).then_some((&a.tags, &a.suggested));
         (
@@ -372,7 +434,7 @@ fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result
             a.cache_stamp,
             a.width,
             a.height,
-            a.favorite,
+            flags,
             a.rating,
             tags,
             audio.iter().any(Option::is_some).then_some(audio),
@@ -394,18 +456,29 @@ fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
 /// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
 /// or renders and saves one itself for 3D models). An image shown this way gets analysed from its thumbnail too.
 #[tauri::command]
-async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
+async fn thumbnail(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    id: i64,
+    nearest: Option<bool>,
+) -> Result<Option<String>, String> {
     let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
+    let out = state.thumbs_dir.join(thumbs::filter_variant(
+        thumbs::cache_name(&a.path, a.size, a.cache_stamp),
+        nearest,
+    ));
     if !out.exists() {
         if !kind::drawable(&a.ext) {
             return Ok(None);
         }
         let _permit = state.thumb_permits.acquire().await.map_err(err)?;
         let (path, ext, out) = (a.path.clone(), a.ext.clone(), out.clone());
-        tauri::async_runtime::spawn_blocking(move || thumbs::thumbnail(Path::new(&path), &ext, &out))
+        let render = if nearest == Some(true) {
+            thumbs::nearest_thumbnail
+        } else {
+            thumbs::thumbnail
+        };
+        tauri::async_runtime::spawn_blocking(move || render(Path::new(&path), &ext, &out))
             .await
             .map_err(err)??;
     }
@@ -415,11 +488,17 @@ async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Resul
 
 /// Stores a thumbnail the frontend rendered from the file version `size`/`mtime`; refused if the file changed since.
 #[tauri::command]
-fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<String, String> {
+fn save_thumbnail(
+    state: State<'_, AppState>,
+    id: i64,
+    size: i64,
+    mtime: i64,
+    png: Vec<u8>,
+    nearest: Option<bool>,
+) -> Result<String, String> {
     let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?);
+    let name = thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
+    let out = state.thumbs_dir.join(thumbs::filter_variant(name, nearest));
     thumbs::save_png(&png, &out)?;
     Ok(out.display().to_string())
 }
@@ -434,21 +513,24 @@ fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, 
 
 /// Full-size PNG for image formats the webview can't display (TGA, PSD, TIFF, Aseprite), and of a .blend's preview.
 #[tauri::command]
-async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> {
-    let a = asset(&state, id)?;
+async fn preview(state: State<'_, AppState>, id: i64, nearest: Option<bool>) -> Result<String, String> {
+    let a = viewer_asset(&state, id)?;
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
     }
-    let out = state
-        .previews_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
+    let out = state.previews_dir.join(thumbs::filter_variant(
+        thumbs::cache_name(&a.path, a.size, a.cache_stamp),
+        nearest,
+    ));
     if out.exists() {
         return Ok(out.display().to_string());
     }
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-    let made = tauri::async_runtime::spawn_blocking(move || thumbs::preview(Path::new(&a.path), &a.ext, &out))
-        .await
-        .map_err(err)??;
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        thumbs::preview(Path::new(&a.path), &a.ext, &out, nearest == Some(true))
+    })
+    .await
+    .map_err(err)??;
     Ok(made.display().to_string())
 }
 
@@ -463,7 +545,7 @@ struct AsepriteFrames {
 /// The frames of an Aseprite file, for Animate.
 #[tauri::command]
 async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
-    let a = asset(&state, id)?;
+    let a = viewer_asset(&state, id)?;
     if !matches!(a.ext.as_str(), "ase" | "aseprite") {
         return Err("Not an Aseprite file".into());
     }
@@ -489,7 +571,7 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
 /// A WAV copy of a sound the webview can't play (AIFF), converted on first request and cached with the previews.
 #[tauri::command]
 async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, String> {
-    let a = asset(&state, id)?;
+    let a = viewer_asset(&state, id)?;
     if !kind::needs_wav(&a.ext) {
         return Err("No preview for this file type".into());
     }
@@ -530,7 +612,16 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<TextPreview, String
 
 #[tauri::command]
 fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String> {
-    read_capped(Path::new(&asset(&state, id)?.path), TEXT_LIMIT)
+    read_capped(Path::new(&viewer_asset(&state, id)?.path), TEXT_LIMIT)
+}
+
+#[tauri::command]
+fn set_hidden(app: AppHandle, state: State<'_, AppState>, ids: Vec<i64>, hidden: bool) -> Result<(), String> {
+    with_db(&state, |c| {
+        db::set_hidden(c, &ids, hidden)?;
+        emit_delta(&app, c, &ids);
+        Ok(())
+    })
 }
 
 #[tauri::command]
@@ -650,13 +741,66 @@ fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
+fn missing_assets(state: State<'_, AppState>) -> Result<Vec<Missing>, String> {
     with_db(&state, scan::recovery::list)
 }
 
+#[tauri::command(async)]
+fn set_missing_ignored(state: State<'_, AppState>, files: Vec<Missing>, ignored: bool) -> Result<usize, String> {
+    scan::recovery::set_ignored(&mut state.db.lock().unwrap(), &files, ignored).map_err(err)
+}
+
+#[tauri::command(async)]
+fn preview_folder_relink(
+    state: State<'_, AppState>,
+    pending: State<'_, folder::Pending>,
+    root_id: i64,
+    folder: String,
+    directory: String,
+    files: Vec<Missing>,
+) -> Result<folder::Preview, String> {
+    let (preview, plan) = folder::preview(&state.db, &pending, root_id, &folder, Path::new(&directory), files)?;
+    if preview.adds_root {
+        root_path(&state, &preview.directory, None)?;
+    }
+    pending.replace(plan)?;
+    Ok(preview)
+}
+
 #[tauri::command]
-fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    with_db(&state, |c| scan::recovery::forget(c, id))
+fn cancel_folder_relink(pending: State<'_, folder::Pending>) {
+    pending.clear();
+}
+
+#[tauri::command(async)]
+fn apply_folder_relink(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pending: State<'_, folder::Pending>,
+    ticket: u64,
+    ids: Vec<i64>,
+) -> Result<usize, String> {
+    let plan = pending.take(ticket)?;
+    if let Some(path) = plan.new_root() {
+        root_path(&state, &path, None)?;
+    }
+    let completed = plan.apply(&state.db, &ids, |conn, touched| emit_delta(&app, conn, touched))?;
+    if completed.count > 0 {
+        analysis::changed(&app, &completed.touched);
+        meaning::changed(&app, &completed.touched);
+    }
+    if let Some(root) = completed.scan {
+        if completed.added || !state.watchers.lock().unwrap().contains_key(&root.id) {
+            activate_root(&app, &root);
+        }
+        spawn_scan(app, root);
+    }
+    Ok(completed.count)
+}
+
+#[tauri::command(async)]
+fn forget_missing(state: State<'_, AppState>, files: Vec<Missing>) -> Result<usize, String> {
+    scan::recovery::forget(&mut state.db.lock().unwrap(), &files).map_err(err)
 }
 
 #[tauri::command]
@@ -1095,7 +1239,9 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
 
 #[tauri::command]
 fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    app.opener().reveal_item_in_dir(asset(&state, id)?.path).map_err(err)
+    app.opener()
+        .reveal_item_in_dir(viewer_asset(&state, id)?.path)
+        .map_err(err)
 }
 
 /// Opens in the default app. Refused for unknown file types, which could be programs or scripts.
@@ -1260,14 +1406,31 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
-    tauri::Builder::default()
+    #[cfg(windows)]
+    if std::env::args_os().nth(1).as_deref() == Some(std::ffi::OsStr::new("--remove-explorer-menus")) {
+        if let Err(error) = explorer::set_explorer_menus(None, None) {
+            eprintln!("Remove Explorer menus: {error}");
+        }
+        return;
+    }
+    let builder = tauri::Builder::default();
+    #[cfg(windows)]
+    let builder = builder
+        .manage(explorer::Requests::initial())
+        .plugin(tauri_plugin_single_instance::init(explorer::relaunch))
+        .plugin(tauri_plugin_global_shortcut::Builder::new().build())
+        .manage(tray::SummonShortcut::default());
+    builder
         .manage(bridge::Bridge::default())
+        .manage(folder::Pending::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
         .setup(|app| {
+            #[cfg(windows)]
+            tray::listen(app.handle());
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
             let thumbs_dir = cache.join("thumbs");
@@ -1296,6 +1459,8 @@ pub fn run() {
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             app.manage(AppState {
                 db: Mutex::new(conn),
+                #[cfg(windows)]
+                external_preview: Mutex::new(None),
                 copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
@@ -1327,7 +1492,17 @@ pub fn run() {
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
+            #[cfg(windows)]
+            explorer::next_explorer_action,
+            #[cfg(windows)]
+            explorer::set_explorer_menus,
+            #[cfg(windows)]
+            tray::hide_to_tray,
+            #[cfg(windows)]
+            tray::set_summon_shortcut,
             list_roots,
+            list_texture_filters,
+            set_texture_filter,
             add_root,
             remove_root,
             rescan,
@@ -1341,6 +1516,7 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             read_text,
+            set_hidden,
             set_favorite,
             set_rating,
             list_licenses,
@@ -1360,6 +1536,10 @@ pub fn run() {
             update_pack,
             delete_pack,
             missing_assets,
+            set_missing_ignored,
+            preview_folder_relink,
+            cancel_folder_relink,
+            apply_folder_relink,
             relink_asset,
             forget_missing,
             list_notes,
@@ -1442,6 +1622,7 @@ mod tests {
              INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, replacement, width, height, favorite)
              VALUES (2, 7, 'Tile 2.png', 'Tile 2.png', 'png', 'image', 4100, 500, -12, 32, 48, 1),
                     (9, 7, '音.ogg', '音.ogg', 'ogg', 'audio', 6000, 300, NULL, NULL, NULL, 0);
+             INSERT INTO hidden_assets VALUES (9);
              INSERT INTO asset_tags VALUES (2, 'sand');
              INSERT INTO tag_suggestions VALUES (2, 'tile');
              INSERT INTO asset_meta (asset_id, rating) VALUES (2, 4);
@@ -1490,6 +1671,7 @@ mod tests {
             width: None,
             height: None,
             favorite: false,
+            hidden: false,
             tags: vec![],
             suggested: vec![],
             rating: 0,

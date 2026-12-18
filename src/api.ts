@@ -7,7 +7,7 @@ import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
-import type { AiPrefs } from "./lib/prefs";
+import type { AiPrefs, ExplorerMenus } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TextPreview } from "./types";
 
@@ -64,8 +64,21 @@ export interface Pack extends PackDetails {
 
 export interface MissingAsset {
   id: number;
+  rootId: number;
+  relPath: string;
   path: string;
   size: number;
+  ignored: boolean;
+  revision: string;
+}
+
+export type RecoveryStatus = "matched" | "verified" | "notFound" | "different" | "protected" | "ambiguous" | "changed" | "unavailable";
+
+export interface FolderRelinkPreview {
+  ticket: number;
+  directory: string;
+  addsRoot: boolean;
+  rows: { id: number; status: RecoveryStatus }[];
 }
 
 export interface CopyPlan {
@@ -89,7 +102,24 @@ export interface DownloadProgress {
 /** The update found by the last check, kept for installing. */
 let pendingUpdate: Update | null = null;
 
+export type ExplorerAction =
+  | { type: "folder"; path: string }
+  | { type: "preview"; asset: Asset }
+  | { type: "error"; message: string }
+  | { type: "skipped" };
+const trayLabels = () => ({ showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") });
+
 export const api = {
+  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding, ...trayLabels() }),
+  setExplorerMenus: ({ folders, previews }: ExplorerMenus) => invoke<void>("set_explorer_menus", {
+    folder: folders ? t("settings.explorer.folders") : null,
+    preview: previews ? t("settings.explorer.previews") : null,
+  }),
+  nextExplorerAction: () => invoke<ExplorerAction | null>("next_explorer_action"),
+  onExplorerRequest: (wake: () => void) => listen("explorer-request", wake),
+  listTextureFilters: () => invoke<Record<string, boolean>>("list_texture_filters"),
+  setTextureFilter: (rootId: number, path: string, nearest: boolean | null) => invoke<void>("set_texture_filter", { rootId, path, nearest }),
+  hideToTray: () => invoke<void>("hide_to_tray", trayLabels()),
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
@@ -110,7 +140,12 @@ export const api = {
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
   listMissing: () => invoke<MissingAsset[]>("missing_assets"),
-  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  setMissingIgnored: (files: MissingAsset[], ignored: boolean) => invoke<number>("set_missing_ignored", { files, ignored }),
+  previewFolderRelink: (rootId: number, folder: string, directory: string, files: MissingAsset[]) =>
+    invoke<FolderRelinkPreview>("preview_folder_relink", { rootId, folder, directory, files }),
+  cancelFolderRelink: () => invoke<void>("cancel_folder_relink"),
+  applyFolderRelink: (ticket: number, ids: number[]) => invoke<number>("apply_folder_relink", { ticket, ids }),
+  forgetMissing: (files: MissingAsset[]) => invoke<number>("forget_missing", { files }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
   }),
@@ -122,16 +157,17 @@ export const api = {
   rescan: (id: number) => invoke<void>("rescan", { id }),
   /** Every asset, with the number of the last delta it includes. */
   listAssets: () => invoke<AssetSnapshot>("list_assets").then(unpackAssets),
-  thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
+  thumbnail: (id: number, nearest?: boolean) => invoke<string | null>("thumbnail", { id, nearest }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
-  saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
-  preview: (id: number) => invoke<string>("preview", { id }),
+  saveThumbnail: (a: Asset, png: Uint8Array, nearest?: boolean) =>
+    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png), nearest }),
+  preview: (id: number, nearest?: boolean) => invoke<string>("preview", { id, nearest: nearest || undefined }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
   /** An Aseprite file's frame durations in ms, and a PNG of its frames side by side (null for a single frame). */
   asepriteFrames: (id: number) => invoke<{ durations: number[]; strip: string | null }>("aseprite_frames", { id }),
   readText: (id: number) => invoke<TextPreview>("read_text", { id }),
+  setHidden: (ids: number[], hidden: boolean) => invoke<void>("set_hidden", { ids, hidden }),
   setFavorite: (ids: number[], favorite: boolean) => invoke<void>("set_favorite", { ids, favorite }),
   setRating: (ids: number[], rating: number) => invoke<void>("set_rating", { ids, rating }),
   listNotes: () => invoke<Notes>("list_notes"),

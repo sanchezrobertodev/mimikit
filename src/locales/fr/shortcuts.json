@@ -13,7 +13,7 @@
     "space": "Espace",
     "esc": "Esc",
     "tab": "Tab",
-    "ctrlClick": "Ctrl + clic",
+    "modifierClick": "{{modifier}} + clic",
     "shiftClick": "Maj + clic"
   },
   "label": {
@@ -26,7 +26,7 @@
     "fullscreen": "Afficher Mimikit sur tout l'écran, ou revenir à une fenêtre",
     "peek": "Aperçu rapide dans le panneau latéral",
     "full": "Plein écran",
-    "full-back": "Revenir au panneau latéral depuis le plein écran (aussi Espace)",
+    "full-back": "Revenir au panneau latéral depuis le plein écran (aussi {{peekKey}})",
     "zoom": "Zoomer sur une image en plein écran (aussi à la molette ; glisser pour déplacer)",
     "zoom-fit": "Réajuster l'image en plein écran (aussi par double-clic)",
     "seek": "Reculer ou avancer de 5 secondes dans un son",

@@ -5,7 +5,7 @@ import type { Asset } from "../types";
 type AssetRow = [
   id: number, rootId: number, relPath: string, path: string, name: string, ext: string, kind: Asset["kind"],
   size: number, mtime: number, cacheStamp: number, width: number | null, height: number | null,
-  favorite: boolean, rating: number, tags: [string[], string[]] | null,
+  flags: number, rating: number, tags: [string[], string[]] | null,
   audio: [number | null, number | null, number | null, number | null] | null,
 ];
 
@@ -15,8 +15,11 @@ export interface AssetSnapshot {
 }
 
 export function unpackAssets({ seq, rows }: AssetSnapshot): { seq: number; assets: Asset[] } {
-  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating, tags, audio]) => ({
-    id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating,
+  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, flags, rating, tags, audio]) => ({
+    id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height,
+    favorite: (flags & 1) !== 0,
+    hidden: (flags & 2) !== 0,
+    rating,
     tags: tags?.[0] ?? [],
     suggested: tags?.[1] ?? [],
     durationMs: audio?.[0] ?? null,

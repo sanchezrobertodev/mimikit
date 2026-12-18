@@ -3,6 +3,13 @@
 ; copy. /S skips the uninstaller's "Delete app data" box, so the library, which both names share through the
 ; unchanged identifier, is never touched.
 
+; The executable knows the supported extensions. It removes only its own per-user verbs, without starting the UI.
+!macro NSIS_HOOK_PREUNINSTALL
+  ${If} $UpdateMode != 1
+    ExecWait '"$INSTDIR\${MAINBINARYNAME}.exe" --remove-explorer-menus'
+  ${EndIf}
+!macroend
+
 ; The old uninstaller runs silently, so it would close a running Asset Den without asking. Ask here, before any file is
 ; written, the way the installer asks about Mimikit itself (passive and silent installs close it without asking).
 !macro NSIS_HOOK_PREINSTALL

@@ -187,6 +187,32 @@ export function dispose(object: THREE.Object3D) {
   });
 }
 
+/** Save each authored sampler once, so switching to Inherit can restore glTF and compressed-texture settings. */
+export function modelTextureFilter(object: THREE.Object3D) {
+  const textures = new Map<THREE.Texture, Pick<THREE.Texture, "magFilter" | "minFilter">>();
+  object.traverse((node) => {
+    const material = (node as THREE.Mesh).material;
+    for (const mat of Array.isArray(material) ? material : material ? [material] : []) {
+      for (const tex of Object.values(mat)) {
+        if (tex instanceof THREE.Texture && !textures.has(tex)) {
+          textures.set(tex, { minFilter: tex.minFilter, magFilter: tex.magFilter });
+        }
+      }
+    }
+  });
+  return (nearest: boolean | undefined) => {
+    const filter = nearest === undefined ? undefined : nearest ? THREE.NearestFilter : THREE.LinearFilter;
+    for (const [tex, original] of textures) {
+      const min = filter ?? original.minFilter;
+      const mag = filter ?? original.magFilter;
+      if (tex.minFilter === min && tex.magFilter === mag) continue;
+      tex.minFilter = min;
+      tex.magFilter = mag;
+      tex.needsUpdate = true;
+    }
+  };
+}
+
 export function stats(object: THREE.Object3D) {
   let vertices = 0;
   let triangles = 0;

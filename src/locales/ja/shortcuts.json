@@ -13,7 +13,7 @@
     "space": "Space",
     "esc": "Esc",
     "tab": "Tab",
-    "ctrlClick": "Ctrl+クリック",
+    "modifierClick": "{{modifier}}+クリック",
     "shiftClick": "Shift+クリック"
   },
   "label": {
@@ -26,7 +26,7 @@
     "fullscreen": "Mimikit を画面いっぱいに表示する、またはウィンドウに戻す",
     "peek": "サイドパネルでクイックビュー",
     "full": "全画面",
-    "full-back": "全画面からサイドパネルに戻る（Spaceも可）",
+    "full-back": "全画面からサイドパネルに戻る（{{peekKey}}も可）",
     "zoom": "全画面で画像をズーム（ホイールでも可、ドラッグで移動）",
     "zoom-fit": "全画面で画像を元の表示に戻す（ダブルクリックでも可）",
     "seek": "音声を5秒戻す・進める",

@@ -1,4 +1,4 @@
-import { Copy, Bookmark, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
+import { Copy, Bookmark, Eye, EyeOff, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
 import { useLayoutEffect, useRef, useState, type ReactNode } from "react";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -25,7 +25,7 @@ function Menu({ at, close, children }: { at: Position; close: () => void; childr
   return (
     <div className="fixed inset-0 z-[60]" onMouseDown={close} onContextMenu={(e) => { e.preventDefault(); close(); }}>
       <div ref={ref} role="menu" aria-label={t("assetBrowser.assets")}
-        className="fixed flex min-w-52 flex-col rounded-xl border border-line-x bg-panel p-1.5 shadow-xl"
+        className="fixed flex max-h-[calc(100vh-12px)] min-w-52 flex-col overflow-y-auto rounded-xl border border-line-x bg-panel p-1.5 shadow-xl"
         onMouseDown={(e) => e.stopPropagation()}
         onKeyDown={(e) => {
           e.stopPropagation();
@@ -123,6 +123,18 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
         <Menu at={menu} close={close}>
           <span className="px-2.5 py-1 text-xs text-muted">{count}</span>
           {buttons(true)}
+          {[true, false].map((hidden) => {
+            const targets = selected.filter((a) => a.hidden !== hidden).map((a) => a.id);
+            if (!targets.length) return null;
+            const Icon = hidden ? EyeOff : Eye;
+            return (
+              <Button key={String(hidden)} size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
+                onClick={() => { close(); void useStore.getState().setHidden(targets, hidden); }}>
+                <Icon className="size-4" />
+                {t(hidden ? "assetBrowser.hideSelection" : "assetBrowser.unhideSelection", { count: targets.length })}
+              </Button>
+            );
+          })}
           {ids.length === 1 && <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
             onClick={() => { close(); void revealAsset(selected[0]); }}>
             <FolderOpen className="size-4" />{t("peek.showInFolder")}

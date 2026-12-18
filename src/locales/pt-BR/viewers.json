@@ -1,4 +1,14 @@
 {
+  "background": {
+    "modelLabel": "Fundo do modelo",
+    "studio": "Estúdio",
+    "stripes": "Listras",
+    "label": "Fundo da imagem",
+    "checker": "Xadrez",
+    "white": "Branco",
+    "black": "Preto",
+    "gray": "Cinza"
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproduzir a imagem como sprite sheet",

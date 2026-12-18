@@ -1,4 +1,14 @@
 {
+  "background": {
+    "modelLabel": "Modellhintergrund",
+    "studio": "Studio",
+    "stripes": "Streifen",
+    "label": "Bildhintergrund",
+    "checker": "Schachbrett",
+    "white": "Weiß",
+    "black": "Schwarz",
+    "gray": "Grau"
+  },
   "image": {
     "decoding": "Wird dekodiert…",
     "animateTitle": "Bild als Sprite-Sheet abspielen",

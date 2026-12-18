@@ -16,6 +16,7 @@ const asset = (o: Partial<Asset>): Asset => ({
   width: 16,
   height: 16,
   favorite: false,
+  hidden: false,
   tags: [],
   suggested: [],
   rating: 0,

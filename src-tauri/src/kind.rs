@@ -1,22 +1,33 @@
 use std::sync::RwLock;
 
-/// What kind of asset a file is, decided by its extension alone.
-pub fn kind_of(ext: &str) -> &'static str {
-    match ext {
-        "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tga" | "psd" | "tif" | "tiff" | "ico" | "svg" | "dds"
-        | "exr" | "hdr" | "qoi" | "ase" | "aseprite" => "image",
-        "wav" | "ogg" | "mp3" | "flac" | "m4a" | "aac" | "opus" | "aif" | "aiff" => "audio",
-        "glb" | "gltf" | "obj" | "fbx" | "stl" | "vox" | "dae" | "3ds" | "ply" | "blend" => "model",
-        "ttf" | "otf" | "woff" | "woff2" => "font",
-        "mp4" | "webm" | "mov" | "m4v" => "video",
-        "txt" | "md" | "json" | "csv" | "xml" | "yaml" | "yml" | "toml" | "ini" | "cfg" | "glsl" | "hlsl" | "frag"
-        | "vert" | "shader" | "gdshader" | "wgsl" | "lua" | "cs" | "gd" | "tres" | "tscn" | "mtl" | "atlas" | "tmx"
-        | "tsx" => "text",
-        // Tiled JSON, LDtk, TexturePacker and BMFont data; Unity's YAML assets; more shader sources.
-        "tmj" | "tsj" | "ldtk" | "ldtkl" | "plist" | "tpsheet" | "fnt" | "prefab" | "mat" | "asset" | "anim"
-        | "controller" | "unity" | "hlsli" | "cginc" | "compute" | "comp" | "shadergraph" => "text",
-        _ => "other",
-    }
+// Explorer and the scanner must agree on which extensions Mimikit can preview.
+macro_rules! asset_types {
+    ($($($ext:literal)|+ => $kind:literal,)+) => {
+        #[cfg(windows)]
+        pub const EXTENSIONS: &[&str] = &[$($($ext,)+)+];
+
+        pub fn kind_of(ext: &str) -> &'static str {
+            match ext {
+                $($($ext)|+ => $kind,)+
+                _ => "other",
+            }
+        }
+    };
+}
+
+asset_types! {
+    "png" | "jpg" | "jpeg" | "gif" | "webp" | "bmp" | "tga" | "psd" | "tif" | "tiff" | "ico" | "svg" | "dds"
+    | "exr" | "hdr" | "qoi" | "ase" | "aseprite" => "image",
+    "wav" | "ogg" | "mp3" | "flac" | "m4a" | "aac" | "opus" | "aif" | "aiff" => "audio",
+    "glb" | "gltf" | "obj" | "fbx" | "stl" | "vox" | "dae" | "3ds" | "ply" | "blend" => "model",
+    "ttf" | "otf" | "woff" | "woff2" => "font",
+    "mp4" | "webm" | "mov" | "m4v" => "video",
+    "txt" | "md" | "json" | "csv" | "xml" | "yaml" | "yml" | "toml" | "ini" | "cfg" | "glsl" | "hlsl" | "frag"
+    | "vert" | "shader" | "gdshader" | "wgsl" | "lua" | "cs" | "gd" | "tres" | "tscn" | "mtl" | "atlas" | "tmx"
+    | "tsx" => "text",
+    // Tiled JSON, LDtk, TexturePacker and BMFont data; Unity's YAML assets; more shader sources.
+    "tmj" | "tsj" | "ldtk" | "ldtkl" | "plist" | "tpsheet" | "fnt" | "prefab" | "mat" | "asset" | "anim"
+    | "controller" | "unity" | "hlsli" | "cginc" | "compute" | "comp" | "shadergraph" => "text",
 }
 
 /// Image formats the backend decodes itself (for thumbnails, and for previews of formats the webview can't show).

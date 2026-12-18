@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "Vista previa sin salir",
-    "body": "Selecciona un recurso y presiona {{peekKey}} para verlo, o Enter para pantalla completa."
+    "body": "Selecciona un recurso y presiona {{peekKey}} para verlo, o {{fullKey}} para pantalla completa."
   },
   "search": {
     "title": "Encuentra lo que sea",

@@ -198,7 +198,7 @@ export function focusAssets() {
 
 /** Keeps Tab and Shift+Tab inside a modal `box`, wrapping at either end. */
 export function trapTab(e: { key: string; shiftKey: boolean; preventDefault: () => void }, box: HTMLElement | null) {
-  if (e.key !== "Tab" || !box) return;
+  if (e.key !== "Tab" || !box || (modalOpen() && openModals.at(-1) !== box)) return;
   const items = [...box.querySelectorAll<HTMLElement>("button, [href], input, select, textarea, summary, [tabindex]")].filter(
     // WebView2 can report client rectangles for controls inside collapsed receipt details.
     (el) => el.tabIndex >= 0 && !el.matches(":disabled") && (el.checkVisibility?.() ?? el.getClientRects().length > 0),
@@ -217,9 +217,9 @@ export function trapTab(e: { key: string; shiftKey: boolean; preventDefault: () 
   }
 }
 
-let openModals = 0;
+const openModals: HTMLElement[] = [];
 /** Whether a Modal is open. The app's shortcuts are off meanwhile, also for Modals the store doesn't know about. */
-export const modalOpen = () => openModals > 0;
+export const modalOpen = () => openModals.length > 0;
 
 export function Modal({
   title,
@@ -228,6 +228,7 @@ export function Modal({
   footer,
   wide,
   pages,
+  stage,
 }: {
   title: string;
   onClose: () => void;
@@ -236,6 +237,8 @@ export function Modal({
   wide?: boolean;
   /** A fixed-size body that lays out and scrolls its own parts, like Settings' page list and page. */
   pages?: boolean;
+  /** A large, flexible stage for the file opened from Explorer. */
+  stage?: boolean;
 }) {
   const panel = useRef<HTMLDivElement>(null);
   const titleId = useId();
@@ -244,9 +247,12 @@ export function Modal({
   close.current = onClose;
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
+    const current = panel.current!;
+    openModals.push(current);
     // The marked default action wins over the first button in the page (the close ×).
     (panel.current?.querySelector<HTMLElement>("[data-autofocus]") ?? panel.current?.querySelector<HTMLElement>("button"))?.focus();
     const onKey = (e: KeyboardEvent) => {
+      if (openModals.at(-1) !== current) return;
       if (e.key === "Escape") {
         e.stopPropagation();
         close.current();
@@ -254,16 +260,15 @@ export function Modal({
       trapTab(e, panel.current);
     };
     window.addEventListener("keydown", onKey, true);
-    openModals++;
     return () => {
-      openModals--;
+      openModals.splice(openModals.indexOf(current), 1);
       window.removeEventListener("keydown", onKey, true);
-      prev?.focus();
+      if (!modalOpen() || openModals.at(-1)?.contains(prev)) prev?.focus();
     };
   }, []);
 
   return (
-    <div className="fixed inset-0 z-[70] flex items-start justify-center bg-scrim p-4 pt-[14vh]" onMouseDown={onClose}>
+    <div className={clsx("fixed inset-0 z-[70] flex justify-center bg-scrim p-4", stage ? "items-center" : "items-start pt-[14vh]")} onMouseDown={onClose}>
       <div
         ref={panel}
         role="dialog"
@@ -271,19 +276,20 @@ export function Modal({
         aria-labelledby={titleId}
         onMouseDown={(e) => e.stopPropagation()}
         className={clsx(
-          "flex max-h-[calc(86vh-2rem)] w-full flex-col overflow-hidden rounded-2xl border border-line-x bg-field shadow-[0_40px_100px_-20px_rgba(0,0,0,.7)]",
-          pages ? "h-[min(720px,calc(86vh-2rem))] max-w-[880px]" : wide ? "max-w-[640px]" : "max-w-md",
+          "flex w-full flex-col overflow-hidden rounded-2xl border border-line-x bg-field shadow-[0_40px_100px_-20px_rgba(0,0,0,.7)]",
+          stage ? "h-full" : "max-h-[calc(86vh-2rem)]",
+          !stage && (pages ? "h-[min(720px,calc(86vh-2rem))] max-w-[880px]" : wide ? "max-w-[640px]" : "max-w-md"),
         )}
       >
         <div className="flex flex-none items-center justify-between gap-3 px-5 pt-4">
-          <h2 id={titleId} className="text-[15px] font-semibold">
+          <h2 id={titleId} className="truncate text-[15px] font-semibold">
             {title}
           </h2>
           <IconButton label={t("ui.close")} onClick={onClose} className="-mr-2">
             <X className="size-4" />
           </IconButton>
         </div>
-        <div className={pages ? "flex min-h-0 flex-1 pt-3" : "min-h-0 overflow-y-auto px-5 py-3 text-fg-2"}>{children}</div>
+        <div className={pages || stage ? "flex min-h-0 flex-1 pt-3" : "min-h-0 overflow-y-auto px-5 py-3 text-fg-2"}>{children}</div>
         {footer && <div className="flex justify-end gap-2 px-5 pt-1 pb-4">{footer}</div>}
       </div>
     </div>

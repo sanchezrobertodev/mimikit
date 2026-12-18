@@ -221,7 +221,7 @@ const server = await preview({
         if (req.url !== "/" && req.url !== "/index.html") return next();
         const config = JSON.stringify({ identifier, source, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
         const script = `<script>
-          localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
+          localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false, explorerMenus:{folders:false, previews:false}}));
           const send = (value) => fetch("${testPath}", {method:"POST", body:JSON.stringify(value)});
           addEventListener("load", () => (${check})(${config}).then(send, e => send({error:String(e)})));
         </script>`;

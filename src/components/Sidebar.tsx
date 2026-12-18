@@ -205,6 +205,8 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
         <NavItem label={t("sidebar.projects")} icon={FolderKanban} active={projects} rail={rail} onClick={() => setProjects(true)} />
       </nav>
       {projects && <Projects close={() => setProjects(false)} />}
+      {/* Keep the recovery dialog mounted if the sidebar collapses during a review. */}
+      <MissingFiles rail={rail} />
 
       {rail ? (
         <div className="flex flex-1 flex-col items-center justify-end pb-2">
@@ -245,7 +247,6 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
               </IconButton>
             </div>
             <FolderTree />
-            <MissingFiles />
             <Packs />
             {!s.roots.length && (
               <button type="button" onClick={() => void s.importFolder()} className="px-3 py-1 text-left text-xs text-muted hover:text-fg">
@@ -345,7 +346,7 @@ function FolderTree() {
     const Icon = active ? FolderOpen : Folder;
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
-      <div key={n.key} role="listitem" className="group relative flex items-center">
+      <div key={n.key} data-library-folder={n.key} role="listitem" className="group relative flex items-center">
         <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 14 }}>
           {n.children.length > 0 && (
             <button

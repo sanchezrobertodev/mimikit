@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "Direkt ansehen",
-    "body": "Wähle ein Asset aus und drück {{peekKey}} für eine Vorschau, Enter für Vollbild."
+    "body": "Wähle ein Asset aus und drück {{peekKey}} für eine Vorschau, {{fullKey}} für Vollbild."
   },
   "search": {
     "title": "Alles finden",

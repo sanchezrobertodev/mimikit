@@ -103,6 +103,19 @@ WHEN OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime BEGIN
 END;
 ";
 
+// Libraries from the earlier workflow build may already contain both tables.
+const BROWSER_SCHEMA: &str = "
+CREATE TABLE IF NOT EXISTS texture_filters (
+  root_id INTEGER NOT NULL REFERENCES roots(id) ON DELETE CASCADE,
+  path TEXT NOT NULL,
+  nearest INTEGER NOT NULL CHECK (nearest IN (0, 1)),
+  PRIMARY KEY (root_id, path)
+);
+CREATE TABLE IF NOT EXISTS hidden_assets (
+  asset_id INTEGER PRIMARY KEY REFERENCES assets(id) ON DELETE CASCADE
+);
+";
+
 // Per-connection objects must also exist on launches that have no schema work to do.
 const SESSION: &str = "
 /* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
@@ -140,6 +153,8 @@ const MIGRATIONS: &[&[&str]] = &[
     &[crate::dupes::journal::SCHEMA],
     &[crate::projects::SCHEMA],
     &[crate::projects::workspace::SCHEMA],
+    &[BROWSER_SCHEMA],
+    &["ALTER TABLE assets ADD COLUMN missing_ignored INTEGER NOT NULL DEFAULT 0 CHECK (missing_ignored IN (0, 1))"],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -161,7 +176,8 @@ pub fn validate(conn: &Connection) -> Result<()> {
     // Exercise the same columns used by the library without loading every asset on startup.
     roots(conn)?;
     assets(conn, Some(&[]))?;
-    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
+    conn.prepare("SELECT root_id, path, nearest FROM texture_filters LIMIT 0")?;
+    conn.prepare("SELECT file_identity, created_ns, missing_ignored FROM assets LIMIT 0")?;
     conn.prepare("SELECT p.title,p.creator,p.source_url,p.version,p.root_id,p.folder,p.cover_id,m.asset_id FROM packs p JOIN pack_assets m ON m.pack_id=p.id LIMIT 0")?;
     conn.prepare("SELECT pack_id,asset_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size FROM licenses LIMIT 0")?;
     conn.prepare("SELECT id,asset_id,source_id,source_path,destination,relative_path,fingerprint,copied_at FROM export_receipts LIMIT 0")?;
@@ -276,6 +292,7 @@ pub struct Asset {
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
+    pub hidden: bool,
     pub tags: Vec<String>,
     /// Tags Claude suggested that the user hasn't accepted or rejected yet (tagging.rs).
     pub suggested: Vec<String>,
@@ -343,7 +360,8 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
     const SELECT: &str = "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp,
+                EXISTS (SELECT 1 FROM hidden_assets h WHERE h.asset_id = a.id)
          FROM available_assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
          LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp";
     // Keep the ID predicate separate so SQLite can seek by primary key.
@@ -376,6 +394,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
+            hidden: r.get(19)?,
             tags: split(r.get(11)?),
             suggested: split(r.get(17)?),
             rating: r.get(12)?,
@@ -403,6 +422,16 @@ pub fn asset(conn: &Connection, id: i64) -> std::result::Result<Asset, String> {
         .map_err(|e| e.to_string())?
         .pop()
         .ok_or_else(|| "That asset is no longer in the library. It may have been moved or deleted.".into())
+}
+
+pub fn set_hidden(conn: &Connection, ids: &[i64], hidden: bool) -> Result<()> {
+    let sql = if hidden {
+        "INSERT OR IGNORE INTO hidden_assets(asset_id) SELECT id FROM available_assets WHERE id IN (SELECT value FROM json_each(?1))"
+    } else {
+        "DELETE FROM hidden_assets WHERE asset_id IN (SELECT id FROM available_assets) AND asset_id IN (SELECT value FROM json_each(?1))"
+    };
+    conn.execute(sql, [serde_json::to_string(ids).unwrap_or_default()])?;
+    Ok(())
 }
 
 pub fn set_favorite(conn: &Connection, ids: &[i64], favorite: bool) -> Result<()> {
@@ -725,6 +754,120 @@ mod tests {
             .unwrap();
         }
         conn
+    }
+
+    #[test]
+    fn upgrades_stock_and_workflow_libraries_without_losing_browser_settings() {
+        for workflow in [false, true] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("library.db");
+            let old = Connection::open(&path).unwrap();
+            if workflow {
+                // The workflow build based on 0.16 used an unversioned schema.
+                old.execute_batch(SCHEMA).unwrap();
+                old.execute_batch(BROWSER_SCHEMA).unwrap();
+            } else {
+                // Stock 0.20 has already run the first nine migrations.
+                for step in &MIGRATIONS[..9] {
+                    for sql in *step {
+                        old.execute_batch(sql).unwrap();
+                    }
+                }
+                old.pragma_update(None, "user_version", 9).unwrap();
+            }
+            old.execute_batch(
+                "INSERT INTO roots VALUES (1, 'pack');
+                 INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime)
+                 VALUES (42,1,'hero.png','hero.png','png','image',123,456);",
+            )
+            .unwrap();
+            if workflow {
+                old.execute_batch(
+                    "INSERT INTO texture_filters VALUES (1,'/',1);
+                     INSERT INTO hidden_assets VALUES (42);",
+                )
+                .unwrap();
+            }
+            drop(old);
+
+            let conn = open(&path).unwrap();
+            let hero = asset(&conn, 42).unwrap();
+            assert_eq!(hero.hidden, workflow);
+            assert_eq!(hero.cache_stamp, 456);
+            let nearest: bool = conn
+                .query_row(
+                    "SELECT EXISTS(SELECT 1 FROM texture_filters WHERE root_id=1 AND path='/' AND nearest=1)",
+                    [],
+                    |r| r.get(0),
+                )
+                .unwrap();
+            assert_eq!(nearest, workflow);
+            set_hidden(&conn, &[42], true).unwrap();
+            drop(conn);
+            assert!(asset(&open(&path).unwrap(), 42).unwrap().hidden);
+        }
+    }
+
+    #[test]
+    fn upgrades_missing_files_without_hiding_any_and_backs_up_the_previous_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        let old = Connection::open(&path).unwrap();
+        for migration in &MIGRATIONS[..10] {
+            for statement in *migration {
+                old.execute_batch(statement).unwrap();
+            }
+        }
+        old.execute_batch(
+            "PRAGMA user_version=10;
+            INSERT INTO roots VALUES (1,'art');
+            INSERT INTO assets(id,root_id,rel_path,missing_path,name,ext,kind,size,mtime,favorite)
+            VALUES (42,1,'/missing/42','hero.png','hero.png','png','image',8,12,1);
+            INSERT INTO asset_tags VALUES(42,'character');
+            INSERT INTO hidden_assets VALUES(42);",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let conn = open_library(&path, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+            assert_eq!(crate::scan::recovery::list(&conn).unwrap().len(), 1);
+            assert!(conn.prepare("SELECT 1 FROM assets a JOIN asset_tags t ON t.asset_id=a.id JOIN hidden_assets h ON h.asset_id=a.id
+                    WHERE a.id=42 AND t.tag='character' AND a.favorite=1 AND a.missing_path='hero.png' AND a.missing_ignored=0")
+                .unwrap().exists([]).unwrap());
+        }
+        let mut copies = std::fs::read_dir(backups).unwrap();
+        let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(schema_version(&saved).unwrap(), 10);
+        assert!(copies.next().is_none());
+    }
+
+    #[test]
+    fn hidden_assets_follow_the_indexed_file() {
+        let conn = with_assets(3);
+        set_hidden(&conn, &[1, 2, 2, 99], true).unwrap();
+        set_hidden(&conn, &[2], false).unwrap();
+        assert!(asset(&conn, 1).unwrap().hidden);
+        assert!(!asset(&conn, 2).unwrap().hidden);
+        conn.execute("UPDATE assets SET mtime=42, replacement=99 WHERE id=1", [])
+            .unwrap();
+        let (changed, _) = delta(&conn, &[1]).unwrap();
+        assert!(changed[0].hidden);
+        assert_eq!(changed[0].cache_stamp, 99);
+        conn.execute("UPDATE assets SET missing_path=rel_path WHERE id=1", [])
+            .unwrap();
+        set_hidden(&conn, &[1], false).unwrap();
+        assert_eq!(delta(&conn, &[1]).unwrap().1, [1]);
+        conn.execute("UPDATE assets SET missing_path=NULL WHERE id=1", [])
+            .unwrap();
+        assert!(asset(&conn, 1).unwrap().hidden);
+        conn.execute("DELETE FROM assets WHERE id=1", []).unwrap();
+        let remaining: i64 = conn
+            .query_row("SELECT count(*) FROM hidden_assets", [], |r| r.get(0))
+            .unwrap();
+        assert_eq!(remaining, 0);
     }
 
     #[test]

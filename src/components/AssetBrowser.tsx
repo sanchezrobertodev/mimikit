@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
-import type { Group } from "../lib/filter";
+import type { BrowserBlock, BrowserContents, Group } from "../lib/filter";
 import { folderOf } from "../lib/format";
 import { cardTargets } from "../lib/selection";
 import { ago, bytes, duration } from "../lib/fmt";
@@ -11,7 +11,7 @@ import { reducedMotion, type SortKey } from "../lib/prefs";
 import { thumbnailFor } from "../lib/thumbs";
 import { useStore } from "../store";
 import type { Asset } from "../types";
-import { Heart, Star } from "lucide-react";
+import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
 import { AssetActions } from "./AssetActions";
 import { KindPill, ThumbBadges } from "./ui";
@@ -86,7 +86,7 @@ function useHandlers(assets: Asset[]) {
   });
 }
 
-type Line = { type: "head"; group: Group; first: boolean } | { type: "items"; items: Asset[] };
+type Line = BrowserBlock;
 
 /** What a screen reader says for a card or row: the name first, then what the card shows. */
 export function assetLabel(a: Asset) {
@@ -125,35 +125,44 @@ function listboxProps(lines: Line[], rendered: number[], activeId: number | null
 /** Focus ring on the active asset while the list has keyboard focus. */
 const activeRing = "group-focus-visible/list:ring-2 group-focus-visible/list:ring-fg";
 
-/** Flattens groups into virtualizer lines: an optional heading, then rows of `perRow` assets. */
-function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] {
+function lines(blocks: BrowserBlock[], perRow: number): Line[] {
   const out: Line[] = [];
-  const push = (items: Asset[]) => {
-    for (let i = 0; i < items.length; i += perRow) out.push({ type: "items", items: items.slice(i, i + perRow) });
-  };
-  if (!groups) push(assets);
-  else
-    groups.forEach((g, i) => {
-      out.push({ type: "head", group: g, first: i === 0 });
-      push(g.items);
-    });
+  for (const block of blocks) {
+    if (block.type !== "items") out.push(block);
+    else for (let i = 0; i < block.items.length; i += perRow) out.push({ type: "items", items: block.items.slice(i, i + perRow) });
+  }
   return out;
 }
 
-/** `assets` is the display order (already grouped); `groups` is null when not grouping by folder. */
-export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null }) {
+export const AssetBrowser = memo(function AssetBrowser({ contents, selected }: { contents: BrowserContents; selected: Asset[] }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
   return (
-    <AssetActions order={assets} selected={selected}>
-      {layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />}
+    <AssetActions order={contents.order} selected={selected}>
+      {layout === "grid" ? <Grid contents={contents} /> : <List contents={contents} />}
     </AssetActions>
   );
 });
 
+function HiddenRow({ fold, grouped }: { fold: Extract<BrowserBlock, { type: "fold" }>; grouped: boolean }) {
+  const setExpanded = useStore((s) => s.setHiddenExpanded);
+  return (
+    <button
+      type="button"
+      aria-expanded={fold.expanded}
+      data-browse-folder={fold.key}
+      onClick={() => setExpanded(fold.key, !fold.expanded)}
+      className="flex h-8 max-w-full items-center gap-2 rounded-md px-2 text-xs text-muted hover:bg-hover hover:text-fg"
+    >
+      <ChevronRight aria-hidden className={clsx("size-3.5 shrink-0", fold.expanded && "rotate-90")} />
+      <span className="truncate">{!grouped && fold.label + " · "}{t("assetBrowser.hiddenFiles", { count: fold.count })}</span>
+    </button>
+  );
+}
+
 function GroupHead({ group }: { group: Group }) {
   return (
-    <div className="flex h-[30px] items-baseline gap-2.5 pt-1">
+    <div data-browse-folder={group.key} className="flex h-[30px] items-baseline gap-2.5 pt-1">
       <span className="text-sm font-semibold">{group.label}</span>
       <span className="font-mono text-[11px] text-faint">{t("assetBrowser.groupInfo", { count: group.items.length, size: bytes(group.bytes) })}</span>
     </div>
@@ -180,14 +189,14 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
   }, [ranked, ready]);
 }
 
-function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+function Grid({ contents }: { contents: BrowserContents }) {
+  const { order: assets, blocks, folderCount } = contents;
   const scrollRef = useRef<HTMLDivElement>(null);
   const [width, setWidth] = useState(0);
   const thumbSize = useStore((s) => s.thumbSize);
   const selected = useStore((s) => s.selected);
   const activeId = useStore((s) => s.activeId);
   const peek = useStore((s) => s.peek);
-  const pixelated = useStore((s) => s.pixelated);
   const handlers = useHandlers(assets);
   // Where the active asset sat on screen before a reflow (the side panel opening, the size slider), so it stays there.
   const anchor = useRef<{ id: number; top: number } | null>(null);
@@ -219,7 +228,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const cols = Math.max(1, Math.floor((inner + GAP) / (thumbSize + GAP)));
   const cardW = (inner - GAP * (cols - 1)) / cols;
   const rowH = cardW + CAPTION + GAP;
-  const items = useMemo(() => lines(assets, groups, cols), [assets, groups, cols]);
+  const items = useMemo(() => lines(blocks, cols), [blocks, cols]);
   const order = assets;
 
   const v = useVirtualizer({
@@ -227,7 +236,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => {
       const l = items[i];
-      return l.type === "head" ? HEAD + 12 + (l.first ? 0 : GROUP_GAP) : rowH;
+      return l.type === "head" ? HEAD + 12 + (i === 0 ? 0 : GROUP_GAP) : l.type === "fold" ? ROW : rowH;
     },
     overscan: 3,
     paddingStart: 4,
@@ -265,9 +274,11 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
           return (
             <div key={row.key} className="absolute left-0 w-full" style={{ top: row.start, paddingLeft: PAD, paddingRight: PAD }}>
               {l.type === "head" ? (
-                <div style={{ paddingTop: l.first ? 0 : GROUP_GAP }}>
+                <div style={{ paddingTop: row.index === 0 ? 0 : GROUP_GAP }}>
                   <GroupHead group={l.group} />
                 </div>
+              ) : l.type === "fold" ? (
+                <HiddenRow fold={l} grouped={folderCount > 0} />
               ) : (
                 <div className="flex" style={{ gap: GAP }}>
                   {l.items.map((a) => {
@@ -292,7 +303,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                             a.id === activeId && activeRing,
                           )}
                         >
-                          <Thumb asset={a} pixelated={pixelated} className="h-full w-full rounded-xl" />
+                          <Thumb asset={a} className="h-full w-full rounded-xl" />
                           <ThumbBadges asset={a} className="top-2 right-2" />
                           <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />
                         </div>
@@ -336,21 +347,21 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
   );
 }
 
-function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+function List({ contents }: { contents: BrowserContents }) {
+  const { order: assets, blocks, folderCount } = contents;
   const scrollRef = useRef<HTMLDivElement>(null);
   const selected = useStore((s) => s.selected);
   const activeId = useStore((s) => s.activeId);
   const peek = useStore((s) => s.peek);
-  const pixelated = useStore((s) => s.pixelated);
   const handlers = useHandlers(assets);
-  const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
+  const items = useMemo(() => lines(blocks, 1), [blocks]);
   const order = assets;
   const v = useVirtualizer({
     count: items.length,
     getScrollElement: () => scrollRef.current,
     estimateSize: (i) => {
       const l = items[i];
-      return l.type === "head" ? HEAD + 10 + (l.first ? 0 : GROUP_GAP) : ROW;
+      return l.type === "head" ? HEAD + 10 + (i === 0 ? 0 : GROUP_GAP) : ROW;
     },
     overscan: 12,
     paddingEnd: 60,
@@ -388,8 +399,14 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
             const l = items[row.index];
             if (l.type === "head")
               return (
-                <div key={row.key} className="absolute left-0 w-full px-1" style={{ top: row.start, paddingTop: l.first ? 10 : GROUP_GAP + 10 }}>
+                <div key={row.key} className="absolute left-0 w-full px-1" style={{ top: row.start, paddingTop: row.index === 0 ? 10 : GROUP_GAP + 10 }}>
                   <GroupHead group={l.group} />
+                </div>
+              );
+            if (l.type === "fold")
+              return (
+                <div key={row.key} className="absolute left-0 w-full px-1" style={{ top: row.start }}>
+                  <HiddenRow fold={l} grouped={folderCount > 0} />
                 </div>
               );
             const a = l.items[0];
@@ -410,7 +427,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   a.id === activeId && "group-focus-visible/list:inset-ring-2 group-focus-visible/list:inset-ring-fg",
                 )}
               >
-                <Thumb asset={a} size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
+                <Thumb asset={a} size="row" className="size-8 rounded-[7px]" />
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{a.name}</span>
                   {a.tags.slice(0, 3).map((tag) => (

@@ -1,3 +1,5 @@
+import { TextureFilter } from "./TextureFilter";
+import { BackgroundPicker } from "./BackgroundPicker";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, TriangleAlert, X } from "lucide-react";
 import { Component, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -63,7 +65,7 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
           )}
         </div>
         <div className="flex gap-2">
-          {a.kind !== "other" && (
+          {a.id >= 0 && a.kind !== "other" && (
             <Button size="sm" onClick={() => void openAsset(a)}>
               {t("peek.open")}
             </Button>
@@ -408,7 +410,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
         </IconButton>
         <span className="ml-1 font-mono text-xs text-faint">{i >= 0 ? t("peek.position", { index: i + 1, total: list.length }) : ""}</span>
         <Button size="sm" className="ml-auto" onClick={() => s.setFull(true, a.id)}>
-          {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
+          {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">{shortcut("full", s.spaceOpensFull).keys}</span>
         </Button>
         <IconButton label={t("peek.close", { key: shortcut("back").keys })} onClick={() => s.setPeek(false)}>
           <X className="size-4" />
@@ -444,15 +446,24 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
         <>
           <div
             onDoubleClick={() => s.setFull(true, a.id)}
-            className={clsx("flex h-[250px] flex-none items-center justify-center border-b border-line-soft px-[22px] py-4", a.kind === "image" ? "checker" : "bg-bg")}
+            className={clsx(
+              "flex h-[250px] flex-none items-center justify-center border-b border-line-soft",
+              a.kind !== "model" && "px-[22px] py-4",
+              a.kind === "image" ? "image-backdrop" : "bg-bg",
+            )}
           >
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}
             {!s.full && (
               <PreviewBoundary asset={a}>
-                <Viewer asset={a} pixelated={s.pixelated} />
+                <Viewer asset={a} />
               </PreviewBoundary>
             )}
           </div>
+          {!s.full && (a.kind === "image" || a.kind === "model") && (
+            <div className="flex-none border-b border-line-soft px-3.5 py-2">
+              <BackgroundPicker kind={a.kind} />
+            </div>
+          )}
           <PeekBody a={a} />
         </>
       )}
@@ -530,6 +541,7 @@ function PeekBody({ a }: { a: Asset }) {
         </div>
       )}
       <MetaRows a={a} />
+      {(a.kind === "image" || a.kind === "model") && <TextureFilter rootId={a.rootId} path={a.relPath} />}
       <div className="flex flex-wrap gap-2">
         <LicenseButton asset={a} />
         <CreditsButton items={[a]} />

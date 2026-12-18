@@ -8,6 +8,35 @@
     "data": "Backups e armazenamento",
     "about": "Sobre"
   },
+  "textureFilter": {
+    "folder": "Filtro de textura da pasta",
+    "file": "Filtro de textura do arquivo",
+    "inherit": "Herdar",
+    "nearest": "Vizinho mais próximo (nítido)",
+    "linear": "Linear (suave)"
+  },
+  "explorer": {
+    "folders": "Adicionar esta pasta ao Mimikit",
+    "folderHint": "Exibir no Explorador de Arquivos, exceto na área de trabalho e na raiz das unidades.",
+    "previews": "Visualizar com o Mimikit",
+    "previewHint": "Exibir para arquivos compatíveis no Explorador sem adicioná-los à biblioteca."
+  },
+  "summon": {
+    "label": "Mostrar ou ocultar o Mimikit",
+    "hint": "Em primeiro plano, minimiza para a bandeja. Pressione de novo para voltar. Atalho padrão {{shortcut}}.",
+    "invalid": "Digite uma combinação válida, como Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} está indisponível. Use outra combinação ou libere o atalho e salve novamente."
+  },
+  "closeWindow": {
+    "label": "Ao fechar a janela",
+    "ask": "Perguntar sempre",
+    "tray": "Minimizar para a bandeja",
+    "quit": "Sair do Mimikit",
+    "title": "Fechar o Mimikit?",
+    "hint": "Ao minimizar, o Mimikit continua em execução. Clique no ícone na área de notificação para voltar.",
+    "remember": "Lembrar minha escolha",
+    "show": "Mostrar Mimikit"
+  },
   "appearance": {
     "language": "Idioma",
     "languageHint": "A janela é recarregada para trocar.",
@@ -24,6 +53,8 @@
     "startViewHint": "A tela em que o Mimikit abre.",
     "startViewHome": "Início",
     "startViewLibrary": "Biblioteca",
+    "spaceOpensFull": "Abrir a prévia em tela cheia com Espaço",
+    "spaceOpensFullHint": "Quando ativado, Enter abre o painel lateral. Quando desativado, Espaço abre o painel lateral e Enter abre a prévia em tela cheia.",
     "hoverSound": "Tocar sons ao passar o cursor",
     "hoverSoundHint": "Cartões e linhas de áudio tocam enquanto o ponteiro está sobre eles. Nunca quando o sistema reduz o movimento.",
     "thumbSize": "Tamanho das miniaturas",

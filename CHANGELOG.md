@@ -5,6 +5,22 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Missing files
+
+- Select an original folder to review missing files in bulk. Include subfolders, filter by path and uncheck individual files before applying. Ignoring a record keeps its metadata and can be reversed in the Ignored tab.
+- Forget selected missing records from either tab, including across pages. This permanently removes their library metadata and leaves files on disk untouched. Records that changed during review are skipped.
+- Relink a folder by matching relative paths, sizes and available content hashes. Review skipped files and conflicts before confirming. A new library folder is added only when explicitly confirmed with a successful match.
+- The library now stores ignored records in schema 11. Mimikit backs up existing libraries before upgrading. Keep this backup if you plan to return to an older version.
+
+### Added
+
+- Model previews have their own background picker. Choose Studio, the original stripes and floor grid, white, black or gray. Changing the background keeps the camera and animation in place. Model thumbnails follow the choice without changing image backgrounds.
+
+### Windows
+
+- Opening Mimikit again brings the running window back, including from the tray. The global shortcut hides the foreground window in the tray and brings it back on the next press.
+- File Explorer can add a folder to the library or preview a supported file without importing it. Both commands are on by default and can be switched off independently in Settings → General. Folder import excludes desktops and drive roots.
+
 ## [1.0.0] - 2026-12-13
 
 ### Changed

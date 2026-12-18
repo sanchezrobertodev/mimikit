@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "Preview in place",
-    "body": "Select an asset and press {{peekKey}} to look, Enter for full screen."
+    "body": "Select an asset and press {{peekKey}} to look, {{fullKey}} for full screen."
   },
   "search": {
     "title": "Find anything",

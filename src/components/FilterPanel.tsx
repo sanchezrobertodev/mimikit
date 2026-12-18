@@ -6,7 +6,7 @@ import { activeFilterCount, noFilters, type Filters } from "../lib/filter";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
 import { AnalysisNote } from "./Analysis";
-import { IconButton } from "./ui";
+import { IconButton, modalOpen } from "./ui";
 
 const MB = 1024 * 1024;
 
@@ -104,7 +104,7 @@ export function FilterButton() {
     root.current?.querySelector<HTMLElement>("[role=dialog] button")?.focus();
     const onDown = (e: MouseEvent) => !root.current?.contains(e.target as Node) && setOpen(false);
     const onKey = (e: KeyboardEvent) => {
-      if (e.key !== "Escape") return;
+      if (e.key !== "Escape" || modalOpen()) return;
       // Close only the panel (not the side panel too), and put focus back on its button.
       e.stopPropagation();
       setOpen(false);

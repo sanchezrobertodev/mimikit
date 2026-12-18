@@ -10,7 +10,7 @@
   },
   "preview": {
     "title": "就地预览",
-    "body": "选中资源后按 {{peekKey}} 查看，按 Enter 全屏。"
+    "body": "选中资源后按 {{peekKey}} 查看，按 {{fullKey}} 全屏。"
   },
   "search": {
     "title": "查找任何内容",

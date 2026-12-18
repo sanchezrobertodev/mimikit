@@ -10,12 +10,12 @@ assert.equal(snapshot.seq, 37);
 assert.deepEqual(snapshot.assets, [
   {
     id: 2, rootId: 7, relPath: "Tile 2.png", path: "Tile 2.png", name: "Tile 2.png", ext: "png", kind: "image",
-    size: 4100, mtime: 500, cacheStamp: -12, width: 32, height: 48, favorite: true, rating: 4,
+    size: 4100, mtime: 500, cacheStamp: -12, width: 32, height: 48, favorite: true, hidden: false, rating: 4,
     tags: ["sand"], suggested: ["tile"], durationMs: null, sampleRate: null, channels: null, bits: null,
   },
   {
     id: 9, rootId: 7, relPath: "音.ogg", path: "音.ogg", name: "音.ogg", ext: "ogg", kind: "audio",
-    size: 6000, mtime: 300, cacheStamp: 300, width: null, height: null, favorite: false, rating: 0,
+    size: 6000, mtime: 300, cacheStamp: 300, width: null, height: null, favorite: false, hidden: true, rating: 0,
     tags: [], suggested: [], durationMs: 1700, sampleRate: 44100, channels: 2, bits: null,
   },
 ]);
@@ -34,6 +34,7 @@ const asset = (id: number, relPath: string, size = 10): Asset => ({
   width: null,
   height: null,
   favorite: false,
+  hidden: false,
   tags: [],
   rating: 0,
   durationMs: null,
