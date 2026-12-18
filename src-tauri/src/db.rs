@@ -154,6 +154,7 @@ const MIGRATIONS: &[&[&str]] = &[
     &[crate::projects::SCHEMA],
     &[crate::projects::workspace::SCHEMA],
     &[BROWSER_SCHEMA],
+    &["ALTER TABLE assets ADD COLUMN missing_ignored INTEGER NOT NULL DEFAULT 0 CHECK (missing_ignored IN (0, 1))"],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -176,7 +177,7 @@ pub fn validate(conn: &Connection) -> Result<()> {
     roots(conn)?;
     assets(conn, Some(&[]))?;
     conn.prepare("SELECT root_id, path, nearest FROM texture_filters LIMIT 0")?;
-    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
+    conn.prepare("SELECT file_identity, created_ns, missing_ignored FROM assets LIMIT 0")?;
     conn.prepare("SELECT p.title,p.creator,p.source_url,p.version,p.root_id,p.folder,p.cover_id,m.asset_id FROM packs p JOIN pack_assets m ON m.pack_id=p.id LIMIT 0")?;
     conn.prepare("SELECT pack_id,asset_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size FROM licenses LIMIT 0")?;
     conn.prepare("SELECT id,asset_id,source_id,source_path,destination,relative_path,fingerprint,copied_at FROM export_receipts LIMIT 0")?;
@@ -805,6 +806,42 @@ mod tests {
             drop(conn);
             assert!(asset(&open(&path).unwrap(), 42).unwrap().hidden);
         }
+    }
+
+    #[test]
+    fn upgrades_missing_files_without_hiding_any_and_backs_up_the_previous_schema() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        let old = Connection::open(&path).unwrap();
+        for migration in &MIGRATIONS[..10] {
+            for statement in *migration {
+                old.execute_batch(statement).unwrap();
+            }
+        }
+        old.execute_batch(
+            "PRAGMA user_version=10;
+            INSERT INTO roots VALUES (1,'art');
+            INSERT INTO assets(id,root_id,rel_path,missing_path,name,ext,kind,size,mtime,favorite)
+            VALUES (42,1,'/missing/42','hero.png','hero.png','png','image',8,12,1);
+            INSERT INTO asset_tags VALUES(42,'character');
+            INSERT INTO hidden_assets VALUES(42);",
+        )
+        .unwrap();
+        drop(old);
+        for _ in 0..2 {
+            let conn = open_library(&path, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+            assert_eq!(crate::scan::recovery::list(&conn).unwrap().len(), 1);
+            assert!(conn.prepare("SELECT 1 FROM assets a JOIN asset_tags t ON t.asset_id=a.id JOIN hidden_assets h ON h.asset_id=a.id
+                    WHERE a.id=42 AND t.tag='character' AND a.favorite=1 AND a.missing_path='hero.png' AND a.missing_ignored=0")
+                .unwrap().exists([]).unwrap());
+        }
+        let mut copies = std::fs::read_dir(backups).unwrap();
+        let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(schema_version(&saved).unwrap(), 10);
+        assert!(copies.next().is_none());
     }
 
     #[test]

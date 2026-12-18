@@ -33,7 +33,7 @@ export function managedFolder(roots: Root[], path: string): FolderFilter | null 
 const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
 
 /** One tree per root, built from the indexed files (folders without assets don't appear). */
-export function buildTree(assets: Asset[], roots: Root[]): FolderNode[] {
+export function buildTree(assets: Pick<Asset, "rootId" | "relPath" | "size">[], roots: Root[]): FolderNode[] {
   const nodes = new Map<string, FolderNode>();
   const node = (rootId: number, path: string, name: string) => {
     const key = folderKey(rootId, path);

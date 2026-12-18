@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} 与已经加入资源库的目录（{{other}}）重叠。",
+  "ownFolder": "{{path}} 与 Mimikit 的数据目录（{{other}}）重叠，请另选素材目录。",
+  "previewExpired": "预览结果已过期，请重新预览目录。",
+  "editedTarget": "所选文件已有保存的元数据，请选择未编辑过的文件。",
+  "changedTarget": "所选文件已变化，请重新扫描目录后再试。",
+  "noLongerMissing": "此资产已不再丢失。",
   "missingTrayIcon": "Mimikit 找不到系统托盘图标。",
   "couldntOpen": "无法打开 {{path}}：{{error}}",
   "couldntWrite": "无法写入 {{path}}：{{error}}",

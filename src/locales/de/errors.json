@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} überschneidet sich mit einem Bibliotheksordner ({{other}}).",
+  "ownFolder": "{{path}} überschneidet sich mit dem Datenordner von Mimikit ({{other}}). Wähle einen anderen Ordner.",
+  "previewExpired": "Die Vorschau ist veraltet. Prüfe den Ordner erneut.",
+  "editedTarget": "Die Datei enthält gespeicherte Metadaten. Wähle eine unbearbeitete Datei.",
+  "changedTarget": "Die Datei hat sich geändert. Scanne den Ordner erneut und versuche es noch einmal.",
+  "noLongerMissing": "Dieses Asset fehlt nicht mehr.",
   "missingTrayIcon": "Mimikit konnte sein Symbol für den Infobereich nicht finden.",
   "couldntOpen": "{{path}} konnte nicht geöffnet werden: {{error}}",
   "couldntWrite": "{{path}} konnte nicht geschrieben werden: {{error}}",

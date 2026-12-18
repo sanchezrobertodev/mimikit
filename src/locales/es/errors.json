@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} se solapa con una carpeta de la biblioteca ({{other}}).",
+  "ownFolder": "{{path}} se solapa con la carpeta de datos de Mimikit ({{other}}). Elige otra carpeta.",
+  "previewExpired": "La vista previa ha caducado. Vuelve a revisar la carpeta.",
+  "editedTarget": "El archivo tiene metadatos guardados. Elige uno sin editar.",
+  "changedTarget": "El archivo cambió. Vuelve a escanear la carpeta e inténtalo otra vez.",
+  "noLongerMissing": "El recurso ya no está perdido.",
   "missingTrayIcon": "Mimikit no pudo encontrar su icono para la bandeja del sistema.",
   "couldntOpen": "No se pudo abrir {{path}}: {{error}}",
   "couldntWrite": "No se pudo escribir {{path}}: {{error}}",

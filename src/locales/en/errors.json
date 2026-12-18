@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} overlaps a folder that's already in the library ({{other}}).",
+  "ownFolder": "{{path}} overlaps the folder where Mimikit keeps its own data ({{other}}). Choose the folder your assets are in instead.",
+  "previewExpired": "The recovery preview is out of date. Preview the folder again.",
+  "editedTarget": "This file already has saved metadata. Choose a file without edits.",
+  "changedTarget": "The selected file changed. Rescan the folder and try again.",
+  "noLongerMissing": "This asset is no longer missing.",
   "missingTrayIcon": "Mimikit couldn't find its system tray icon.",
   "couldntOpen": "Couldn't open {{path}}: {{error}}",
   "couldntWrite": "Couldn't write {{path}}: {{error}}",

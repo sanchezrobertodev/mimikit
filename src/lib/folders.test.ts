@@ -5,12 +5,32 @@ import { browserContents, groupByFolder, noFilters, visibleAssets, type Scope } 
 import { ancestorKeys, buildTree, managedFolder, parentOf, pathTo } from "./folders.ts";
 import { differingParts, rootLabel } from "./format.ts";
 import { textureFilter } from "./textureFilter.ts";
+import { missingIn, originalFolder } from "./missing.ts";
 
 const managed = [{ id: 42, path: "D:\\素材\\Hero Art\\", missing: false }];
 assert.deepEqual(managedFolder(managed, "d:/素材/HERO ART"), { rootId: 42, path: "" });
 assert.deepEqual(managedFolder(managed, "D:\\素材\\Hero Art\\FX\\光效"), { rootId: 42, path: "FX/光效" });
 assert.equal(managedFolder(managed, "D:\\素材\\Hero Artwork"), null);
 assert.equal(managedFolder(managed, "D:\\素材"), null);
+
+const absent = (relPath: string, rootId = 42) => ({
+  rootId, relPath, path: "D:\\素材\\Hero Art\\" + relPath.replaceAll("/", "\\"), size: 5, id: 1, ignored: false, revision: "1",
+});
+const lost = [
+  absent("人物/hero.png"), absent("人物/idle/hero.png"), absent("人物/run/hero.png"),
+  absent("人物备份/hero.png"), absent("人物/hero.png", 9), absent("icon.png"),
+];
+const people = { rootId: 42, path: "人物" };
+assert.deepEqual(missingIn(lost, people, true, ""), lost.slice(0, 3));
+assert.deepEqual(missingIn(lost, people, false, ""), lost.slice(0, 1));
+assert.deepEqual(missingIn(lost, people, true, " /IDLE\\Hero "), [lost[1]]);
+assert.deepEqual(missingIn(lost, { rootId: 42, path: "" }, false, ""), [lost[5]]);
+assert.deepEqual(missingIn(lost, null, false, "icon"), [lost[5]]);
+assert.equal(originalFolder(managed, people), "D:\\素材\\Hero Art\\人物");
+assert.equal(originalFolder([{ id: 42, path: "D:\\", missing: false }], { rootId: 42, path: "" }), "D:\\");
+assert.equal(originalFolder([{ id: 42, path: "/", missing: false }], people), "/人物");
+assert.equal(missingIn(Array(151).fill(lost[1]), people, true, "").length, 151);
+assert.equal(buildTree(lost, managed)[0].children.find((n) => n.name === "人物")?.count, 3);
 
 const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   id,

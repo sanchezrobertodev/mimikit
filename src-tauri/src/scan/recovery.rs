@@ -1,8 +1,11 @@
 //! Reconnect a moved file before issuing a new ID. Only match within the same root.
 //! A missing path alone, a matching filename or matching timestamps are insufficient.
 use super::{FileInfo, ext_of, kind_of};
+use crate::{db, err};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::path::Path;
+
+pub mod folder;
 
 #[cfg(windows)]
 fn single_link(path: &Path) -> bool {
@@ -87,22 +90,29 @@ pub(super) fn reconnect(
     let name = rel.rsplit('/').next().unwrap_or(rel);
     let ext = ext_of(name);
     let changed = conn.execute(
-        "UPDATE assets SET rel_path=?2, name=?3, ext=?4, kind=?5, seen=?6, missing_path=NULL WHERE id=?1 AND seen<=?6",
+        "UPDATE assets SET rel_path=?2, name=?3, ext=?4, kind=?5, seen=?6, missing_path=NULL, missing_ignored=0 WHERE id=?1 AND seen<=?6",
         params![id, rel, name, ext, kind_of(&ext), seen],
     )?;
     Ok((changed == 1).then_some(id))
 }
 
-#[derive(serde::Serialize)]
+#[derive(serde::Serialize, serde::Deserialize, Clone, Debug, PartialEq, Eq)]
+#[serde(rename_all = "camelCase")]
 pub struct Missing {
     id: i64,
+    root_id: i64,
+    rel_path: String,
     path: String,
     size: i64,
+    ignored: bool,
+    // The scan clock is in nanoseconds, beyond the range of exact JavaScript numbers.
+    revision: String,
 }
 
 pub fn list(conn: &Connection) -> Result<Vec<Missing>> {
     conn.prepare(
-        "SELECT a.id, r.path, a.missing_path, a.size FROM assets a JOIN roots r ON r.id=a.root_id
+        "SELECT a.id, r.path, a.missing_path, a.size, a.root_id, a.missing_ignored, a.seen
+                  FROM assets a JOIN roots r ON r.id=a.root_id
                   WHERE a.missing_path IS NOT NULL ORDER BY r.path, a.missing_path",
     )?
     .query_map([], |r| {
@@ -113,8 +123,12 @@ pub fn list(conn: &Connection) -> Result<Vec<Missing>> {
         }
         Ok(Some(Missing {
             id: r.get(0)?,
-            path: crate::db::abs_path(&root, &rel).display().to_string(),
+            root_id: r.get(4)?,
+            path: db::abs_path(&root, &rel).display().to_string(),
+            rel_path: rel,
             size: r.get(3)?,
+            ignored: r.get(5)?,
+            revision: r.get::<_, i64>(6)?.to_string(),
         }))
     })?
     .filter_map(Result::transpose)
@@ -125,10 +139,47 @@ pub fn forget(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn.execute("DELETE FROM assets WHERE id=?1 AND missing_path IS NOT NULL", [id])? == 1)
 }
 
+/// Ignore only the missing records the user reviewed. A reconnected file, even if it subsequently
+/// went missing again, has a newer scan clock. No permanent rule is installed for the directory.
+pub fn set_ignored(conn: &mut Connection, files: &[Missing], ignored: bool) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let mut changed = 0;
+    {
+        let mut update = tx.prepare(
+            "UPDATE assets SET missing_ignored=?1 WHERE id=?2 AND root_id=?3 AND missing_path=?4
+             AND seen=?5 AND missing_ignored<>?1",
+        )?;
+        for file in files {
+            changed += update.execute(params![ignored, file.id, file.root_id, file.rel_path, file.revision])?;
+        }
+    }
+    tx.commit()?;
+    Ok(changed)
+}
+
+/// A replacement row is consumed by the original ID. Never discard edits belonging to that row.
+fn protected(conn: &Connection, target: i64) -> Result<bool> {
+    conn.prepare_cached(
+        "SELECT 1 FROM assets WHERE id=?1 AND favorite<>0
+         UNION ALL SELECT 1 FROM asset_meta WHERE asset_id=?1 AND (rating>0 OR note IS NOT NULL)
+         UNION ALL SELECT 1 FROM asset_tags WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM tag_suggestions WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM hidden_assets WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM collection_assets WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM pack_assets WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM packs WHERE cover_id=?1
+         UNION ALL SELECT 1 FROM project_assets WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM export_receipts WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM licenses WHERE asset_id=?1 OR document_id=?1
+         UNION ALL SELECT 1 FROM sprite_sheets WHERE asset_id=?1
+         UNION ALL SELECT 1 FROM pending_duplicates WHERE keep_id=?1 OR remove_id=?1",
+    )?
+    .exists([target])
+}
+
 /// Manual recovery only consumes an unannotated indexed row. The missing asset keeps
 /// its ID and all user data. Neither the old nor the chosen file is ever written.
 pub fn relink(conn: &mut Connection, id: i64, target: i64, path: &str, stamp: i64) -> std::result::Result<(), String> {
-    use crate::{db, err};
     let tx = conn.transaction().map_err(err)?;
     let a = db::asset(&tx, target)?;
     let current = Path::new(&a.path);
@@ -149,26 +200,15 @@ pub fn relink(conn: &mut Connection, id: i64, target: i64, path: &str, stamp: i6
     {
         return Err("The selected file changed. Rescan the folder and try again.".into());
     }
-    if a.favorite
-        || a.rating > 0
-        || !a.tags.is_empty()
-        || !a.suggested.is_empty()
-        || tx
-            .prepare(
-                "SELECT 1 FROM collection_assets WHERE asset_id=?1
-            UNION ALL SELECT 1 FROM pack_assets WHERE asset_id=?1
-            UNION ALL SELECT 1 FROM project_assets WHERE asset_id=?1
-            UNION ALL SELECT 1 FROM export_receipts WHERE asset_id=?1
-            UNION ALL SELECT 1 FROM licenses WHERE asset_id=?1 OR document_id=?1
-            UNION ALL SELECT 1 FROM sprite_sheets WHERE asset_id=?1
-            UNION ALL SELECT 1 FROM asset_meta WHERE asset_id=?1 AND note IS NOT NULL",
-            )
-            .map_err(err)?
-            .exists([target])
-            .map_err(err)?
-    {
+    if protected(&tx, target).map_err(err)? {
         return Err("This file already has saved metadata. Choose a file without edits.".into());
     }
+    adopt(&tx, id, target, &a.rel_path)?;
+    tx.commit().map_err(err)
+}
+
+/// Used by both individual and folder relinks, inside the caller's transaction.
+fn adopt(tx: &Connection, id: i64, target: i64, rel: &str) -> std::result::Result<(), String> {
     tx.execute("UPDATE assets SET rel_path='/relink/' || id WHERE id=?1", [target])
         .map_err(err)?;
     let n = tx
@@ -176,20 +216,20 @@ pub fn relink(conn: &mut Connection, id: i64, target: i64, path: &str, stamp: i6
             "UPDATE assets SET
         (root_id,name,ext,kind,size,mtime,width,height,hash,file_identity,created_ns) =
         (SELECT root_id,name,ext,kind,size,mtime,width,height,hash,file_identity,created_ns FROM assets WHERE id=?2),
-        rel_path=?3, missing_path=NULL, seen=?4, replacement=-1-(random() & 4503599627370495)
+        rel_path=?3, missing_path=NULL, missing_ignored=0, seen=?4, replacement=-1-(random() & 4503599627370495)
         WHERE id=?1 AND missing_path IS NOT NULL",
-            params![id, target, a.rel_path, super::seen_now()],
+            params![id, target, rel, super::seen_now()],
         )
         .map_err(err)?;
     if n != 1 {
         return Err("This asset is no longer missing.".into());
     }
-    super::clear_derived(&tx, id).map_err(err)?;
+    super::clear_derived(tx, id).map_err(err)?;
     tx.execute(
         "UPDATE audio_info SET asset_id=?1, mtime=(SELECT cache_stamp FROM assets WHERE id=?1) WHERE asset_id=?2",
         params![id, target],
     )
     .map_err(err)?;
     tx.execute("DELETE FROM assets WHERE id=?1", [target]).map_err(err)?;
-    tx.commit().map_err(err)
+    Ok(())
 }

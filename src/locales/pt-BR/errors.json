@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} se sobrepõe a uma pasta da biblioteca ({{other}}).",
+  "ownFolder": "{{path}} se sobrepõe à pasta de dados do Mimikit ({{other}}). Selecione outra pasta.",
+  "previewExpired": "A prévia expirou. Confira a pasta novamente.",
+  "editedTarget": "O arquivo já tem metadados salvos. Selecione um arquivo sem edições.",
+  "changedTarget": "O arquivo selecionado mudou. Verifique a pasta novamente e tente de novo.",
+  "noLongerMissing": "O recurso não está mais ausente.",
   "missingTrayIcon": "O Mimikit não encontrou o ícone da bandeja do sistema.",
   "couldntOpen": "Não foi possível abrir {{path}}: {{error}}",
   "couldntWrite": "Não foi possível gravar {{path}}: {{error}}",

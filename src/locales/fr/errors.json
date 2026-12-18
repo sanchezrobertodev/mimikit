@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} chevauche un dossier de la bibliothèque ({{other}}).",
+  "ownFolder": "{{path}} chevauche le dossier de données de Mimikit ({{other}}). Choisissez un autre dossier.",
+  "previewExpired": "L’aperçu a expiré. Vérifiez à nouveau le dossier.",
+  "editedTarget": "Ce fichier possède déjà des métadonnées. Choisissez un fichier sans modifications.",
+  "changedTarget": "Le fichier choisi a changé. Analysez le dossier et réessayez.",
+  "noLongerMissing": "Ce fichier n’est plus manquant.",
   "missingTrayIcon": "Mimikit ne trouve pas son icône pour la zone de notification.",
   "couldntOpen": "Impossible d'ouvrir {{path}} : {{error}}",
   "couldntWrite": "Impossible d'écrire {{path}} : {{error}}",

@@ -73,8 +73,9 @@ for (const lang of readdirSync(dir).filter((d) => !d.includes("."))) {
 
 // errorText() recognises a backend error by its English text, so each one must still be in the Rust source: {{name}}
 // stands for a {…} placeholder there.
-const rust = readdirSync(new URL("../../src-tauri/src/", import.meta.url))
-  .filter((f) => f.endsWith(".rs"))
+const rust = readdirSync(new URL("../../src-tauri/src/", import.meta.url), { recursive: true })
+  .map((f) => f.replaceAll("\\", "/"))
+  .filter((f) => f.endsWith(".rs") && !f.endsWith("/tests.rs"))
   .map((f) => readFileSync(new URL(`../../src-tauri/src/${f}`, import.meta.url), "utf8"))
   .join("\n")
   .replaceAll('\\"', '"');

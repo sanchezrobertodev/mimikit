@@ -64,8 +64,21 @@ export interface Pack extends PackDetails {
 
 export interface MissingAsset {
   id: number;
+  rootId: number;
+  relPath: string;
   path: string;
   size: number;
+  ignored: boolean;
+  revision: string;
+}
+
+export type RecoveryStatus = "matched" | "verified" | "notFound" | "different" | "protected" | "ambiguous" | "changed" | "unavailable";
+
+export interface FolderRelinkPreview {
+  ticket: number;
+  directory: string;
+  addsRoot: boolean;
+  rows: { id: number; status: RecoveryStatus }[];
 }
 
 export interface CopyPlan {
@@ -127,6 +140,11 @@ export const api = {
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
   listMissing: () => invoke<MissingAsset[]>("missing_assets"),
+  setMissingIgnored: (files: MissingAsset[], ignored: boolean) => invoke<number>("set_missing_ignored", { files, ignored }),
+  previewFolderRelink: (rootId: number, folder: string, directory: string, files: MissingAsset[]) =>
+    invoke<FolderRelinkPreview>("preview_folder_relink", { rootId, folder, directory, files }),
+  cancelFolderRelink: () => invoke<void>("cancel_folder_relink"),
+  applyFolderRelink: (ticket: number, ids: number[]) => invoke<number>("apply_folder_relink", { ticket, ids }),
   forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,

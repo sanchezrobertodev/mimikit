@@ -1,4 +1,10 @@
 {
+  "overlap": "{{path}} はライブラリのフォルダー（{{other}}）と重なっています。",
+  "ownFolder": "{{path}} は Mimikit のデータフォルダー（{{other}}）と重なっています。別のフォルダーを選択してください。",
+  "previewExpired": "確認結果が古くなりました。もう一度フォルダーを照合してください。",
+  "editedTarget": "選択したファイルに保存済みのメタデータがあります。未編集のファイルを選んでください。",
+  "changedTarget": "ファイルが変更されました。フォルダーを再スキャンしてからお試しください。",
+  "noLongerMissing": "この素材はすでに見つかっています。",
   "missingTrayIcon": "Mimikit の通知領域用アイコンが見つかりません。",
   "couldntOpen": "「{{path}}」を開けませんでした：{{error}}",
   "couldntWrite": "「{{path}}」に書き込めませんでした：{{error}}",

@@ -36,6 +36,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use db::{Asset, Collection, Root};
+use scan::recovery::{Missing, folder};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
@@ -740,8 +741,61 @@ fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 }
 
 #[tauri::command]
-fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
+fn missing_assets(state: State<'_, AppState>) -> Result<Vec<Missing>, String> {
     with_db(&state, scan::recovery::list)
+}
+
+#[tauri::command(async)]
+fn set_missing_ignored(state: State<'_, AppState>, files: Vec<Missing>, ignored: bool) -> Result<usize, String> {
+    scan::recovery::set_ignored(&mut state.db.lock().unwrap(), &files, ignored).map_err(err)
+}
+
+#[tauri::command(async)]
+fn preview_folder_relink(
+    state: State<'_, AppState>,
+    pending: State<'_, folder::Pending>,
+    root_id: i64,
+    folder: String,
+    directory: String,
+    files: Vec<Missing>,
+) -> Result<folder::Preview, String> {
+    let (preview, plan) = folder::preview(&state.db, &pending, root_id, &folder, Path::new(&directory), files)?;
+    if preview.adds_root {
+        root_path(&state, &preview.directory, None)?;
+    }
+    pending.replace(plan)?;
+    Ok(preview)
+}
+
+#[tauri::command]
+fn cancel_folder_relink(pending: State<'_, folder::Pending>) {
+    pending.clear();
+}
+
+#[tauri::command(async)]
+fn apply_folder_relink(
+    app: AppHandle,
+    state: State<'_, AppState>,
+    pending: State<'_, folder::Pending>,
+    ticket: u64,
+    ids: Vec<i64>,
+) -> Result<usize, String> {
+    let plan = pending.take(ticket)?;
+    if let Some(path) = plan.new_root() {
+        root_path(&state, &path, None)?;
+    }
+    let completed = plan.apply(&state.db, &ids, |conn, touched| emit_delta(&app, conn, touched))?;
+    if completed.count > 0 {
+        analysis::changed(&app, &completed.touched);
+        meaning::changed(&app, &completed.touched);
+    }
+    if let Some(root) = completed.scan {
+        if completed.added || !state.watchers.lock().unwrap().contains_key(&root.id) {
+            activate_root(&app, &root);
+        }
+        spawn_scan(app, root);
+    }
+    Ok(completed.count)
 }
 
 #[tauri::command]
@@ -1368,6 +1422,7 @@ pub fn run() {
         .manage(tray::SummonShortcut::default());
     builder
         .manage(bridge::Bridge::default())
+        .manage(folder::Pending::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
@@ -1481,6 +1536,10 @@ pub fn run() {
             update_pack,
             delete_pack,
             missing_assets,
+            set_missing_ignored,
+            preview_folder_relink,
+            cancel_folder_relink,
+            apply_folder_relink,
             relink_asset,
             forget_missing,
             list_notes,
