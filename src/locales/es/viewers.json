@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "Fondo del modelo",
+    "studio": "Estudio",
+    "stripes": "Rayas",
     "label": "Fondo de imagen",
     "checker": "Tablero de ajedrez",
     "white": "Blanco",

@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "モデルの背景",
+    "studio": "スタジオ",
+    "stripes": "ストライプ",
     "label": "画像の背景",
     "checker": "市松模様",
     "white": "白",

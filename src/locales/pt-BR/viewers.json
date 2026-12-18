@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "Fundo do modelo",
+    "studio": "Estúdio",
+    "stripes": "Listras",
     "label": "Fundo da imagem",
     "checker": "Xadrez",
     "white": "Branco",

@@ -13,6 +13,7 @@ const vite = await createServer({
 });
 const { useStore } = await vite.ssrLoadModule("/src/store.ts");
 const { api } = await vite.ssrLoadModule("/src/api.ts");
+const { loadPrefs, MODEL_BACKGROUNDS } = await vite.ssrLoadModule("/src/lib/prefs.ts");
 const { addLocale } = await vite.ssrLoadModule("/src/lib/i18n.ts");
 addLocale("en", "store", messages);
 const state = useStore.getState;
@@ -51,6 +52,38 @@ beforeEach(async () => {
   });
   state().dismissToast();
   await state().reload();
+});
+
+test("model backdrops persist separately from image colours, including upgrades and invalid values", () => {
+  const previous = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const { imageBackground, modelBackground } = state();
+  let json = JSON.stringify({ imageBackground: "black" });
+  Object.defineProperty(globalThis, "localStorage", {
+    configurable: true,
+    value: { getItem: () => json, setItem: (_key: string, value: string) => { json = value; } },
+  });
+  try {
+    assert.equal(loadPrefs().imageBackground, "black");
+    assert.equal(loadPrefs().modelBackground, "studio");
+    assert.deepEqual(MODEL_BACKGROUNDS, ["studio", "stripes", "white", "black", "gray"]);
+    json = JSON.stringify({ imageBackground: "studio", modelBackground: "checker" });
+    assert.equal(loadPrefs().imageBackground, "checker");
+    assert.equal(loadPrefs().modelBackground, "studio");
+    state().setImageBackground("white");
+    for (const value of MODEL_BACKGROUNDS) {
+      state().setModelBackground(value);
+      assert.equal(loadPrefs().modelBackground, value);
+      assert.equal(loadPrefs().imageBackground, "white");
+    }
+    state().setModelBackground("stripes");
+    state().setImageBackground("black");
+    assert.equal(loadPrefs().modelBackground, "stripes");
+    assert.equal(loadPrefs().imageBackground, "black");
+  } finally {
+    useStore.setState({ imageBackground, modelBackground });
+    if (previous) Object.defineProperty(globalThis, "localStorage", previous);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });
 
 test("reload keeps only selections and cached data still in the library", async () => {

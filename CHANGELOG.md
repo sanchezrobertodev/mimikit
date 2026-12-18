@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- Model previews have their own background picker. Choose Studio, the original stripes and floor grid, white, black or gray. Changing the background keeps the camera and animation in place. Model thumbnails follow the choice without changing image backgrounds.
+
 ### Windows
 
 - Opening Mimikit again brings the running window back, including from the tray. The global shortcut hides the foreground window in the tray and brings it back on the next press.

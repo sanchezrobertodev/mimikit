@@ -8,8 +8,11 @@ import { ACCENTS, THEMES, accentById, themeById, type AccentId, type Scheme, typ
 export type Theme = "system" | ThemeId;
 export type SortKey = "name" | "kind" | "size" | "mtime" | "folder";
 export type Layout = "grid" | "list";
-export const IMAGE_BACKGROUNDS = ["checker", "white", "black", "gray"] as const;
+const SOLID_BACKGROUNDS = ["white", "black", "gray"] as const;
+export const IMAGE_BACKGROUNDS = ["checker", ...SOLID_BACKGROUNDS] as const;
 export type ImageBackground = (typeof IMAGE_BACKGROUNDS)[number];
+export const MODEL_BACKGROUNDS = ["studio", "stripes", ...SOLID_BACKGROUNDS] as const;
+export type ModelBackground = (typeof MODEL_BACKGROUNDS)[number];
 /** How a type shows on its filter chip and label: icon and name, icon only, or name only. */
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
@@ -42,6 +45,7 @@ export interface Prefs {
   thumbSize: number;
   pixelated: boolean;
   imageBackground: ImageBackground;
+  modelBackground: ModelBackground;
   kindLabels: KindLabels;
   startView: StartView;
   spaceOpensFull: boolean;
@@ -74,6 +78,7 @@ const defaults: Prefs = {
   thumbSize: 160,
   pixelated: false,
   imageBackground: "checker",
+  modelBackground: "studio",
   kindLabels: "both",
   startView: "home",
   spaceOpensFull: false,
@@ -99,6 +104,7 @@ export function loadPrefs(): Prefs {
     const saved = JSON.parse(raw) as Partial<Prefs>;
     const p: Prefs = { ...defaults, ...saved };
     if (!IMAGE_BACKGROUNDS.includes(p.imageBackground)) p.imageBackground = defaults.imageBackground;
+    if (!MODEL_BACKGROUNDS.includes(p.modelBackground)) p.modelBackground = defaults.modelBackground;
     // A theme or accent from a newer or older version falls back rather than leaving the page without colours.
     if (p.theme !== "system" && !THEMES.some((t) => t.id === p.theme)) p.theme = defaults.theme;
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;

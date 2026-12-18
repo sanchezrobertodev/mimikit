@@ -568,7 +568,7 @@ function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
       </Note>
     );
   return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3">
+    <div className="model-backdrop flex h-full w-full flex-col items-center justify-center gap-3 px-6 py-4">
       <img src={src} alt={asset.name} draggable={false} className={clsx("min-h-0 w-64 max-w-full flex-1 object-contain", nearest && "pixelated")} />
       <span className={chip}>{t("viewers.blendPreview")}</span>
     </div>
@@ -597,8 +597,8 @@ export function Viewer({ asset, full = false }: { asset: Asset; full?: boolean }
       return (
         <Suspense
           fallback={
-            <div className={clsx("stripes w-full rounded-xl", full ? "h-full" : "h-[200px]")}>
-              <Note busy>{t("viewers.loadingModel")}</Note>
+            <div className="model-backdrop flex size-full items-center justify-center">
+              <span className={chip}>{t("viewers.loadingModel")}</span>
             </div>
           }
         >

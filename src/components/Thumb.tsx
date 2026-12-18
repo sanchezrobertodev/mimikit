@@ -20,7 +20,7 @@ const sizes: Record<"card" | "row" | "strip", { font: string; ext?: string }> = 
 };
 
 /**
- * Square preview: the real thumbnail on a checkerboard for images, models and videos, "Aa" in the font itself for fonts,
+ * Square preview: images and models use their own backdrop, videos a checkerboard, "Aa" in the font itself for fonts,
  * and the design's striped tile with the extension for everything else. Decorative: every use sits next to the
  * asset's name, so screen readers skip it.
  */
@@ -77,7 +77,7 @@ export function Thumb({
       data-kind={asset.kind}
       className={clsx(
         "flex items-center justify-center overflow-hidden",
-        asset.kind === "image" ? "image-backdrop" : picture ? "checker" : "stripes",
+        asset.kind === "image" ? "image-backdrop" : !picture ? "stripes" : asset.kind === "model" ? "model-backdrop" : "checker",
         className,
       )}
     >

@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "Fond du modèle",
+    "studio": "Studio",
+    "stripes": "Rayures",
     "label": "Fond de l’image",
     "checker": "Damier",
     "white": "Blanc",

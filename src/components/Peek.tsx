@@ -1,5 +1,5 @@
 import { TextureFilter } from "./TextureFilter";
-import { ImageBackgroundPicker } from "./ImageBackgroundPicker";
+import { BackgroundPicker } from "./BackgroundPicker";
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, Heart, TriangleAlert, X } from "lucide-react";
 import { Component, useEffect, useMemo, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
@@ -446,7 +446,11 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
         <>
           <div
             onDoubleClick={() => s.setFull(true, a.id)}
-            className={clsx("flex h-[250px] flex-none items-center justify-center border-b border-line-soft px-[22px] py-4", a.kind === "image" ? "image-backdrop" : "bg-bg")}
+            className={clsx(
+              "flex h-[250px] flex-none items-center justify-center border-b border-line-soft",
+              a.kind !== "model" && "px-[22px] py-4",
+              a.kind === "image" ? "image-backdrop" : "bg-bg",
+            )}
           >
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}
             {!s.full && (
@@ -455,9 +459,9 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
               </PreviewBoundary>
             )}
           </div>
-          {a.kind === "image" && (
-            <div className="border-b border-line-soft px-3.5 py-2">
-              <ImageBackgroundPicker />
+          {!s.full && (a.kind === "image" || a.kind === "model") && (
+            <div className="flex-none border-b border-line-soft px-3.5 py-2">
+              <BackgroundPicker kind={a.kind} />
             </div>
           )}
           <PeekBody a={a} />

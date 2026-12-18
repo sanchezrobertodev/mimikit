@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "Model background",
+    "studio": "Studio",
+    "stripes": "Stripes",
     "label": "Image background",
     "checker": "Checkerboard",
     "white": "White",

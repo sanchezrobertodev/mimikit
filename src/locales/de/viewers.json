@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "Modellhintergrund",
+    "studio": "Studio",
+    "stripes": "Streifen",
     "label": "Bildhintergrund",
     "checker": "Schachbrett",
     "white": "Weiß",

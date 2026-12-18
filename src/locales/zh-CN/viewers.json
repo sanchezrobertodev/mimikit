@@ -1,5 +1,8 @@
 {
   "background": {
+    "modelLabel": "模型背景",
+    "studio": "影棚",
+    "stripes": "斜纹",
     "label": "图片背景",
     "checker": "棋盘格",
     "white": "白色",

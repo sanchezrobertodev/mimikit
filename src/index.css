@@ -437,7 +437,7 @@ input::placeholder {
   background: transparent;
 }
 
-/* Image previews share the chosen backdrop. Other media keep the theme's checkerboard. */
+/* Images and models keep separate preferences. Both use the transparent thumbnails as saved. */
 .checker,
 [data-image-background="checker"] {
   --image-backdrop: repeating-conic-gradient(var(--checker-a) 0 25%, var(--checker-b) 0 50%) 0 0 / 16px 16px;
@@ -447,9 +447,46 @@ input::placeholder {
 [data-image-background="gray"] { --image-backdrop: #808080; }
 .checker, .image-backdrop { background: var(--image-backdrop); }
 
-/* Placeholder stage for files without a picture (audio, text, unknown). */
-.stripes {
-  background: repeating-linear-gradient(135deg, var(--stripe-a) 0 8px, var(--stripe-b) 8px 16px);
+.stripes,
+[data-model-background="stripes"] {
+  --model-backdrop: repeating-linear-gradient(135deg, var(--stripe-a) 0 8px, var(--stripe-b) 8px 16px);
+}
+[data-model-background="white"] { --model-backdrop: #fff; }
+[data-model-background="black"] { --model-backdrop: #000; }
+[data-model-background="gray"] { --model-backdrop: #808080; }
+[data-model-background="studio"] {
+  --model-backdrop: radial-gradient(98% 89% at 45% 37%, #424d59, #37414d 20%, #252d35 53%, #161b21 89%);
+}
+.stripes, .model-backdrop { background: var(--model-backdrop); }
+/* The comparison view already paints one backdrop across the whole tile. */
+.model-backdrop .model-backdrop { background: transparent; }
+
+.backdrop-swatch[data-image-background="checker"] { background-size: 8px 8px; }
+.backdrop-swatch[data-model-background="stripes"] {
+  background: repeating-linear-gradient(135deg, var(--line-x) 0 2px, var(--stripe-b) 2px 5px);
+}
+.backdrop-swatch[data-model-background="studio"] {
+  background:
+    radial-gradient(#e4f2ff50 0.65px, transparent 0.9px) 0 0 / 4px 4px,
+    radial-gradient(ellipse at 45% 32%, #657687, #293541 60%, #161b21);
+}
+.backdrop-swatch[aria-pressed="true"] {
+  box-shadow: 0 0 0 1px var(--panel), 0 0 0 2.5px var(--accent);
+}
+
+/* The dots stay on the backdrop. The shadow moves with the camera, under the transparent canvas. */
+.model-viewport { container-type: size; }
+[data-model-background="studio"] .model-viewport::before {
+  content: "";
+  position: absolute;
+  inset: 0;
+  pointer-events: none;
+  background: radial-gradient(#d2e8ff23 0.8px, transparent 1.1px) -1px center / 8px 8px;
+  mask-image: linear-gradient(67deg, black, transparent 45%);
+}
+.studio-shadow {
+  background: radial-gradient(closest-side, #090f177d, #090f1738 48%, transparent)
+    center calc(50% + 35cqh) / min(76%, 94cqh) 15% no-repeat;
 }
 
 .pixelated {

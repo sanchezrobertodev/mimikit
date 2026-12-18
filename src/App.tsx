@@ -394,6 +394,7 @@ export default function App() {
     <div
       className="relative grid h-full grid-cols-[var(--sidebar-w)_minmax(0,1fr)] overflow-hidden bg-bg text-fg"
       data-image-background={s.imageBackground}
+      data-model-background={s.modelBackground}
       style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "220px" } as React.CSSProperties}
     >
       <button

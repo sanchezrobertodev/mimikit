@@ -126,6 +126,7 @@ interface State extends Prefs {
   setLanguage: (language: string) => void;
   setPixelated: (p: boolean) => void;
   setImageBackground: (value: Prefs["imageBackground"]) => void;
+  setModelBackground: (value: Prefs["modelBackground"]) => void;
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
   setSpaceOpensFull: (on: boolean) => void;
@@ -258,8 +259,8 @@ export const useStore = create<State>((set, get, store) => {
   let filterWrites = Promise.resolve();
   let menuWrites = Promise.resolve();
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, explorerMenus: get().explorerMenus, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, modelBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, explorerMenus, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, imageBackground, modelBackground, kindLabels, startView, spaceOpensFull, closeBehavior, summonShortcut, explorerMenus, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -723,6 +724,10 @@ export const useStore = create<State>((set, get, store) => {
     },
     setImageBackground: (imageBackground) => {
       set({ imageBackground });
+      persist();
+    },
+    setModelBackground: (modelBackground) => {
+      set({ modelBackground });
       persist();
     },
     setKindLabels: (kindLabels) => {

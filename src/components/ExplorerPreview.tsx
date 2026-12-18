@@ -4,7 +4,7 @@ import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
 import type { Asset } from "../types";
-import { ImageBackgroundPicker } from "./ImageBackgroundPicker";
+import { BackgroundPicker } from "./BackgroundPicker";
 import { PreviewBoundary, revealAsset } from "./Peek";
 import { Button, KindPill, Modal } from "./ui";
 import { Viewer } from "./Viewers";
@@ -43,12 +43,16 @@ export function ExplorerPreview({ asset }: { asset: Asset }) {
           <span dir="rtl" title={asset.path} className="min-w-0 flex-1 truncate text-left text-xs text-muted select-text">
             <bdi>{asset.path}</bdi>
           </span>
-          {asset.kind === "image" && <ImageBackgroundPicker />}
+          {(asset.kind === "image" || asset.kind === "model") && <BackgroundPicker kind={asset.kind} />}
           <Button onClick={() => void revealAsset(asset)}>{t("fullView.showInFolder")}</Button>
         </div>
       }
     >
-      <div className={clsx("flex min-h-0 flex-1 items-center justify-center overflow-hidden px-6 py-4", asset.kind === "image" ? "image-backdrop" : "bg-sunken")}>
+      <div className={clsx(
+        "flex min-h-0 flex-1 items-center justify-center overflow-hidden",
+        asset.kind !== "model" && "px-6 py-4",
+        asset.kind === "image" ? "image-backdrop" : "bg-sunken",
+      )}>
         <PreviewBoundary asset={asset}>
           <Viewer asset={asset} full />
         </PreviewBoundary>
