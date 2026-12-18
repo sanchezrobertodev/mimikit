@@ -3,6 +3,7 @@
 use super::{FileInfo, ext_of, kind_of};
 use crate::{db, err};
 use rusqlite::{Connection, OptionalExtension, Result, params};
+use std::collections::HashMap;
 use std::path::Path;
 
 pub mod folder;
@@ -135,8 +136,22 @@ pub fn list(conn: &Connection) -> Result<Vec<Missing>> {
     .collect()
 }
 
-pub fn forget(conn: &Connection, id: i64) -> Result<bool> {
-    Ok(conn.execute("DELETE FROM assets WHERE id=?1 AND missing_path IS NOT NULL", [id])? == 1)
+/// Delete only the reviewed missing records. A scan can reconnect an ID and even lose it
+/// again while the dialog is open, so compare the full snapshot, including its scan clock.
+pub fn forget(conn: &mut Connection, files: &[Missing]) -> Result<usize> {
+    let tx = conn.transaction()?;
+    let mut reviewed: HashMap<_, _> = files.iter().map(|file| (file.id, file)).collect();
+    let mut changed = 0;
+    {
+        let mut delete = tx.prepare("DELETE FROM assets WHERE id=?1 AND missing_path IS NOT NULL")?;
+        for current in list(&tx)? {
+            if reviewed.remove(&current.id) == Some(&current) {
+                changed += delete.execute([current.id])?;
+            }
+        }
+    }
+    tx.commit()?;
+    Ok(changed)
 }
 
 /// Ignore only the missing records the user reviewed. A reconnected file, even if it subsequently

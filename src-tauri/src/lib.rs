@@ -798,9 +798,9 @@ fn apply_folder_relink(
     Ok(completed.count)
 }
 
-#[tauri::command]
-fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    with_db(&state, |c| scan::recovery::forget(c, id))
+#[tauri::command(async)]
+fn forget_missing(state: State<'_, AppState>, files: Vec<Missing>) -> Result<usize, String> {
+    scan::recovery::forget(&mut state.db.lock().unwrap(), &files).map_err(err)
 }
 
 #[tauri::command]

@@ -109,6 +109,73 @@ fn ignore_is_reversible_survives_reopen_and_only_affects_the_reviewed_snapshot()
 }
 
 #[test]
+fn forget_only_removes_selected_unchanged_records_and_their_metadata() {
+    let lib = Library::new();
+    let first = lib.add("old/a.txt", "first");
+    let second = lib.add("old/sub/b.txt", "second");
+    let retained = lib.add("old/keep.txt", "keep");
+    let live = lib.add("old-backup/keep.txt", "outside");
+    db::add_tag(&lib.db.lock().unwrap(), &[first, second, retained, live], "keep me").unwrap();
+    lib.drop_folder("old");
+    let mut conn = lib.db.lock().unwrap();
+    let mut selected = list(&conn).unwrap();
+    selected.retain(|file| file.id != retained);
+    assert_eq!(recovery::set_ignored(&mut conn, &selected, true).unwrap(), 2);
+    assert_eq!(recovery::forget(&mut conn, &selected).unwrap(), 0);
+    let mut ignored: Vec<_> = list(&conn).unwrap().into_iter().filter(|file| file.ignored).collect();
+    ignored.push(ignored[0].clone());
+    assert_eq!(recovery::forget(&mut conn, &ignored).unwrap(), 2);
+    assert_eq!(recovery::forget(&mut conn, &ignored).unwrap(), 0);
+    assert_eq!(list(&conn).unwrap()[0].id, retained);
+    let owners: Vec<i64> = conn
+        .prepare("SELECT asset_id FROM asset_tags ORDER BY asset_id")
+        .unwrap()
+        .query_map([], |r| r.get(0))
+        .unwrap()
+        .collect::<rusqlite::Result<_>>()
+        .unwrap();
+    assert_eq!(owners, [retained, live]);
+    assert_eq!(
+        fs::read_to_string(lib.root.join("old-backup/keep.txt")).unwrap(),
+        "outside"
+    );
+    assert_eq!(
+        fs::read_to_string(lib.temp.path().join("Removed/a.txt")).unwrap(),
+        "first"
+    );
+}
+
+#[test]
+fn forget_across_pages_skips_changed_and_new_losses_and_rolls_back_on_error() {
+    let mut conn = db::open_memory();
+    conn.execute_batch(
+        "INSERT INTO roots VALUES (1,'assets');
+        WITH RECURSIVE numbers(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM numbers WHERE i<1100)
+        INSERT INTO assets(id,root_id,rel_path,missing_path,name,ext,kind,size,mtime,seen)
+        SELECT i,1,'/missing/'||i,'Art/'||i||'.png','sprite.png','png','image',4,0,9007199254740995+i FROM numbers;",
+    )
+    .unwrap();
+    let reviewed = list(&conn).unwrap();
+    conn.execute_batch(
+        "UPDATE assets SET missing_path=NULL,rel_path='found.png' WHERE id=1;
+        UPDATE assets SET seen=seen+1 WHERE id=2;
+        UPDATE assets SET missing_path='Art-old/file.png' WHERE id=3;
+        INSERT INTO assets(root_id,rel_path,missing_path,name,ext,kind,size,mtime)
+        VALUES(1,'/missing/1101','Art/new.png','new.png','png','image',4,0);
+        CREATE TRIGGER abort_forget BEFORE DELETE ON assets WHEN OLD.id=999
+        BEGIN SELECT RAISE(ABORT,'injected failure'); END;",
+    )
+    .unwrap();
+    assert!(recovery::forget(&mut conn, &reviewed).is_err());
+    assert_eq!(list(&conn).unwrap().len(), 1100);
+    conn.execute_batch("DROP TRIGGER abort_forget").unwrap();
+    assert_eq!(recovery::forget(&mut conn, &reviewed).unwrap(), 1097);
+    assert!(db::asset(&conn, 1).is_ok());
+    let remaining: HashSet<_> = list(&conn).unwrap().into_iter().map(|file| file.id).collect();
+    assert_eq!(remaining, HashSet::from([2, 3, 1101]));
+}
+
+#[test]
 fn automatic_recovery_clears_ignore_before_the_next_loss() {
     let lib = Library::new();
     let id = lib.add("old/hero.txt", "a distinct file");

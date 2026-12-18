@@ -8,12 +8,19 @@ import type { FolderFilter } from "../types";
 import { Button, Modal, Segmented } from "./ui";
 
 export type Batch = { files: MissingAsset[]; path: string } & (
-  | { kind: "ignore"; ignored: boolean }
+  | { kind: "ignore" | "restore" }
+  | { kind: "forget"; scope: string }
   | { kind: "relink"; folder: FolderFilter }
 );
 
 const PAGE = 100;
 const matches = (status?: RecoveryStatus) => status === "matched" || status === "verified";
+const completed = {
+  ignore: "sidebar.recovery.didIgnore",
+  restore: "sidebar.recovery.didRestore",
+  forget: "sidebar.recovery.didForget",
+  relink: "sidebar.recovery.relinked",
+} as const;
 
 /** A review is a snapshot. Scans may change the live list without adding rows to this confirmation. */
 export function MissingBatch({ batch, back, done }: {
@@ -23,28 +30,31 @@ export function MissingBatch({ batch, back, done }: {
 }) {
   const [directory, setDirectory] = useState("");
   const [plan, setPlan] = useState<FolderRelinkPreview | null>(null);
-  const [selected, setSelected] = useState(() => new Set(batch.kind === "ignore" ? batch.files.map((a) => a.id) : []));
+  // Forget is permanent. Require an explicit selection, even for a single page.
+  const [selected, setSelected] = useState(() => new Set(
+    batch.kind === "ignore" || batch.kind === "restore" ? batch.files.map((a) => a.id) : [],
+  ));
   const [skipped, setSkipped] = useState(false);
   const [limit, setLimit] = useState(PAGE);
   const [busy, setBusy] = useState<"preview" | "apply" | null>(null);
   const [error, setError] = useState("");
-  const title = t(batch.kind === "relink" ? "sidebar.recovery.relinkBatch" : batch.ignored ? "sidebar.recovery.ignoreBatch" : "sidebar.recovery.restoreBatch");
+  const title = t(`sidebar.recovery.${batch.kind}Batch`);
   const results = useMemo(() => {
     const statuses = new Map(plan?.rows.map((r) => [r.id, r.status]));
     const ready: MissingAsset[] = [];
     const blocked: MissingAsset[] = [];
     for (const file of batch.files) {
-      if (batch.kind === "ignore" || matches(statuses.get(file.id))) ready.push(file);
+      if (batch.kind !== "relink" || matches(statuses.get(file.id))) ready.push(file);
       else blocked.push(file);
     }
     return { ready, blocked, statuses };
   }, [batch, plan]);
-  const reviewing = batch.kind === "ignore" || !!plan;
+  const reviewing = batch.kind !== "relink" || !!plan;
   const visible = skipped ? results.blocked : results.ready;
   const all = selected.size > 0 && selected.size === results.ready.length;
   const submit = batch.kind === "relink"
     ? t(plan?.addsRoot ? "sidebar.recovery.importAndRelink" : "sidebar.connectFile")
-    : t(batch.ignored ? "sidebar.recovery.ignore" : "sidebar.recovery.restore");
+    : batch.kind === "forget" ? t("sidebar.forget") : t(`sidebar.recovery.${batch.kind}`);
   function choose(path: string) {
     setDirectory(path);
     setPlan(null);
@@ -96,13 +106,16 @@ export function MissingBatch({ batch, back, done }: {
     setError("");
     try {
       let changed: number;
-      if (batch.kind === "ignore") {
-        changed = await api.setMissingIgnored(batch.files.filter((file) => selected.has(file.id)), batch.ignored);
-      } else {
+      if (batch.kind === "relink") {
         if (!plan) return;
         changed = await api.applyFolderRelink(plan.ticket, [...selected]);
+      } else {
+        const files = batch.files.filter((file) => selected.has(file.id));
+        changed = batch.kind === "forget"
+          ? await api.forgetMissing(files)
+          : await api.setMissingIgnored(files, batch.kind === "ignore");
       }
-      const message = t(batch.kind === "relink" ? "sidebar.recovery.relinked" : batch.ignored ? "sidebar.recovery.didIgnore" : "sidebar.recovery.didRestore", { total: changed });
+      const message = t(completed[batch.kind], { total: changed });
       const remaining = batch.files.length - changed;
       await done(remaining ? message + " " + t("sidebar.recovery.skipped", { total: remaining }) : message);
     } catch (e) {
@@ -121,7 +134,7 @@ export function MissingBatch({ batch, back, done }: {
         </span>}
         <Button disabled={busy === "apply"} onClick={cancel}>{t("sidebar.cancel")}</Button>
         {reviewing ? (
-          <Button variant="accent" disabled={!!busy || !selected.size} onClick={() => void apply()}>
+          <Button variant={batch.kind === "forget" ? "danger" : "accent"} disabled={!!busy || !selected.size} onClick={() => void apply()}>
             {busy && <LoaderCircle aria-hidden className="size-4 animate-spin" />}{submit} ({num(selected.size)})
           </Button>
         ) : (
@@ -135,6 +148,9 @@ export function MissingBatch({ batch, back, done }: {
         <div className="grid grid-cols-[auto_minmax(0,1fr)] items-center gap-x-4 gap-y-2 rounded-xl border border-line-soft bg-panel p-3">
           <span className="text-xs text-muted">{t("sidebar.recovery.original")}</span>
           <span title={batch.path} dir="rtl" className="truncate text-left font-medium"><bdi>{batch.path}</bdi></span>
+          {batch.kind === "forget" && (
+            <span className="col-start-2 truncate text-xs text-muted" title={batch.scope}>{batch.scope}</span>
+          )}
           {batch.kind === "relink" && <>
             <span className="text-xs text-muted">{t("sidebar.recovery.destination")}</span>
             <div className="flex items-center gap-2">
@@ -145,7 +161,9 @@ export function MissingBatch({ batch, back, done }: {
             </div>
           </>}
         </div>
-        <p className="text-sm text-muted">{t(batch.kind === "relink" ? "sidebar.recovery.relinkHint" : batch.ignored ? "sidebar.recovery.ignoreHint" : "sidebar.recovery.restoreHint")}</p>
+        <p className={clsx("text-sm", batch.kind === "forget" ? "rounded-lg bg-warn-bg px-3 py-2 text-warn-fg" : "text-muted")}>
+          {t(`sidebar.recovery.${batch.kind}Hint`)}
+        </p>
         {plan?.addsRoot && results.ready.length > 0 && <p className="rounded-lg bg-warn-bg px-3 py-2 text-sm text-warn-fg">{t("sidebar.recovery.newRoot")}</p>}
         {error && <p role="alert" className="break-all text-sm text-danger">{error}</p>}
         {plan && (

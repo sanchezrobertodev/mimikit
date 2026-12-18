@@ -85,7 +85,7 @@ function MissingDialog({ files, onClose, refresh }: {
     setMessage("");
   }
   async function done(result: string) {
-    if (action?.kind === "single" || action?.kind === "relink") await useStore.getState().reload();
+    if (action?.kind === "single" || action?.kind === "relink" || action?.kind === "forget") await useStore.getState().reload();
     await refresh();
     setMessage(result);
     setAction(null);
@@ -99,7 +99,15 @@ function MissingDialog({ files, onClose, refresh }: {
   }
 
   const toggleLabel = t(ignored ? "sidebar.recovery.restore" : "sidebar.recovery.ignore");
-  const review = (items: MissingAsset[]) => setAction({ kind: "ignore", files: items, path, ignored: !ignored });
+  const review = (items: MissingAsset[]) => setAction({ kind: ignored ? "restore" : "ignore", files: items, path });
+  function reviewForget() {
+    const scope = [
+      t(ignored ? "sidebar.recovery.ignored" : "sidebar.recovery.pending"),
+      folder && recursive && t("sidebar.recovery.descendants"),
+      query.trim() && `“${query.trim()}”`,
+    ].filter(Boolean).join(" · ");
+    setAction({ kind: "forget", files: records, path, scope });
+  }
   return (
     <Modal
       pages
@@ -109,6 +117,9 @@ function MissingDialog({ files, onClose, refresh }: {
         <div className="flex w-full flex-wrap items-center justify-end gap-2">
           <span className="mr-auto text-xs text-muted">{t("sidebar.recovery.inScope", { total: records.length })}</span>
           <Button onClick={onClose}>{t("ui.close")}</Button>
+          <Button variant="danger" disabled={!records.length} onClick={reviewForget}>
+            {t("sidebar.recovery.forgetBatch")}
+          </Button>
           <Button disabled={!records.length} onClick={() => review(records)}>
             {t(ignored ? "sidebar.recovery.restoreBatch" : "sidebar.recovery.ignoreBatch")}
           </Button>
@@ -261,7 +272,7 @@ function SingleFile({ source, forget, back, done }: {
     setBusy(true);
     try {
       if (forget) {
-        const removed = await api.forgetMissing(source.id);
+        const removed = await api.forgetMissing([source]);
         await done(removed ? "" : t("sidebar.recovery.changed"));
       } else if (target) {
         await api.relinkAsset(source.id, target);

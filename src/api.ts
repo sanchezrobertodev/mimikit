@@ -145,7 +145,7 @@ export const api = {
     invoke<FolderRelinkPreview>("preview_folder_relink", { rootId, folder, directory, files }),
   cancelFolderRelink: () => invoke<void>("cancel_folder_relink"),
   applyFolderRelink: (ticket: number, ids: number[]) => invoke<number>("apply_folder_relink", { ticket, ids }),
-  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  forgetMissing: (files: MissingAsset[]) => invoke<number>("forget_missing", { files }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
   }),
