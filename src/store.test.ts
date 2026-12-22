@@ -37,6 +37,7 @@ beforeEach(async () => {
     listAssets: async () => ({ assets, seq: 0 }),
     listCollections: async () => [{ id: 7, name: "Loot", assetIds: [...members], rule: null }],
     listNotes: async () => ({}),
+    tagGroups: async () => [],
     setFavorite: async (ids: number[], favorite: boolean) => {
       writes.push(ids);
       assets = assets.map((a) => (ids.includes(a.id) ? { ...a, favorite } : a));

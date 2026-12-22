@@ -83,6 +83,9 @@ Select just the model and let Mimikit find its material and texture, then check 
 ### Organize
 
 - **Tags, favorites, 1–5 star ratings and notes.** Most changes show a toast with **Undo**.
+- **Tags** in the sidebar manages them all: rename a tag everywhere, merge tags that mean the same thing (it points
+  out likely ones, such as `coin` and `coins`), delete one from every asset, and sort tags into groups such as Biome
+  or Style, which the **More filters** tag list follows. Smart collections that search for a renamed tag follow it.
 - **Packs** keep a folder's assets together with their creator, source, version and license. Record attribution
   once for the pack and override it for individual files. Review unresolved entries before sharing credits.
 - **Collections** group assets for a level, a pack or a handoff. Rename one in place, or copy its files into a folder
@@ -105,8 +108,8 @@ Select just the model and let Mimikit find its material and texture, then check 
 ### Find
 
 - **Search** (<kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd>): one box for assets, folders and actions, with `type:audio`,
-  `in:sprites`, `#player`, `size:>1mb`, `rating:>=4` (or `rating:3`, `rating:<2`) and `note:redo`. Its first result
-  applies the search to the grid.
+  `in:sprites`, `#player`, `#biome:` (any tag in the Biome group), `size:>1mb`, `rating:>=4` (or `rating:3`,
+  `rating:<2`) and `note:redo`. Its first result applies the search to the grid.
 - **Find similar** and **search by colour**: the side panel finds images that look like the open one (resized,
   recoloured or lightly cropped copies included), and the Colour filter or `color:red` / `color:#ff8800` finds images
   by their main colours. Both need images analysed: the ones you browse are done as you go, **Analyse images** in
@@ -275,6 +278,7 @@ identical. "Copy to folder…" only ever creates new files.
   (WebView2) plays the most; on Linux, install the GStreamer plugins for MP4/H.264.
 - A rescan can reconnect a file moved or renamed while Mimikit was closed if it finds a unique match within
   the same imported folder. If it can't tell which file moved, [use **Missing files** to relink it](docs/first-export.md#if-a-file-moves).
+- Renaming a tag group doesn't change smart collections that search for it with `#group:`; edit their search.
 - Find similar and search by colour only cover analysed images. A full analysis reads every image once (from its
   thumbnail when it has one) and can take several minutes on a big library; scrolling very fast past unanalysed images
   leaves some of them for that pass. Images that change while the app is closed are analysed after the next launch's
