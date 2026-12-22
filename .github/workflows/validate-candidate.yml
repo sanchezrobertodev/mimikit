@@ -1,0 +1,130 @@
+name: Validate candidate
+
+# Opt in by opening a [validate] PR into a release branch. Only these
+# candidate PRs get repeat checks as fixes land. Normal pushes stay local.
+on:
+  workflow_dispatch:
+    inputs:
+      packages:
+        description: Also build and launch optimized packages
+        type: boolean
+        default: false
+  pull_request:
+    branches: ["release/**"]
+    types: [opened, reopened, synchronize]
+
+permissions:
+  contents: read
+
+jobs:
+  validate:
+    if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, '[validate]')
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-22.04, macos-latest, windows-latest]
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 45
+    env:
+      CARGO_PROFILE_DEV_DEBUG: "0"
+      CARGO_PROFILE_TEST_DEBUG: "0"
+      CARGO_INCREMENTAL: "0"
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb xauth dbus-x11 patchelf libfuse2
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Check frontend and translations
+        run: make ui ui-test
+      - name: Test native library and migration
+        run: cargo test --locked --manifest-path src-tauri/Cargo.toml
+      - name: Exercise desktop export and offline recovery
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- node scripts/validate-desktop.mjs
+          else
+            node scripts/validate-desktop.mjs
+          fi
+      - name: Install disposable packages and exercise the signed updater
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- node scripts/validate-install.mjs
+          else
+            node scripts/validate-install.mjs
+          fi
+      - name: Record tested revision
+        run: |
+          echo "Passed on $RUNNER_OS $RUNNER_ARCH at $(git rev-parse HEAD)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Frontend, native tests, offline recovery, package installation and signed update retry passed." >> "$GITHUB_STEP_SUMMARY"
+
+  packages:
+    if: inputs.packages || (startsWith(github.event.pull_request.title, '[validate]') && contains(github.event.pull_request.title, '[packages]'))
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - os: windows-latest
+            args: --bundles nsis
+          - os: macos-latest
+            targets: aarch64-apple-darwin,x86_64-apple-darwin
+            args: --target universal-apple-darwin --bundles app,dmg
+          - os: ubuntu-22.04
+            args: --bundles appimage,deb
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 90
+    defaults:
+      run:
+        shell: bash
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - name: Install Linux dependencies
+        if: runner.os == 'Linux'
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y libwebkit2gtk-4.1-dev libappindicator3-dev librsvg2-dev xvfb xauth dbus-x11 patchelf libfuse2
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: ${{ matrix.targets }}
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - run: npm ci
+      - name: Build optimized packages without release credentials
+        run: npx tauri build --ci --config src-tauri/tauri.no-updater.conf.json ${{ matrix.args }}
+        env:
+          APPLE_SIGNING_IDENTITY: "-"
+      - name: Launch packaged binaries and scan read-only files
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+        run: |
+          if [[ "$RUNNER_OS" == Linux ]]; then
+            xvfb-run -a dbus-run-session -- node scripts/validate-packages.mjs
+          else
+            node scripts/validate-packages.mjs
+          fi

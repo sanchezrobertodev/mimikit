@@ -97,7 +97,7 @@ function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolea
     return () => {
       live = false;
     };
-  }, [ase, asset.id, asset.mtime]);
+  }, [ase, asset.id, asset.mtime, asset.cacheStamp]);
 
   useEffect(() => {
     if (useStore.getState().sheets[asset.id] === undefined) void loadSheet(asset.id);
@@ -120,7 +120,7 @@ function ImageView({ asset, pixelated, full }: { asset: Asset; pixelated: boolea
     return () => {
       live = false;
     };
-  }, [asset.id, asset.ext, asset.path, asset.mtime, fail]);
+  }, [asset.id, asset.ext, asset.path, asset.mtime, asset.cacheStamp, fail]);
 
   const measure = () => {
     const el = img.current;
@@ -502,7 +502,7 @@ function TextView({ asset, full }: { asset: Asset; full: boolean }) {
     return () => {
       live = false;
     };
-  }, [asset.id, asset.ext, asset.mtime, fail]);
+  }, [asset.id, asset.ext, asset.mtime, asset.cacheStamp, fail]);
   if (!text) return <Note busy>{t("viewers.text.reading")}</Note>;
   const lines = text.text.split("\n");
   const shown = full ? lines.slice(0, 5000) : lines.slice(0, 9);
@@ -544,7 +544,7 @@ function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
     return () => {
       live = false;
     };
-  }, [asset.id, asset.mtime]);
+  }, [asset.id, asset.mtime, asset.cacheStamp]);
 
   if (src === undefined) return <Note busy>{t("viewers.image.decoding")}</Note>;
   if (src === null)

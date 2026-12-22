@@ -5,8 +5,6 @@ use rusqlite::{Connection, OptionalExtension, Result, params};
 use serde::{Deserialize, Serialize};
 
 const SCHEMA: &str = "
-PRAGMA journal_mode = WAL;
-PRAGMA foreign_keys = ON;
 CREATE TABLE IF NOT EXISTS roots (id INTEGER PRIMARY KEY, path TEXT NOT NULL UNIQUE);
 CREATE TABLE IF NOT EXISTS assets (
   id INTEGER PRIMARY KEY,
@@ -64,17 +62,6 @@ CREATE TABLE IF NOT EXISTS collection_rules (
   filters TEXT NOT NULL /* JSON */
 );
 CREATE TABLE IF NOT EXISTS settings (key TEXT PRIMARY KEY, value TEXT NOT NULL);
-/* Tag groups (Style, Biome…), in `position` order; a tag is in at most one, and a tag without a row is ungrouped. A
-   membership outlives the tag's last asset. AUTOINCREMENT so a deleted group's id is never reused: Undo brings it back. */
-CREATE TABLE IF NOT EXISTS tag_groups (
-  id INTEGER PRIMARY KEY AUTOINCREMENT,
-  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
-  position INTEGER NOT NULL
-);
-CREATE TABLE IF NOT EXISTS tag_group_members (
-  tag TEXT PRIMARY KEY,
-  group_id INTEGER NOT NULL REFERENCES tag_groups(id) ON DELETE CASCADE
-);
 /* Suggest tags (tagging.rs): Claude's suggestions waiting for review, the tags accepted from them (for Remove all AI
    tags), the version of each asset already asked about, and the batches sent. */
 CREATE TABLE IF NOT EXISTS tag_suggestions (
@@ -116,10 +103,135 @@ WHEN OLD.size IS NOT NEW.size OR OLD.mtime IS NOT NEW.mtime BEGIN
 END;
 ";
 
-pub fn open(path: &Path) -> Result<Connection> {
-    let conn = Connection::open(path)?;
-    conn.execute_batch(SCHEMA)?;
+const TAG_GROUPS: &str = "
+/* Tag groups (Style, Biome…), in `position` order; a tag is in at most one, and a tag without a row is ungrouped. A
+   membership outlives the tag's last asset. AUTOINCREMENT so a deleted group's id is never reused: Undo brings it back. */
+CREATE TABLE IF NOT EXISTS tag_groups (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  name TEXT NOT NULL UNIQUE COLLATE NOCASE,
+  position INTEGER NOT NULL
+);
+CREATE TABLE IF NOT EXISTS tag_group_members (
+  tag TEXT PRIMARY KEY,
+  group_id INTEGER NOT NULL REFERENCES tag_groups(id) ON DELETE CASCADE
+);
+";
+
+// Per-connection objects must also exist on launches that have no schema work to do.
+const SESSION: &str = "
+/* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
+   Keep new ids above deleted ones for this connection only. No migration of existing libraries. */
+CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER);
+INSERT INTO deleted_ids VALUES (0, 0);
+CREATE TEMP TRIGGER asset_deleted AFTER DELETE ON main.assets BEGIN
+  UPDATE deleted_ids SET asset = OLD.id WHERE asset < OLD.id;
+END;
+CREATE TEMP TRIGGER collection_deleted AFTER DELETE ON main.collections BEGIN
+  UPDATE deleted_ids SET collection = OLD.id WHERE collection < OLD.id;
+END;
+";
+
+// Each entry upgrades user_version N to N+1. Append future migrations here.
+const MIGRATIONS: &[&[&str]] = &[
+    &[SCHEMA, crate::analysis::SCHEMA],
+    &[
+        "ALTER TABLE assets ADD COLUMN file_identity TEXT",
+        "ALTER TABLE assets ADD COLUMN created_ns INTEGER",
+        // Keep real dates for filtering. Derived caches use a separate version when a
+        // replacement preserves both the timestamp and size of its predecessor.
+        "ALTER TABLE assets ADD COLUMN replacement INTEGER",
+        "ALTER TABLE assets ADD COLUMN cache_stamp INTEGER GENERATED ALWAYS AS (coalesce(replacement, mtime)) VIRTUAL",
+    ],
+    &[
+        "ALTER TABLE assets ADD COLUMN missing_path TEXT",
+        "CREATE INDEX assets_identity ON assets(root_id, file_identity) WHERE file_identity IS NOT NULL",
+        "CREATE INDEX assets_missing ON assets(root_id) WHERE missing_path IS NOT NULL",
+        "CREATE VIEW available_assets AS SELECT * FROM assets WHERE missing_path IS NULL",
+    ],
+    &[crate::packs::SCHEMA],
+    &[crate::rights::SCHEMA],
+    &[crate::receipts::SCHEMA],
+    &[crate::dupes::journal::SCHEMA],
+    &[crate::projects::SCHEMA],
+    &[crate::projects::workspace::SCHEMA],
+    &[TAG_GROUPS],
+];
+
+pub fn schema_version(conn: &Connection) -> Result<usize, String> {
+    let version: i64 = conn
+        .query_row("PRAGMA user_version", [], |r| r.get(0))
+        .map_err(crate::err)?;
+    if !(0..=MIGRATIONS.len() as i64).contains(&version) {
+        return Err(format!(
+            "Unsupported library version {version}. Open it with a compatible version of Mimikit."
+        ));
+    }
+    Ok(version as usize)
+}
+
+pub fn validate(conn: &Connection) -> Result<()> {
+    if conn.prepare("PRAGMA foreign_key_check")?.exists([])? {
+        return Err(rusqlite::Error::InvalidQuery);
+    }
+    // Exercise the same columns used by the library without loading every asset on startup.
+    roots(conn)?;
+    assets(conn, Some(&[]))?;
+    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
+    conn.prepare("SELECT p.title,p.creator,p.source_url,p.version,p.root_id,p.folder,p.cover_id,m.asset_id FROM packs p JOIN pack_assets m ON m.pack_id=p.id LIMIT 0")?;
+    conn.prepare("SELECT pack_id,asset_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size FROM licenses LIMIT 0")?;
+    conn.prepare("SELECT id,asset_id,source_id,source_path,destination,relative_path,fingerprint,copied_at FROM export_receipts LIMIT 0")?;
+    conn.prepare("SELECT keep_id,remove_id,keep_path,remove_path,fingerprint FROM pending_duplicates LIMIT 0")?;
+    conn.prepare("SELECT id,path,active FROM projects LIMIT 0")?;
+    conn.prepare("SELECT project_id,asset_id FROM project_assets LIMIT 0")?;
+    conn.prepare("SELECT project_id,project_path FROM export_receipts LIMIT 0")?;
+    notes(conn)?;
+    collections(conn)?;
+    tag_groups(conn)?;
+    ignored_folders(conn)?;
+    sprite_sheet(conn, 0)?;
+    Ok(())
+}
+
+fn migrate(conn: &mut Connection, from: usize, steps: &[&[&str]]) -> Result<()> {
+    let tx = conn.transaction()?;
+    for (i, statements) in steps.iter().enumerate().skip(from) {
+        for sql in *statements {
+            tx.execute_batch(sql)?;
+        }
+        tx.pragma_update(None, "user_version", i as i64 + 1)?;
+    }
+    validate(&tx)?;
+    tx.commit()
+}
+
+/// A staged restore already has an untouched source. Live upgrades require their own recovery copy.
+pub fn open_library(path: &Path, backups: Option<&Path>) -> Result<Connection, String> {
+    let mut conn = Connection::open(path).map_err(crate::err)?;
+    let version = schema_version(&conn)?;
+    if version < MIGRATIONS.len() {
+        let existing: bool = conn
+            .query_row(
+                "SELECT EXISTS(SELECT 1 FROM sqlite_master WHERE type='table')",
+                [],
+                |r| r.get(0),
+            )
+            .map_err(crate::err)?;
+        if existing && let Some(dir) = backups {
+            crate::backup::before_upgrade(&conn, dir)?;
+        }
+    }
+    conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA foreign_keys = ON;")
+        .map_err(crate::err)?;
+    if version < MIGRATIONS.len() {
+        migrate(&mut conn, version, MIGRATIONS).map_err(crate::err)?;
+    }
+    conn.execute_batch(SESSION).map_err(crate::err)?;
     Ok(conn)
+}
+
+#[cfg(test)]
+pub fn open(path: &Path) -> Result<Connection, String> {
+    open_library(path, None)
 }
 
 /// Files indexed before their extension had a kind stay "other", since scans skip unchanged files: gives them their kind.
@@ -148,10 +260,11 @@ pub fn reclassify(conn: &Connection) -> Result<()> {
 }
 
 #[cfg(test)]
+mod workflow;
+
+#[cfg(test)]
 pub fn open_memory() -> Connection {
-    let conn = Connection::open_in_memory().unwrap();
-    conn.execute_batch(SCHEMA).unwrap();
-    conn
+    open(Path::new(":memory:")).unwrap()
 }
 
 #[derive(Serialize, Clone, Debug)]
@@ -175,6 +288,7 @@ pub struct Asset {
     pub kind: String,
     pub size: i64,
     pub mtime: i64,
+    pub cache_stamp: i64,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
@@ -209,7 +323,10 @@ pub struct Rule {
 
 /// `rel` always uses `/`; join it component by component so paths use the OS separator.
 pub fn abs_path(root: &str, rel: &str) -> PathBuf {
-    rel.split('/').fold(PathBuf::from(root), |p, c| p.join(c))
+    let mut path = PathBuf::with_capacity(root.len() + rel.len() + 1);
+    path.push(root);
+    path.extend(rel.split('/'));
+    path
 }
 
 pub fn roots(conn: &Connection) -> Result<Vec<Root>> {
@@ -239,17 +356,20 @@ const TAG_SEP: char = '\u{1f}';
 /// All assets, or only those with the given ids.
 pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
     let roots: HashMap<i64, String> = roots(conn)?.into_iter().map(|r| (r.id, r.path)).collect();
-    let mut stmt = conn.prepare(
-        "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
+    const SELECT: &str = "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id)
-         FROM assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
-         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.mtime
-         WHERE ?1 IS NULL OR a.id IN (SELECT value FROM json_each(?1))",
-    )?;
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
+         FROM available_assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
+         LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp";
+    // Keep the ID predicate separate so SQLite can seek by primary key.
+    // An optional OR condition scans every row even for a single thumbnail.
+    let mut stmt = match only {
+        Some(_) => conn.prepare_cached(&format!("{SELECT} WHERE a.id IN (SELECT value FROM json_each(?1))"))?,
+        None => conn.prepare_cached(SELECT)?,
+    };
     let only = only.map(|ids| serde_json::to_string(ids).unwrap_or_default());
-    stmt.query_map([only], |r| {
+    stmt.query_map(rusqlite::params_from_iter(only), |r| {
         let root_id: i64 = r.get(1)?;
         let rel_path: String = r.get(2)?;
         let split = |s: Option<String>| {
@@ -268,6 +388,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             kind: r.get(5)?,
             size: r.get(6)?,
             mtime: r.get(7)?,
+            cache_stamp: r.get(18)?,
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
@@ -302,7 +423,7 @@ pub fn asset(conn: &Connection, id: i64) -> std::result::Result<Asset, String> {
 
 pub fn set_favorite(conn: &Connection, ids: &[i64], favorite: bool) -> Result<()> {
     conn.execute(
-        "UPDATE assets SET favorite = ?2 WHERE id IN (SELECT value FROM json_each(?1))",
+        "UPDATE assets SET favorite = ?2 WHERE missing_path IS NULL AND id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids).unwrap_or_default(), favorite],
     )?;
     Ok(())
@@ -314,7 +435,7 @@ pub fn set_rating(conn: &Connection, ids: &[i64], rating: u8) -> std::result::Re
     }
     // Ids that are gone by now are skipped.
     conn.execute(
-        "INSERT INTO asset_meta (asset_id, rating) SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM assets)
+        "INSERT INTO asset_meta (asset_id, rating) SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM available_assets)
          ON CONFLICT (asset_id) DO UPDATE SET rating = excluded.rating",
         params![serde_json::to_string(ids).unwrap_or_default(), rating],
     )
@@ -326,7 +447,9 @@ pub const NOTE_MAX: usize = 5000;
 
 /// Every note, by asset id. Only assets with a note are in it, so it stays small next to the asset list.
 pub fn notes(conn: &Connection) -> Result<HashMap<i64, String>> {
-    let mut stmt = conn.prepare("SELECT asset_id, note FROM asset_meta WHERE note IS NOT NULL")?;
+    let mut stmt = conn.prepare(
+        "SELECT asset_id, note FROM asset_meta JOIN available_assets ON id = asset_id WHERE note IS NOT NULL",
+    )?;
     stmt.query_map([], |r| Ok((r.get(0)?, r.get(1)?)))?.collect()
 }
 
@@ -337,11 +460,14 @@ pub fn set_note(conn: &Connection, id: i64, note: &str) -> std::result::Result<O
         return Err(format!("Notes can be up to {NOTE_MAX} characters."));
     }
     let note = (!note.is_empty()).then(|| note.to_string());
-    conn.execute(
-        "INSERT INTO asset_meta (asset_id, note) VALUES (?1, ?2) ON CONFLICT (asset_id) DO UPDATE SET note = ?2",
+    let updated = conn.execute(
+        "INSERT INTO asset_meta (asset_id, note) SELECT id, ?2 FROM available_assets WHERE id = ?1 ON CONFLICT (asset_id) DO UPDATE SET note = ?2",
         params![id, note],
     )
     .map_err(|e| e.to_string())?;
+    if updated == 0 {
+        return Err("That asset is no longer available.".into());
+    }
     Ok(note)
 }
 
@@ -388,7 +514,7 @@ pub fn set_ignored_folders(conn: &Connection, names: &[String]) -> std::result::
 pub fn add_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
     conn.execute(
         "INSERT OR IGNORE INTO asset_tags (asset_id, tag)
-         SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM assets)",
+         SELECT value, ?2 FROM json_each(?1) WHERE value IN (SELECT id FROM available_assets)",
         params![serde_json::to_string(ids).unwrap_or_default(), tag],
     )?;
     Ok(())
@@ -396,7 +522,7 @@ pub fn add_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
 
 pub fn remove_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
     conn.execute(
-        "DELETE FROM asset_tags WHERE tag = ?2 AND asset_id IN (SELECT value FROM json_each(?1))",
+        "DELETE FROM asset_tags WHERE tag = ?2 AND asset_id IN (SELECT id FROM available_assets) AND asset_id IN (SELECT value FROM json_each(?1))",
         params![serde_json::to_string(ids).unwrap_or_default(), tag],
     )?;
     Ok(())
@@ -404,7 +530,7 @@ pub fn remove_tag(conn: &Connection, ids: &[i64], tag: &str) -> Result<()> {
 
 pub fn collections(conn: &Connection) -> Result<Vec<Collection>> {
     let mut stmt = conn.prepare(
-        "SELECT c.id, c.name, (SELECT group_concat(asset_id) FROM collection_assets ca WHERE ca.collection_id = c.id),
+        "SELECT c.id, c.name, (SELECT group_concat(asset_id) FROM collection_assets ca JOIN available_assets a ON a.id = ca.asset_id WHERE ca.collection_id = c.id),
                 r.query, r.filters
          FROM collections c LEFT JOIN collection_rules r ON r.collection_id = c.id ORDER BY c.name COLLATE NOCASE",
     )?;
@@ -448,8 +574,12 @@ fn collection_name(conn: &Connection, name: &str, except: Option<i64>) -> std::r
 pub fn create_collection(conn: &Connection, name: &str, rule: Option<&Rule>) -> std::result::Result<i64, String> {
     let name = collection_name(conn, name, None)?;
     let tx = conn.unchecked_transaction().map_err(|e| e.to_string())?;
-    tx.execute("INSERT INTO collections (name) VALUES (?1)", [&name])
-        .map_err(|e| e.to_string())?;
+    tx.execute(
+        "INSERT INTO collections (id, name)
+         SELECT max(collection, coalesce((SELECT max(id) FROM collections), 0)) + 1, ?1 FROM deleted_ids",
+        [&name],
+    )
+    .map_err(|e| e.to_string())?;
     let id = tx.last_insert_rowid();
     if let Some(rule) = rule {
         set_rule(&tx, id, rule)?;
@@ -483,9 +613,9 @@ pub fn rename_collection(conn: &Connection, id: i64, name: &str) -> std::result:
 pub fn set_in_collection(conn: &Connection, collection: i64, ids: &[i64], member: bool) -> Result<()> {
     let sql = if member {
         "INSERT OR IGNORE INTO collection_assets (collection_id, asset_id)
-         SELECT ?1, value FROM json_each(?2) WHERE value IN (SELECT id FROM assets)"
+         SELECT ?1, value FROM json_each(?2) WHERE value IN (SELECT id FROM available_assets)"
     } else {
-        "DELETE FROM collection_assets WHERE collection_id = ?1 AND asset_id IN (SELECT value FROM json_each(?2))"
+        "DELETE FROM collection_assets WHERE collection_id = ?1 AND asset_id IN (SELECT id FROM available_assets) AND asset_id IN (SELECT value FROM json_each(?2))"
     };
     conn.execute(sql, params![collection, serde_json::to_string(ids).unwrap_or_default()])?;
     Ok(())
@@ -985,6 +1115,108 @@ pub fn set_sprite_sheet(conn: &Connection, id: i64, s: SpriteSheet) -> std::resu
 mod tests {
     use super::*;
 
+    #[test]
+    fn failed_upgrade_rolls_back_every_step_and_its_version() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        let steps: &[&[&str]] = &[&[SCHEMA], &["CREATE TABLE partial (id INTEGER)", "INVALID SQL"]];
+        assert!(migrate(&mut conn, 0, steps).is_err());
+        assert_eq!(schema_version(&conn).unwrap(), 0);
+        assert!(
+            !conn
+                .prepare("SELECT 1 FROM sqlite_master WHERE name IN ('roots','partial')")
+                .unwrap()
+                .exists([])
+                .unwrap()
+        );
+        migrate(&mut conn, 0, MIGRATIONS).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
+    }
+
+    #[test]
+    fn upgrading_v1_preserves_metadata_and_backs_up_before_adding_identity() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let backups = dir.path().join("backups");
+        std::fs::create_dir(&backups).unwrap();
+        let old = Connection::open(&db).unwrap();
+        old.execute_batch(SCHEMA).unwrap();
+        old.execute_batch(crate::analysis::SCHEMA).unwrap();
+        old.execute_batch(SESSION).unwrap();
+        old.execute_batch(
+            "
+            PRAGMA user_version = 1;
+            INSERT INTO roots VALUES (1, 'pack');
+            INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime,hash)
+              VALUES (42,1,'hero.png','hero.png','png','image',123,456,'digest');
+        ",
+        )
+        .unwrap();
+        old.execute_batch(
+            "INSERT INTO asset_tags VALUES (42,'player');
+            INSERT INTO asset_meta (asset_id,rating) VALUES (42,4);
+            INSERT INTO collections VALUES (1,'Heroes');
+            INSERT INTO collection_assets VALUES (1,42);",
+        )
+        .unwrap();
+        drop(old);
+
+        for _ in 0..2 {
+            let upgraded = open_library(&db, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&upgraded).unwrap(), MIGRATIONS.len());
+            let hero = asset(&upgraded, 42).unwrap();
+            assert_eq!(hero.tags, ["player"]);
+            assert_eq!(hero.rating, 4);
+            assert_eq!(collections(&upgraded).unwrap()[0].asset_ids, [42]);
+            assert!(upgraded.prepare(
+                "SELECT 1 FROM assets WHERE id = 42 AND hash = 'digest' AND file_identity IS NULL AND created_ns IS NULL"
+            ).unwrap().exists([]).unwrap());
+        }
+        let mut copies = std::fs::read_dir(backups).unwrap();
+        let saved = Connection::open(copies.next().unwrap().unwrap().path()).unwrap();
+        assert_eq!(schema_version(&saved).unwrap(), 1);
+        assert_eq!(
+            saved
+                .query_row("SELECT tag FROM asset_tags WHERE asset_id=42", [], |r| r
+                    .get::<_, String>(0))
+                .unwrap(),
+            "player"
+        );
+        assert!(copies.next().is_none());
+    }
+
+    #[test]
+    fn upgrading_1_0_0_adds_tag_groups_and_keeps_its_data() {
+        let dir = tempfile::tempdir().unwrap();
+        let db = dir.path().join("library.db");
+        let old = Connection::open(&db).unwrap();
+        for sql in MIGRATIONS[..9].iter().copied().flatten() {
+            old.execute_batch(sql).unwrap();
+        }
+        old.execute_batch(
+            "PRAGMA user_version = 9;
+            INSERT INTO roots VALUES (1,'pack');
+            INSERT INTO assets (id,root_id,rel_path,name,ext,kind,size,mtime,missing_path) VALUES
+              (42,1,'hero.png','hero.png','png','image',1,1,NULL),
+              (43,1,'/missing/43','gone.png','png','image',1,1,'gone.png');
+            INSERT INTO asset_tags VALUES (42,'coin'),(43,'coin');
+            INSERT INTO collections VALUES (1,'Loot');
+            INSERT INTO collection_rules VALUES (1,'#coin','{}');",
+        )
+        .unwrap();
+        assert!(tag_groups(&old).is_err());
+        drop(old);
+
+        let conn = open(&db).unwrap();
+        assert_eq!(schema_version(&conn).unwrap(), 10);
+        assert_eq!(asset(&conn, 42).unwrap().tags, ["coin"]);
+        assert_eq!(rows(&conn, "asset_tags"), pairs(&[(42, "coin"), (43, "coin")]));
+        assert_eq!(collections(&conn).unwrap()[0].rule.as_ref().unwrap().query, "#coin");
+        let use_group = create_tag_group(&conn, "Use").unwrap();
+        set_tag_group(&conn, &strings(&["coin"]), Some(use_group)).unwrap();
+        drop(conn);
+        assert_eq!(group_list(&open(&db).unwrap()), [("Use".into(), strings(&["coin"]))]);
+    }
+
     fn with_assets(n: i64) -> Connection {
         let conn = open_memory();
         conn.execute("INSERT INTO roots (path) VALUES ('/r')", []).unwrap();
@@ -1059,6 +1291,17 @@ mod tests {
                 .unwrap()
         };
         assert_eq!((dims("b.dds"), dims("g.dds")), (None::<i64>, Some(4)));
+    }
+
+    #[test]
+    fn undo_cannot_add_assets_to_a_replacement_collection() {
+        let conn = with_assets(1);
+        let old = create_collection(&conn, "Loot", None).unwrap();
+        conn.execute("DELETE FROM collections WHERE id = ?1", [old]).unwrap();
+        let new = create_collection(&conn, "Loot", None).unwrap();
+        assert_ne!(old, new);
+        assert!(set_in_collection(&conn, old, &[1], true).is_err());
+        assert!(collections(&conn).unwrap()[0].asset_ids.is_empty());
     }
 
     #[test]

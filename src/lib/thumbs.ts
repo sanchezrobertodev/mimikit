@@ -25,7 +25,7 @@ const modelThumbs = createScheduler(cachedOr(renderModelThumb), 1);
 export function requestThumbnail(a: Asset, onReady: (path: string | null) => void): () => void {
   // A .blend has no model to render: the backend reads the preview Blender saved in it.
   const queue = a.kind === "video" ? videoThumbs : a.kind === "model" && a.ext !== "blend" ? modelThumbs : thumbs;
-  return queue.request(`${a.id}:${a.mtime}:${a.size}`, a, onReady);
+  return queue.request(`${a.id}:${a.cacheStamp ?? a.mtime}:${a.size}`, a, onReady);
 }
 
 /** After the thumbnail cache is cleared: cards that mount from now on ask the backend again, which rebuilds them. */

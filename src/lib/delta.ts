@@ -1,5 +1,32 @@
 import type { Asset } from "../types";
 
+// Full snapshots omit repeated property names on the wire. Keep this order
+// in sync with serialize_rows in src-tauri/src/lib.rs.
+type AssetRow = [
+  id: number, rootId: number, relPath: string, path: string, name: string, ext: string, kind: Asset["kind"],
+  size: number, mtime: number, cacheStamp: number, width: number | null, height: number | null,
+  favorite: boolean, rating: number, tags: [string[], string[]] | null,
+  audio: [number | null, number | null, number | null, number | null] | null,
+];
+
+export interface AssetSnapshot {
+  seq: number;
+  rows: AssetRow[];
+}
+
+export function unpackAssets({ seq, rows }: AssetSnapshot): { seq: number; assets: Asset[] } {
+  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating, tags, audio]) => ({
+    id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating,
+    tags: tags?.[0] ?? [],
+    suggested: tags?.[1] ?? [],
+    durationMs: audio?.[0] ?? null,
+    sampleRate: audio?.[1] ?? null,
+    channels: audio?.[2] ?? null,
+    bits: audio?.[3] ?? null,
+  }));
+  return { seq, assets };
+}
+
 /** One backend change: the current rows of changed or added assets, and the ids that are gone. `seq` counts changes in commit order. */
 export interface AssetsDelta {
   seq: number;
@@ -39,7 +66,7 @@ export function applyDeltas(assets: Asset[], deltas: AssetsDelta[]): { assets: A
     if (gone.has(a.id)) continue;
     const n = fresh.get(a.id);
     if (n) fresh.delete(a.id);
-    if (n && (n.size !== a.size || n.mtime !== a.mtime)) changed.add(a.id);
+    if (n && (n.size !== a.size || n.mtime !== a.mtime || n.cacheStamp !== a.cacheStamp)) changed.add(a.id);
     out.push(n ?? a);
   }
   out.push(...fresh.values());

@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
-import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, visibleAssets, type Scope } from "./filter.ts";
+import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
 const day = 86_400_000;
@@ -131,6 +131,18 @@ assert.deepEqual(inCol({ query: "type:image" }), [1, 2]);
 assert.deepEqual(inCol({ filters: f({ minRating: 5 }) }), [1]);
 // Smart collections: members are whatever matches the saved search now; the current search narrows them further.
 const smart = (query: string, filters = {}) => ({ id: 2, name: "s", assetIds: [], rule: { query, filters } });
+// A relative date includes the exact cutoff. No asset or rule update is needed to age out.
+const recent = smart("", { days: 1 });
+const ordinary = { ...smart(""), id: 4 };
+const saved = [ordinary, recent];
+const recentAssets = [sprite, texture, { ...sound, mtime: now }];
+const at = (time: number) => smartMembers(saved, recentAssets, {}, null, null, undefined, time);
+assert.equal(nextSmartExpiry(saved, at(now)), now + 1);
+assert.deepEqual(at(now + 1).get(recent.id)?.map((a) => a.id), [3]);
+assert.equal(nextSmartExpiry(saved, at(now + 1)), now + day + 1);
+assert.equal(nextSmartExpiry(saved, at(now + day + 1)), null);
+assert.equal(nextSmartExpiry([ordinary], at(now)), null);
+
 const members = (c: ReturnType<typeof smart>, o: Partial<Scope> = {}) =>
   visibleAssets(all, scope({ view: "collections", collection: c, ...o }), null).map((a) => a.id);
 assert.deepEqual(members(smart("rating:>=3"), { kinds: ["audio"] }), []);
@@ -156,6 +168,8 @@ assert.deepEqual(ruleMembers(smart("#use: type:image").rule, all, {}, now, null,
 assert.deepEqual([...smartMembers([smart("#sound-fx:")], all, {}, null, null, groups).values()].map((l) => l.map((a) => a.id)), [[3]]);
 assert.equal(groupWord(" Sound　FX ＝1 "), "sound-fx-=1", "as db.rs group_word, which keeps it unique");
 assert.deepEqual(members(smart("rating:>=3")), [1, 2]);
+assert.deepEqual(members(smart(""), { members: [] }), [], "a cached empty collection stays empty");
+assert.deepEqual(members(smart(""), { members: [texture, sound], kinds: ["image"] }), [2]);
 assert.deepEqual(members(smart("", { minRating: 5 })), [1]);
 assert.deepEqual(members(smart("type:image", { exts: ["tga"] })), [2]);
 assert.deepEqual(members(smart("note:loud"), { notes }), [3]);
@@ -169,6 +183,12 @@ assert.deepEqual(ruleMembers(smart("color:blu").rule, all, {}, now, palettes).ma
 assert.equal(rulesWantColors([smart("rating:>=3"), { ...smart(""), rule: null }]), false);
 assert.equal(rulesWantColors([smart("color:red")]), true);
 assert.equal(rulesWantColors([smart("", { color: "blue" })]), true);
+// Pack membership narrows the library without imposing the order of stored IDs.
+const packIds = new Set([3, 1, 999]);
+const within = (a: Asset) => packIds.has(a.id);
+assert.deepEqual(visibleAssets(all, scope({ within }), { key: "name", desc: false }).map((a) => a.id), [1, 3]);
+assert.deepEqual(visibleAssets(all, scope({ within, kinds: ["image"] }), null).map((a) => a.id), [1]);
+
 // "Find similar" shows only its results, closest first, whatever the sort.
 assert.deepEqual(visibleAssets(all, scope({ similar: [3, 1] }), { key: "name", desc: false }).map((a) => a.id), [3, 1]);
 assert.deepEqual(visibleAssets(all, scope({ similar: [3, 1], kinds: ["image"] }), { key: "name", desc: false }).map((a) => a.id), [1]);
@@ -224,4 +244,51 @@ assert.deepEqual(ruleLooks([potions, smart("color:red"), { ...smart(""), rule: n
 const sorted = visibleAssets([sound, texture, sprite], scope({}), { key: "size", desc: true });
 assert.deepEqual(sorted.map((a) => a.id), [2, 3, 1]); // ties keep input order
 assert.deepEqual(groupByFolder(sorted, [{ id: 1, path: "/games/lib" }]).map((g) => [g.label, g.items.length]), [["audio", 1], ["pack/sprites", 1], ["tex", 1]]);
+// Each result must match the original stable, locale-aware sort, including
+// when a different view, a caller or an edit changed the previous result.
+const reference = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
+for (const names of [
+  ["frame10.png", "frame2.png", "frame1.png", "frame02.png", "frame2.png"],
+  ["Tíle2", "tile02", "Tile10", "tile2", "石", "あ", "Ä", "file-3.5", "file-11.2"],
+  ["f2", "f" + "9".repeat(300), "f1", "f٣", "f", "f01"],
+]) {
+  const files = names.map((name, i) => asset({ id: i + 1, name, relPath: name, favorite: i % 2 === 1 }));
+  const verify = (desc: boolean, options: Partial<Scope> = {}) => {
+    const expected = visibleAssets(files, scope(options), null);
+    expected.sort((a, b) => (desc ? -1 : 1) * reference.compare(a.name, b.name));
+    const actual = visibleAssets(files, scope(options), { key: "name", desc });
+    assert.deepEqual(seen(actual), seen(expected));
+    actual.reverse();
+  };
+  verify(true, { view: "favorites" });
+  for (const desc of [true, false, true, false]) {
+    verify(desc);
+    verify(desc, { view: "favorites" });
+    verify(desc, { query: "2" });
+  }
+  assert.deepEqual(files.map((a) => a.name), names);
+
+  // A metadata refresh may replace every object. Even ties must select
+  // current rows in input order, never the previous snapshot's objects.
+  const updated = files.map((a, i) => ({ ...a, id: i + 100, favorite: !a.favorite }));
+  const ordered = updated.slice().sort((a, b) => reference.compare(a.name, b.name));
+  const current = visibleAssets(updated, scope({}), byName);
+  current.forEach((a, i) => assert.equal(a, ordered[i]));
+  assert.deepEqual(visibleAssets(updated, scope({ view: "favorites" }), byName), ordered.filter((a) => a.favorite));
+  updated[0].name = "new-name";
+  assert.deepEqual(visibleAssets(updated, scope({}), byName), updated.slice().sort((a, b) => reference.compare(a.name, b.name)));
+  verify(false);
+  assert.deepEqual(seen(visibleAssets(files, scope({ similar: [3, 1] }), byName)), [3, 1]);
+  const visited: number[] = [];
+  visibleAssets(files, scope({ within: (a) => { visited.push(a.id); return true; } }), byName);
+  assert.deepEqual(visited, seen(files));
+  files[0] = { ...files[0], favorite: true, id: 50 };
+  verify(false, { view: "favorites" });
+  files[1].name = "zzzz";
+  verify(false);
+  files.reverse();
+  verify(true);
+  files.pop();
+  verify(true);
+}
 console.log("filter tests passed");

@@ -114,7 +114,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
       renderer.forceContextLoss();
       renderer.domElement.remove();
     };
-  }, [asset.id, asset.path, asset.mtime, fail]);
+  }, [asset.id, asset.path, asset.mtime, asset.cacheStamp, fail]);
 
   useEffect(() => wire.current(wireframe), [wireframe, info]);
   useEffect(() => rotate.current(spin), [spin, info]);

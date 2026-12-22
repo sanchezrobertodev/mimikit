@@ -5,11 +5,74 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
-import type { AssetsDelta } from "./lib/delta";
+import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
 import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TagGroup, TagSnapshot, TextPreview } from "./types";
+
+export interface Project {
+  id: number;
+  path: string;
+}
+
+export type FileComparison = "matches" | "changed" | "missing" | "unavailable";
+
+export interface ProjectItem {
+  assetId: number | null;
+  path: string;
+  missing: boolean;
+}
+
+export interface ProjectReceipt {
+  destination: string;
+  id: number;
+  sourceId: number;
+  sourcePath: string;
+  relativePath: string;
+  fingerprint: string;
+  copiedAt: number;
+}
+
+export interface LicenseRecord {
+  packId: number | null;
+  assetId: number | null;
+  license: string;
+  attribution: string;
+  reviewed: boolean;
+  tags: string;
+  documentId: number | null;
+  documentStamp: number | null;
+  documentSize: number | null;
+  stale: boolean;
+}
+
+export interface PackDetails {
+  title: string;
+  creator: string;
+  sourceUrl: string;
+  version: string;
+  coverId: number | null;
+}
+
+export interface Pack extends PackDetails {
+  id: number;
+  rootId: number | null;
+  folder: string;
+  assetIds: number[];
+}
+
+export interface MissingAsset {
+  id: number;
+  path: string;
+  size: number;
+}
+
+export interface CopyPlan {
+  token: string;
+  entries: { id: number; source: string; target: string | null; error: string | null; renamed: boolean; size: number; required: boolean }[];
+  bundle: { folder: string; problems: string[]; warnings: string[] } | null;
+}
 
 export interface AppUpdate {
   version: string;
@@ -27,7 +90,30 @@ export interface DownloadProgress {
 let pendingUpdate: Update | null = null;
 
 export const api = {
+  listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
+  saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
+  writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
+  listProjects: () => invoke<Project[]>("list_projects"),
+  registerProject: (path: string) => invoke<number>("register_project", { path }),
+  relinkProject: (project: number, path: string, combine = false) => invoke<boolean>("relink_project", { project, path, combine }),
+  projectItems: (project: number, exports: boolean) => invoke<ProjectItem[]>("project_items", { project, exports }),
+  setShortlist: (project: number, ids: number[], add: boolean) => invoke<void>("set_shortlist", { project, ids, add }),
+  forgetProject: (id: number) => invoke<void>("forget_project", { id }),
+  checkGodot: (project: number) =>
+    invoke<{ godot: boolean; partial: boolean; checked: number; references: Record<string, string[]> }>("check_godot", { project }),
+  compareExport: (project: number, receipt: number) =>
+    invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
+  projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
+  listPacks: () => invoke<Pack[]>("list_packs"),
+  createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
+  updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
+  deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  listMissing: () => invoke<MissingAsset[]>("missing_assets"),
+  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
+    id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
+  }),
   addRoot: (path: string) => invoke<Root>("add_root", { path }),
   removeRoot: (id: number) => invoke<void>("remove_root", { id }),
   /** How many of a sample of the folder's files are at `path`. */
@@ -35,11 +121,11 @@ export const api = {
   relinkRoot: (id: number, path: string) => invoke<Root>("relink_root", { id, path }),
   rescan: (id: number) => invoke<void>("rescan", { id }),
   /** Every asset, with the number of the last delta it includes. */
-  listAssets: () => invoke<{ seq: number; assets: Asset[] }>("list_assets"),
+  listAssets: () => invoke<AssetSnapshot>("list_assets").then(unpackAssets),
   thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
@@ -77,7 +163,10 @@ export const api = {
   setInCollection: (collection: number, ids: number[], member: boolean) =>
     invoke<void>("set_in_collection", { collection, ids, member }),
   renameCollection: (id: number, name: string) => invoke<string>("rename_collection", { id, name }),
-  copyCollection: (ids: number[], dest: string) => invoke<{ copied: number; failed: string[] }>("copy_collection", { ids, dest }),
+  previewCopy: (ids: number[], dest: string, tree: boolean, models = false) => invoke<CopyPlan>("preview_copy", { ids, dest, tree, models }),
+  copyCollection: (ids: number[], dest: string, tree = false, token?: string, models = false, credits?: string) =>
+    invoke<{ copied: number; failed: string[]; canceled: boolean }>("copy_collection", { ids, dest, tree, token, models, credits }),
+  cancelCopy: (token: string) => invoke<void>("cancel_copy", { token }),
   /** Cuts a sprite sheet's frames into PNGs in `dest` (a multi-frame Aseprite file's own frames, ignoring the grid); existing files are never replaced. */
   exportFrames: (id: number, cols: number, rows: number, skipEmpty: boolean, dest: string) =>
     invoke<{ written: number; failed: string[]; first: string | null }>("export_frames", { id, cols, rows, skipEmpty, dest }),
@@ -110,6 +199,8 @@ export const api = {
   /** Answers onMeaningPreview: asset `id`'s preview is drawn, or couldn't be. */
   meaningDrawn: (id: number) => invoke<void>("meaning_drawn", { id }),
   setDuplicateIgnored: (hash: string, ignored: boolean) => invoke<void>("set_duplicate_ignored", { hash, ignored }),
+  reviewDuplicates: (keep: number, remove: number[]) =>
+    invoke<{ references: string[]; gridConflict: boolean; protected: boolean }>("review_duplicates", { keep, remove }),
   trashDuplicates: (keep: number, remove: number[]) => invoke<number>("trash_duplicates", { keep, remove }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
@@ -163,7 +254,7 @@ export const api = {
   removeAiTags: () => invoke<number>("remove_ai_tags"),
   /** Saves the line of text `a` (a font) drew, which Suggest tags sends as its preview. */
   saveFontSample: (a: Asset, png: Uint8Array) =>
-    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.mtime, png: Array.from(png) }),
+    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   pickFolder: async (title = t("api.importTitle")) => {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
@@ -222,7 +313,7 @@ export function fileUrl(path: string): string {
 }
 
 /** {@link fileUrl} for this version of an asset, so the webview loads it again after the file changes. */
-export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.mtime}-${a.size}`;
+export const assetUrl = (a: Asset) => `${fileUrl(a.path)}?v=${a.cacheStamp ?? a.mtime}-${a.size}`;
 
 /** Where a sound plays from: its file, or for AIFF (kind::needs_wav) a WAV copy the webview can play. */
 export const audioUrl = async (a: Asset) =>

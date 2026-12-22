@@ -6,6 +6,7 @@ import {
   Copy,
   Folder,
   FolderOpen,
+  FolderKanban,
   FolderSearch,
   FolderX,
   Heart,
@@ -34,7 +35,6 @@ import { TaggingProgress } from "./SuggestTags";
 import { UpdateNotice } from "./AppUpdate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { ruleLooks, rulesWantColors, smartMembers } from "../lib/filter";
 import { treeFor, type FolderNode } from "../lib/folders";
 import { baseName, rootLabel } from "../lib/format";
 import { bytes, kindLabel, num } from "../lib/fmt";
@@ -43,8 +43,11 @@ import type { Theme } from "../lib/prefs";
 import { shortcut } from "../lib/shortcuts";
 import { themeName } from "../lib/themes";
 import { sidebarRail, useStore } from "../store";
-import { KINDS, type ViewName } from "../types";
+import { KINDS, type Asset, type ViewName } from "../types";
 import { api } from "../api";
+import { MissingFiles } from "./MissingFiles";
+import { Packs } from "./Packs";
+import { Projects } from "./Projects";
 import { Beta, Button, IconButton, Label, Modal, T } from "./ui";
 import logo24 from "../../icon/24.png";
 import logo48 from "../../icon/48.png";
@@ -134,7 +137,7 @@ function Row({ active, onClick, title, children, trailing }: { active: boolean; 
   );
 }
 
-export function Sidebar() {
+export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const s = useStore();
   const { favorites, byKind, total, tags } = useMemo(() => {
     const byKind = new Map<string, number>();
@@ -149,10 +152,6 @@ export function Sidebar() {
     }
     return { favorites, byKind, total, tags: tags.size };
   }, [s.assets]);
-  // Colours only matter to a colour rule; otherwise each batch of analysed images would recount every collection.
-  const palettes = rulesWantColors(s.collections) ? s.palettes : null;
-  const looks = ruleLooks(s.collections).length ? s.looks : null;
-  const smart = useMemo(() => smartMembers(s.collections, s.assets, s.notes, palettes, looks, s.tagGroups), [s.collections, s.assets, s.notes, palettes, looks, s.tagGroups]);
 
   const nav: { view: ViewName; label: string; icon: LucideIcon; count?: number; badge?: number; beta?: boolean }[] = [
     { view: "home", label: t("sidebar.home"), icon: House },
@@ -173,6 +172,7 @@ export function Sidebar() {
   const updateReady = useAppUpdate((u) => ((u.phase === "available" || u.phase === "installing") && u.update?.version) || null);
   const rail = sidebarRail(s);
   const control = rail ? "size-9" : "size-7";
+  const [projects, setProjects] = useState(false);
   const [version, setVersion] = useState<string | null>(null);
   useEffect(() => {
     getVersion().then(setVersion, () => {});
@@ -206,7 +206,9 @@ export function Sidebar() {
             rail={rail}
           />
         ))}
+        <NavItem label={t("sidebar.projects")} icon={FolderKanban} active={projects} rail={rail} onClick={() => setProjects(true)} />
       </nav>
+      {projects && <Projects close={() => setProjects(false)} />}
 
       {rail ? (
         <div className="flex flex-1 flex-col items-center justify-end pb-2">
@@ -247,6 +249,8 @@ export function Sidebar() {
               </IconButton>
             </div>
             <FolderTree />
+            <MissingFiles />
+            <Packs />
             {!s.roots.length && (
               <button type="button" onClick={() => void s.importFolder()} className="px-3 py-1 text-left text-xs text-muted hover:text-fg">
                 {t("sidebar.importFolderLink")}

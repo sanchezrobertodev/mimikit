@@ -2,6 +2,9 @@ import type { Asset, Collection, CollectionRule, FolderFilter, Kind, Notes, Root
 import { hasColor, parseColor, type LabSwatch } from "./colors.ts";
 import { folderOf, rootLabel } from "./format.ts";
 import type { SortKey } from "./prefs";
+import { collator, filterByName } from "./nameOrder.ts";
+
+const DAY_MS = 86_400_000;
 
 /** Extra filters from the Filters panel. null / empty means "any". */
 export interface Filters {
@@ -79,7 +82,7 @@ export function matchesFilters(a: Asset, f: Filters, now = Date.now(), palettes?
   if (f.minBytes !== null && a.size < f.minBytes) return false;
   if (f.maxBytes !== null && a.size > f.maxBytes) return false;
   if (!inRange(a.durationMs, f.minMs, f.maxMs)) return false;
-  if (f.days !== null && a.mtime < now - f.days * 86_400_000) return false;
+  if (f.days !== null && a.mtime < now - f.days * DAY_MS) return false;
   if (f.untagged && a.tags.length) return false;
   if (f.suggested && !a.suggested.length) return false;
   if (f.anyTags.length && !a.tags.some((t) => f.anyTags.includes(t))) return false;
@@ -199,8 +202,6 @@ export function matchesQuery(a: Asset, q: Query, notes: Notes = {}, palettes?: P
   return q.text.every((t) => hay.includes(t) || a.tags.includes(t));
 }
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
 export const compare: Record<SortKey, (a: Asset, b: Asset) => number> = {
   name: (a, b) => collator.compare(a.name, b.name),
   kind: (a, b) => a.kind.localeCompare(b.kind) || collator.compare(a.name, b.name),
@@ -219,6 +220,8 @@ export interface Scope {
   filters: Filters;
   /** The open collection, for the Collections view. */
   collection: Collection | null;
+  /** Already evaluated for this smart collection by the desktop app. Other callers evaluate on demand. */
+  members?: Asset[];
   notes: Notes;
   /** "Find similar" results, closest first: only these are shown, in this order. */
   similar?: number[] | null;
@@ -285,29 +288,34 @@ export const rulesWantColors = (collections: Collection[]) =>
 export const ruleLooks = (collections: Collection[]) => collections.flatMap((c) => (c.rule ? parseQuery(c.rule.query).looks : []));
 
 /** Each smart collection's current members, by collection id. */
-export function smartMembers(
-  collections: Collection[],
-  assets: Asset[],
-  notes: Notes,
-  palettes?: Palettes | null,
-  looks?: Looks | null,
-  groups?: TagGroup[],
-): Map<number, Asset[]> {
-  const now = Date.now();
+export function smartMembers(collections: Collection[], assets: Asset[], notes: Notes, palettes?: Palettes | null, looks?: Looks | null, groups?: TagGroup[], now = Date.now()): Map<number, Asset[]> {
   return new Map(collections.flatMap((c) => (c.rule ? [[c.id, ruleMembers(c.rule, assets, notes, now, palettes, looks, groups)] as const] : [])));
+}
+
+/** First millisecond outside any saved date window. The cutoff itself is inclusive. */
+export function nextSmartExpiry(collections: Collection[], members: ReadonlyMap<number, Asset[]>): number | null {
+  let next = Infinity;
+  for (const c of collections) {
+    const days = c.rule?.filters.days;
+    if (days == null) continue;
+    for (const a of members.get(c.id) ?? []) {
+      next = Math.min(next, a.mtime + days * DAY_MS + 1);
+    }
+  }
+  return Number.isFinite(next) ? next : null;
 }
 
 /** Assets the current view shows, after type chips, folder, search and Filters panel, sorted (unless `sort` is null). */
 export function visibleAssets(assets: Asset[], s: Scope, sort: { key: SortKey; desc: boolean } | null): Asset[] {
   const now = Date.now();
   const rule = s.view === "collections" && s.collection?.rule ? s.collection.rule : null;
-  const smart = rule ? ruleMembers(rule, assets, s.notes, now, s.palettes, s.looks, s.groups) : null;
+  const smart = rule ? s.members ?? ruleMembers(rule, assets, s.notes, now, s.palettes, s.looks, s.groups) : null;
   const members = s.view === "collections" ? new Set(smart?.map((a) => a.id) ?? s.collection?.assetIds ?? []) : null;
   // "Find similar" keeps its order, and so does a smart collection searching by meaning (best first).
   const order = s.similar ?? (rule && parseQuery(rule.query).looks.length ? smart!.map((a) => a.id) : null);
   const rank = order ? new Map(order.map((id, i) => [id, i])) : null;
   const q = parseQuery(s.query, s.groups);
-  const out = assets.filter((a) => {
+  const keep = (a: Asset) => {
     // A collection's members, narrowed by the type chips, search and Filters panel like any other view.
     if (members && !members.has(a.id)) return false;
     if (s.view === "favorites" && !a.favorite) return false;
@@ -323,7 +331,13 @@ export function visibleAssets(assets: Asset[], s: Scope, sort: { key: SortKey; d
       } else if (s.folder.path && !a.relPath.startsWith(s.folder.path + "/")) return false;
     }
     return matchesFilters(a, s.filters, now, s.palettes) && matchesQuery(a, q, s.notes, s.palettes, s.looks);
-  });
+  };
+  // Similarity and meaning searches have their own rank. Keep arbitrary
+  // callbacks on the original path in case they modify assets while filtering.
+  if (sort?.key === "name" && !s.meaning && !rank && !q.looks.length && !s.within) {
+    return filterByName(assets, keep, sort.desc);
+  }
+  const out = assets.filter(keep);
   // The cuts are taken after the other filters, so a narrow folder still gets its own best matches; even unsorted
   // (the type chips' counts), since they decide what's in.
   const looked = closeLooks(out, q.looks, s.looks);
