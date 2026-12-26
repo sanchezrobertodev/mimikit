@@ -1,10 +1,9 @@
 import { CircleAlert, CircleArrowUp, CircleCheck, LoaderCircle } from "lucide-react";
-import { useEffect, useState, type ReactNode } from "react";
-import { getVersion } from "@tauri-apps/api/app";
+import type { ReactNode } from "react";
 import type { DownloadProgress } from "../api";
 import { openUpdates, useAppUpdate } from "../appUpdate";
 import { bytes } from "../lib/fmt";
-import { t } from "../lib/i18n";
+import { formatLocale, t } from "../lib/i18n";
 import { Button, Modal, T } from "./ui";
 
 function percent(p: DownloadProgress | null): number | null {
@@ -88,8 +87,8 @@ export function ReleaseNotes({ notes }: { notes: string }) {
 
 /** Sidebar-footer notice when the launch check found a newer version. */
 export function UpdateNotice() {
-  const { phase, update } = useAppUpdate();
-  if ((phase !== "available" && phase !== "installing") || !update) return null;
+  const { update, last } = useAppUpdate();
+  if (!last?.version) return null;
   return (
     <button
       type="button"
@@ -98,7 +97,9 @@ export function UpdateNotice() {
     >
       <CircleArrowUp aria-hidden className="size-4 flex-none text-accent" />
       <span className="min-w-0 flex-1">
-        <T k="appUpdate.notice" vars={{ version: update.version }} tags={[<span className="font-medium" />]} />
+        {update ? (
+          <T k="appUpdate.notice" vars={{ version: update.version }} tags={[<span className="font-medium" />]} />
+        ) : t("appUpdate.cached", { version: last.version })}
       </span>
       <span className="font-semibold text-accent">{t("appUpdate.view")}</span>
     </button>
@@ -106,11 +107,7 @@ export function UpdateNotice() {
 }
 
 export function UpdateDialog() {
-  const { dialogOpen, phase, update, progress, error, installFailed, check, install, setDialogOpen } = useAppUpdate();
-  const [version, setVersion] = useState<string | null>(null);
-  useEffect(() => {
-    getVersion().then(setVersion, () => setVersion(null));
-  }, []);
+  const { dialogOpen, phase, update, last, installed: version, progress, error, installFailed, check, install, setDialogOpen } = useAppUpdate();
   if (!dialogOpen) return null;
   const close = () => phase !== "installing" && setDialogOpen(false);
   const pct = percent(progress);
@@ -141,6 +138,16 @@ export function UpdateDialog() {
         ) : undefined
       }
     >
+      {last && phase !== "installing" && (
+        <div className="mb-3 space-y-1">
+          {last.version && !update && (
+            <p className="font-medium text-fg">{t("appUpdate.cached", { version: last.version })}</p>
+          )}
+          <p className="text-xs text-muted">
+            {t("appUpdate.lastChecked", { time: new Date(last.checkedAt).toLocaleString(formatLocale(), { dateStyle: "medium", timeStyle: "short" }) })}
+          </p>
+        </div>
+      )}
       {phase === "checking" && (
         <p role="status" className="flex items-center gap-2">
           <LoaderCircle aria-hidden className="size-4 animate-spin" /> {t("appUpdate.checking")}
@@ -155,7 +162,11 @@ export function UpdateDialog() {
       {phase === "error" && (
         <p role="alert" className="flex items-start gap-2 text-danger">
           <CircleAlert aria-hidden className="mt-0.5 size-4 flex-none" />
-          <span>{t(installFailed ? "appUpdate.installFailed" : "appUpdate.checkFailed", { error: error ?? "" })}</span>
+          <span className="wrap-anywhere">
+            {!installFailed && error?.includes("error sending request")
+              ? t("appUpdate.unreachable")
+              : t(installFailed ? "appUpdate.installFailed" : "appUpdate.checkFailed", { error: error ?? "" })}
+          </span>
         </p>
       )}
       {(phase === "available" || phase === "installing") && update && (

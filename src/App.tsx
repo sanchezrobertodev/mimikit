@@ -139,11 +139,13 @@ export default function App() {
   const s = useStore();
 
   useEffect(observeGrid, []);
+  useEffect(() => {
+    void useAppUpdate.getState().init(s.checkUpdates);
+  }, [s.checkUpdates]);
 
   useEffect(() => {
     // Agent calls read the library, so the bridge starts once it's loaded.
     void useStore.getState().init().then(startAgents);
-    void useAppUpdate.getState().init();
     const off = onSystemThemeChange(() => applyTheme(useStore.getState().theme, useStore.getState().accent));
     // The OS can leave or enter full screen too (macOS's green button), so the window says which it is.
     const win = getCurrentWindow();

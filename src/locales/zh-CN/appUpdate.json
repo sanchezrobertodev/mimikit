@@ -1,4 +1,7 @@
 {
+  "unreachable": "无法连接到更新服务器。请检查网络连接后重试。",
+  "cached": "Mimikit {{version}}（缓存）",
+  "lastChecked": "上次成功检查 · {{time}}",
   "starting": "正在开始下载…",
   "installing": "正在安装…",
   "downloadingOf": "已下载 {{done}} / {{total}}（{{percent}}%）。",

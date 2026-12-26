@@ -1,4 +1,7 @@
 {
+  "unreachable": "Der Updateserver ist nicht erreichbar. Prüfe deine Verbindung und versuche es erneut.",
+  "cached": "Mimikit {{version}} (zwischengespeichert)",
+  "lastChecked": "Letzte erfolgreiche Suche · {{time}}",
   "starting": "Download wird gestartet…",
   "installing": "Wird installiert…",
   "downloadingOf": "{{done}} von {{total}} heruntergeladen ({{percent}} %).",

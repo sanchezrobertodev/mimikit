@@ -34,8 +34,8 @@
     "pixelatedHint": "放大图片时保持像素锐利，而不做平滑处理。"
   },
   "updates": {
-    "checkOnLaunch": "启动时检查更新",
-    "checkOnLaunchHint": "启动几秒后在后台静默检查。未经确认不会安装任何内容。"
+    "automatic": "自动检查更新",
+    "automaticHint": "Mimikit 运行时每六小时检查一次。由你决定何时安装。"
   },
   "ai": {
     "intro": "“询问 Claude”和“建议标签”使用你自己的 Anthropic API 密钥调用 Claude，费用计入你的 API 账户。",
