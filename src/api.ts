@@ -267,7 +267,7 @@ export const api = {
     return typeof picked === "string" ? picked : null;
   },
   /** A scan or a batch of file events finished; its changes came before as deltas. */
-  onAssetsChanged: (cb: () => void): Promise<UnlistenFn> => listen("assets-changed", () => cb()),
+  onAssetsChanged: (cb: (changed: boolean) => void): Promise<UnlistenFn> => listen<boolean>("assets-changed", (e) => cb(e.payload)),
   onAssetsDelta: (cb: (d: AssetsDelta) => void): Promise<UnlistenFn> => listen<AssetsDelta>("assets-delta", (e) => cb(e.payload)),
   /** Images were analysed (by a pass, or as their thumbnails were shown): their colours. */
   onImageFeatures: (cb: (colors: [number, Swatch[]][]) => void): Promise<UnlistenFn> =>

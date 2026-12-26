@@ -84,7 +84,7 @@ pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, Str
             crate::emit_delta(&app, &conn, &touched);
             touched
         };
-        let _ = app.emit("assets-changed", root_id);
+        let _ = app.emit("assets-changed", !touched.is_empty());
         crate::analysis::changed(&app, &touched);
         crate::meaning::changed(&app, &touched);
         // Audio details are read without the lock: an MP3 is read to the end to count its frames.

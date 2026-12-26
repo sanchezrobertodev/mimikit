@@ -225,6 +225,7 @@ let noteSaves: Promise<unknown> = Promise.resolve();
 let paletteBacklog: [number, Swatch[]][] | null = null;
 /** "Find similar": answers to superseded (slider drags) or cancelled requests are dropped; re-asked as analysis goes on. */
 const similarAsk = latestRequest<{ id: number; max: number }>(2000);
+const duplicateAsk = latestRequest<void>(0);
 /** Search by meaning (its text, or Find related's image id), the same way: re-asked as the index grows. */
 const meaningAsk = latestRequest<string | number>(2000);
 /**
@@ -507,8 +508,10 @@ export const useStore = create<State>((set, get, store) => {
         .restoreResult()
         .then((r) => r && get().showToast(t("store.restored")), get().setError);
       let pending: ReturnType<typeof setTimeout> | null = null;
-      await api.onAssetsChanged(() => {
-        // A scan or a burst of file events ended: catch up once, then refresh collections and re-check duplicates.
+      await api.onAssetsChanged((changed) => {
+        // An unchanged scan must neither start a check nor cancel a pending change.
+        if (!changed) return;
+        duplicateAsk.cancel();
         if (pending) clearTimeout(pending);
         pending = setTimeout(async () => {
           applyIncoming();
@@ -584,8 +587,10 @@ export const useStore = create<State>((set, get, store) => {
     removeRoot: async (id) => {
       const root = get().roots.find((r) => r.id === id);
       if (!(await write(() => api.removeRoot(id)))) return;
+      duplicateAsk.cancel();
       set((s) => ({ folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) }));
       await get().reload();
+      void get().findDuplicates();
       if (root) get().showToast(t("store.rootRemoved", { path: root.path }));
     },
     rescan: async (id) => {
@@ -607,6 +612,7 @@ export const useStore = create<State>((set, get, store) => {
       // thumbnails that failed while the folder was unreachable.
       forgetThumbnails();
       await get().reload();
+      void get().findDuplicates();
       get().showToast(t("store.relinked", { path }));
     },
 
@@ -1108,13 +1114,16 @@ export const useStore = create<State>((set, get, store) => {
     },
 
     findDuplicates: async () => {
+      const current = duplicateAsk.start();
       try {
-        set({ dups: await api.findDuplicates() });
+        const dups = await api.findDuplicates();
+        if (current()) set({ dups });
       } catch (e) {
-        get().setError(e);
+        if (current()) get().setError(e);
       }
     },
     ignoreDuplicate: async (hash) => {
+      duplicateAsk.cancel();
       set((s) => ({ dups: s.dups?.filter((g) => g.hash !== hash) ?? null }));
       if (!(await write(() => api.setDuplicateIgnored(hash, true)))) {
         // The reload doesn't fetch duplicates: bring the hidden group back.
@@ -1127,6 +1136,7 @@ export const useStore = create<State>((set, get, store) => {
       });
     },
     trashDuplicates: async (keep, remove) => {
+      duplicateAsk.cancel();
       const message = about(remove, "store.trashed", "store.trashedCount");
       try {
         try {
@@ -1147,6 +1157,8 @@ export const useStore = create<State>((set, get, store) => {
       } catch (e) {
         get().setError(e);
         await get().reload();
+        // A partial batch may already have removed copies.
+        await get().findDuplicates();
       }
     },
   };

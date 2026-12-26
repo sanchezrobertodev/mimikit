@@ -1,6 +1,8 @@
 //! Duplicate detection: only files whose size collides get hashed, and hashes are kept until the file changes.
 
+mod cache;
 pub mod journal;
+pub use cache::Cache;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
 
@@ -9,15 +11,44 @@ use rusqlite::{Connection, Result, params};
 
 use crate::db::{self, abs_path};
 
-const SAME_SIZE: &str = "SELECT size FROM available_assets WHERE size > 0 GROUP BY size HAVING count(*) > 1";
+const SIZE_LIMIT: usize = 128;
+type Candidate = (i64, i64, i64, PathBuf);
 
-/// Same-size files that still need a hash: id, size, mtime and path.
-pub fn unhashed(conn: &Connection) -> Result<Vec<(i64, i64, i64, PathBuf)>> {
+#[cfg(test)]
+pub fn unhashed(conn: &Connection) -> Result<Vec<Candidate>> {
+    candidates(conn, None)
+}
+
+/// Probe the covering size index first. Few collisions need only a few
+/// lookups. For many scattered sizes, avoid random reads of the whole table.
+fn candidates(conn: &Connection, scope: Option<&str>) -> Result<Vec<Candidate>> {
+    let collisions;
+    let scope = if scope.is_none() {
+        let sizes = conn
+            .prepare("SELECT size FROM assets WHERE size>0 GROUP BY size HAVING count(*)>1 LIMIT ?1")?
+            .query_map([SIZE_LIMIT as i64 + 1], |r| r.get(0))?
+            .collect::<Result<Vec<i64>>>()?;
+        if sizes.is_empty() {
+            return Ok(Vec::new());
+        }
+        collisions = (sizes.len() <= SIZE_LIMIT).then(|| serde_json::json!(sizes).to_string());
+        collisions.as_deref()
+    } else {
+        scope
+    };
+    // The probe included missing records. Count only live files before hashing.
+    let (source, filter) = if scope.is_some() {
+        ("", "AND size IN (SELECT value FROM json_each(?1))")
+    } else {
+        ("NOT INDEXED", "")
+    };
     let mut stmt = conn.prepare(&format!(
-        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM available_assets a JOIN roots r ON r.id = a.root_id
-         WHERE a.hash IS NULL AND a.size IN ({SAME_SIZE})"
+        "SELECT a.id, a.size, a.cache_stamp, r.path, a.rel_path FROM assets a {source} JOIN roots r ON r.id = a.root_id
+         WHERE a.missing_path IS NULL AND a.hash IS NULL AND a.size IN (
+           SELECT size FROM assets {source} WHERE missing_path IS NULL AND size>0 {filter}
+           GROUP BY size HAVING count(*)>1)"
     ))?;
-    stmt.query_map([], |r| {
+    stmt.query_map(rusqlite::params_from_iter(scope), |r| {
         let root: String = r.get(3)?;
         let rel: String = r.get(4)?;
         Ok((r.get(0)?, r.get(1)?, r.get(2)?, abs_path(&root, &rel)))
@@ -33,11 +64,11 @@ pub fn hash_file(path: &Path) -> std::io::Result<String> {
 
 /// Stores hashes of the file versions (size, mtime) they were computed from; a file that changed since keeps no hash.
 pub fn store(conn: &Connection, hashes: &[(i64, i64, i64, String)]) -> Result<()> {
+    let mut update = conn.prepare_cached(
+        "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3 AND missing_path IS NULL",
+    )?;
     for (id, size, mtime, hash) in hashes {
-        conn.execute(
-            "UPDATE assets SET hash = ?4 WHERE id = ?1 AND size = ?2 AND cache_stamp = ?3",
-            params![id, size, mtime, hash],
-        )?;
+        update.execute(params![id, size, mtime, hash])?;
     }
     Ok(())
 }
@@ -46,7 +77,8 @@ const BATCH: usize = 500;
 
 /// Hashes `todo` [`BATCH`] files at a time and stores each batch in one transaction. The lock is only held
 /// while a batch is written, so scans and UI commands get in between. Unreadable files are skipped.
-pub fn hash_and_store(db: &Mutex<Connection>, todo: &[(i64, i64, i64, PathBuf)]) -> Result<()> {
+fn hash_and_store(db: &Mutex<Connection>, todo: &[Candidate], started: i64) -> Result<bool> {
+    let mut complete = true;
     for batch in todo.chunks(BATCH) {
         // On a thread of its own at low priority (see low_priority); this one stores, with the lock.
         let hashes: Vec<_> = std::thread::scope(|s| {
@@ -60,15 +92,20 @@ pub fn hash_and_store(db: &Mutex<Connection>, todo: &[(i64, i64, i64, PathBuf)])
             .join()
             .unwrap()
         });
+        complete &= hashes.len() == batch.len();
         let mut conn = db.lock().unwrap();
-        let tx = conn.transaction()?;
+        // Never persist a digest across a relink or replacement during I/O.
+        let tx = conn.transaction_with_behavior(rusqlite::TransactionBehavior::Immediate)?;
+        if cache::changed(&tx, started)? {
+            return Ok(false);
+        }
         store(&tx, &hashes)?;
         tx.commit()?;
         drop(conn);
         // The mutex isn't fair: without a pause the next batch can re-lock before a waiting command.
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    Ok(())
+    Ok(complete)
 }
 
 /// Which of `copies` (id and path) can go to the trash as copies of `keep`. `keep` itself is left out, and none can go
@@ -97,22 +134,35 @@ pub fn trashable(keep: (i64, &Path), copies: &[(i64, PathBuf)]) -> std::result::
     Ok((ids, want))
 }
 
-#[derive(serde::Serialize, Clone, Debug)]
+#[derive(serde::Serialize, Clone, Debug, PartialEq, Eq)]
 pub struct DupGroup {
+    #[serde(skip)]
+    size: i64,
     pub hash: String,
     pub ids: Vec<i64>,
 }
 
-/// Groups of identical files, biggest wasted space first, without the ones marked "not duplicates".
+#[cfg(test)]
 pub fn groups(conn: &Connection) -> Result<Vec<DupGroup>> {
+    grouped(conn, None)
+}
+
+/// GROUP BY size, hash already eliminates singletons. Avoid a second size pass.
+fn grouped(conn: &Connection, scope: Option<&str>) -> Result<Vec<DupGroup>> {
+    let (source, filter) = if scope.is_some() {
+        ("", "AND size IN (SELECT value FROM json_each(?1))")
+    } else {
+        ("NOT INDEXED", "")
+    };
     let mut stmt = conn.prepare(&format!(
-        "SELECT hash, group_concat(id) FROM available_assets
-         WHERE hash IS NOT NULL AND size IN ({SAME_SIZE}) AND hash NOT IN (SELECT hash FROM ignored_dups)
-         GROUP BY size, hash HAVING count(*) > 1 ORDER BY size * (count(*) - 1) DESC"
+        "SELECT hash, group_concat(id), size FROM assets {source}
+         WHERE missing_path IS NULL AND size>0 {filter} AND hash IS NOT NULL AND hash NOT IN (SELECT hash FROM ignored_dups)
+         GROUP BY size, hash HAVING count(*) > 1 ORDER BY size * (count(*) - 1) DESC, size, hash"
     ))?;
-    stmt.query_map([], |r| {
+    stmt.query_map(rusqlite::params_from_iter(scope), |r| {
         let ids: String = r.get(1)?;
         Ok(DupGroup {
+            size: r.get(2)?,
             hash: r.get(0)?,
             ids: ids.split(',').filter_map(|i| i.parse().ok()).collect(),
         })
@@ -645,8 +695,10 @@ mod tests {
         assert_eq!(todo.len(), BATCH + 11);
         fs::remove_file(r.join("3.png")).unwrap(); // gone since the scan: skipped, stays unhashed
 
+        cache::track(&conn).unwrap();
+        let started = cache::version(&conn).unwrap();
         let db = Mutex::new(conn);
-        hash_and_store(&db, &todo).unwrap();
+        assert!(!hash_and_store(&db, &todo, started).unwrap());
         let conn = db.into_inner().unwrap();
         let left = unhashed(&conn).unwrap();
         assert_eq!(left.len(), 1);
@@ -672,8 +724,10 @@ mod tests {
         )
         .unwrap();
 
+        cache::track(&conn).unwrap();
+        let started = cache::version(&conn).unwrap();
         let db = Mutex::new(conn);
-        hash_and_store(&db, &todo).unwrap();
+        hash_and_store(&db, &todo, started).unwrap();
         let left = unhashed(&db.into_inner().unwrap()).unwrap();
         assert_eq!(left.len(), 1);
         assert!(left[0].3.ends_with("b.png"));

@@ -87,6 +87,10 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
       dispose(object);
       duplicates.push(files.find((row) => row[2].replaceAll("\\", "/").endsWith("Oak/wood.png"))[0]);
     }
+    const checks = await Promise.all([invoke("find_duplicates"), invoke("find_duplicates")]);
+    for (const groups of checks) {
+      ensure(groups.some((g) => duplicates.every((id) => g.ids.includes(id))), "missing duplicate project textures");
+    }
     const guard = await invoke("review_duplicates", { keep: duplicates[0], remove: [duplicates[1]] });
     ensure(guard.protected && guard.references.length, "project texture was not protected");
     await invoke("relink_root", { id: root.id, path: previous.offline });
@@ -179,6 +183,23 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   while (document.querySelector('[role="dialog"]')) await wait();
   ensure(document.activeElement === settings, "lost Settings focus");
   ensure(document.querySelector(selector)?.getAttribute("aria-selected") === "true", "Help lost selection");
+  // The test profile enables local timings before the frontend loads. Wait
+  // for the first check, then verify an unchanged rescan skips the IPC call.
+  const requests = () => performance.getEntriesByName("mimikit.duplicates.request", "measure").length;
+  while (!requests()) await wait();
+  const before = requests();
+  let done;
+  const completed = new Promise((resolve) => { done = resolve; });
+  await invoke("plugin:event|listen", {
+    event: "scan-progress", target: { kind: "Any" },
+    handler: window.__TAURI_INTERNALS__.transformCallback(({ payload }) => {
+      if (payload.done && payload.rootId === root.id) done(payload);
+    }),
+  });
+  await invoke("rescan", { id: root.id });
+  ensure((await completed).count === 5, "fixture rescan incomplete");
+  await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
+  ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   await invoke("set_note", { id, note: "before backup" });
   const backup = await invoke("backup_library", { dest: dir });
   await invoke("set_note", { id, note: "after backup" });
@@ -238,6 +259,7 @@ const server = await preview({
         if (req.url !== "/" && req.url !== "/index.html") return next();
         const config = JSON.stringify({ identifier, source, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
         const script = `<script>
+          localStorage.setItem("mimikit.perf", "1");
           localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
           const send = (value) => fetch("${testPath}", {method:"POST", body:JSON.stringify(value)});
           addEventListener("load", () => (${check})(${config}).then(send, e => send({error:String(e)})));
@@ -279,6 +301,7 @@ try {
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
+  console.log("Unchanged rescan completed without a duplicate request");
   assert.equal(statSync(partial).size, statSync(large).size);
   unlinkSync(partial);
   unlinkSync(large);

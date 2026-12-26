@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Changed
+
+- Mimikit reuses duplicate results after unchanged scans and rechecks affected file sizes after edits. Removing a duplicate still verifies the files on disk.
+
 ### Added
 
 - Optional local performance timings and a repeatable large-library benchmark. Release checks now exercise the previous published Windows app on each staging PR.
