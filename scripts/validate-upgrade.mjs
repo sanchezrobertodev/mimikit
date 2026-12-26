@@ -56,6 +56,11 @@ function metadata(path, schema) {
         ["pack_assets", "export_receipts"].includes(table) ? 3 : 1, table);
       return [table, records.map((row) => JSON.stringify(row)).sort()];
     });
+    assert.ok(db.prepare("SELECT 1 FROM licenses WHERE reviewed = 1 AND attribution = 'Test studio'").get());
+    assert.ok(db.prepare("SELECT 1 FROM sprite_sheets WHERE cols = 4 AND rows = 4 AND fps = 12").get());
+    assert.ok(db.prepare(`SELECT 1 FROM assets a JOIN asset_meta m ON m.asset_id = a.id
+      JOIN project_assets p ON p.asset_id = a.id JOIN asset_tags t ON t.asset_id = a.id
+      WHERE a.name = 'Crate.obj' AND favorite = 1 AND rating = 5 AND tag = 'prop' AND note IS NOT NULL`).get());
     return hash(JSON.stringify(rows));
   } finally {
     db.close();
@@ -143,25 +148,38 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   return { launch, selection, rescan };
 }
 
-let port = 51800;
 async function run(exe, mode) {
+  const webview = join(dir, "WebView");
+  const marker = join(webview, "EBWebView", "DevToolsActivePort");
+  const previous = existsSync(marker) && readFileSync(marker, "utf8");
   const started = Date.now();
   const app = spawn(exe, [], { env: {
     ...process.env,
-    WEBVIEW2_USER_DATA_FOLDER: join(dir, "WebView"),
-    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: `--remote-debugging-port=${++port} --disable-background-timer-throttling`,
+    WEBVIEW2_USER_DATA_FOLDER: webview,
+    WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0 --disable-background-timer-throttling",
   } });
   const exited = once(app, "exit");
   const signal = AbortSignal.timeout(90000);
   let ws;
   try {
-    let page;
+    let page, targets;
     while (!page) {
       assert.equal(app.exitCode, null, "App exited before loading");
+      if (Date.now() - started > 30000) {
+        throw new Error(`${mode}: no Mimikit page, database=${existsSync(live)}, port file=${existsSync(marker)}, targets=${JSON.stringify(targets)}`);
+      }
       await delay(20, undefined, { signal });
+      if (!existsSync(marker)) continue;
+      const active = readFileSync(marker, "utf8");
+      if (!active || active === previous) continue;
+      const port = Number(active.split("\n")[0]);
+      if (!port) continue;
       const response = await fetch(`http://127.0.0.1:${port}/json/list`, { signal }).catch(() => null);
       if (response?.ok) {
-        page = (await response.json()).find((p) => p.type === "page" && /^https?:\/\/tauri\.localhost\//.test(p.url));
+        targets = await response.json();
+        // The URL changes while WebView2 still has the about:blank execution context.
+        page = targets.find((p) => p.type === "page" && p.title === "Mimikit" &&
+          /^https?:\/\/tauri\.localhost\//.test(p.url));
       }
     }
     ws = new WebSocket(page.webSocketDebuggerUrl);
