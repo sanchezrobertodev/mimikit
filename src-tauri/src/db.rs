@@ -852,9 +852,38 @@ fn rules(conn: &Connection) -> Result<Vec<(i64, String, String)>> {
         .collect()
 }
 
-/// A `#tag` word of a saved search, also with the full-width ＃ that Japanese and Chinese input methods type.
-fn is_tag_word(word: &str, tag: &str) -> bool {
-    word.strip_prefix(['#', '＃']).is_some_and(|w| w.to_lowercase() == tag)
+/// Keep the original word for rewriting and decode quoted tag names just as parseQuery does.
+fn search_words(mut query: &str) -> impl Iterator<Item = (&str, Option<String>)> {
+    std::iter::from_fn(move || {
+        query = query.trim_start();
+        let tag = query.strip_prefix(['#', '＃']);
+        if let Some(quoted) = tag.filter(|t| t.starts_with('"')) {
+            let mut decoder = serde_json::Deserializer::from_str(quoted).into_iter::<String>();
+            if let Some(Ok(name)) = decoder.next() {
+                let rest = &quoted[decoder.byte_offset()..];
+                if rest.is_empty() || rest.starts_with(char::is_whitespace) {
+                    let word = &query[..query.len() - rest.len()];
+                    query = rest;
+                    return Some((word, Some(name.to_lowercase())));
+                }
+            }
+        }
+        let word = query.split_whitespace().next()?;
+        query = &query[word.len()..];
+        Some((word, word.strip_prefix(['#', '＃']).map(str::to_lowercase)))
+    })
+}
+
+fn tag_word(tag: &str) -> String {
+    if tag.contains(char::is_whitespace)
+        || tag.starts_with('"')
+        || tag.ends_with(':')
+        || tag.contains(['：', '＃', '＞', '＜', '＝'])
+    {
+        format!("#{}", json(tag))
+    } else {
+        format!("#{tag}")
+    }
 }
 
 fn any_tags(filters: &serde_json::Value) -> impl Iterator<Item = &str> {
@@ -869,7 +898,7 @@ fn any_tags(filters: &serde_json::Value) -> impl Iterator<Item = &str> {
 /// Whether a smart collection's rule names `tag` exactly: a `#tag` word, or the tag in the Filters panel's tags.
 fn mentions(query: &str, filters: &str, tag: &str) -> bool {
     let f: serde_json::Value = serde_json::from_str(filters).unwrap_or_default();
-    query.split_whitespace().any(|w| is_tag_word(w, tag)) || any_tags(&f).any(|t| t == tag)
+    search_words(query).any(|(_, t)| t.as_deref() == Some(tag)) || any_tags(&f).any(|t| t == tag)
 }
 
 /// A rule with the `from` tags renamed to `to`, or None if it names none of them. Only exact `#from` words change, and
@@ -877,12 +906,11 @@ fn mentions(query: &str, filters: &str, tag: &str) -> bool {
 fn renamed_rule(query: &str, filters: &str, from: &[String], to: &str) -> Option<(String, String)> {
     let named = |t: &str| from.iter().any(|f| f == t);
     let mut changed = false;
-    let words: Vec<String> = query
-        .split_whitespace()
-        .map(|w| {
-            if from.iter().any(|f| is_tag_word(w, f)) {
+    let words: Vec<String> = search_words(query)
+        .map(|(w, tag)| {
+            if tag.as_deref().is_some_and(named) {
                 changed = true;
-                format!("#{to}")
+                tag_word(to)
             } else {
                 w.to_string()
             }
@@ -1026,9 +1054,23 @@ pub fn restore_tags(conn: &Connection, s: &TagSnapshot) -> Result<Vec<i64>> {
     let tx = conn.unchecked_transaction()?;
     let mut touched = if s.groups_only { vec![] } else { touched_by(&tx, &list)? };
     for (id, name, position) in &s.groups {
+        // A new group may have claimed this search word since deletion.
+        // Preserve its name and give the restored ID the first free numbered variant.
+        let taken = tx
+            .prepare("SELECT name FROM tag_groups WHERE id != ?1")?
+            .query_map([id], |r| Ok(group_word(&r.get::<_, String>(0)?)))?
+            .collect::<Result<HashSet<_>>>()?;
+        let mut restored = name.clone();
+        let mut number = 2;
+        while taken.contains(&group_word(&restored)) {
+            let suffix = format!(" {number}");
+            let base: String = name.chars().take(64 - suffix.len()).collect();
+            restored = format!("{}{suffix}", base.trim_end());
+            number += 1;
+        }
         tx.execute(
-            "INSERT OR IGNORE INTO tag_groups (id, name, position) VALUES (?1, ?2, ?3)",
-            params![id, name, position],
+            "INSERT INTO tag_groups (id, name, position) VALUES (?1, ?2, ?3) ON CONFLICT(id) DO NOTHING",
+            params![id, restored, position],
         )?;
     }
     if !s.groups_only {
@@ -1536,6 +1578,49 @@ mod tests {
                 })
             ]
         );
+    }
+
+    #[test]
+    fn renamed_tag_with_spaces_stays_one_search_term() {
+        let conn = with_assets(1);
+        tag(&conn, 1, "coin");
+        let rule = Rule {
+            query: "type:model ＃Coin #loot".into(),
+            filters: serde_json::json!({"anyTags": ["gold", "silver"]}),
+        };
+        create_collection(&conn, "Loot", Some(&rule)).unwrap();
+        let query = || rules(&conn).unwrap()[0].1.clone();
+        let (first, _) = rename_tags(&conn, &strings(&["coin"]), "gold coin").unwrap();
+        assert_eq!(query(), r#"type:model #"gold coin" #loot"#);
+        assert!(mentions(&query(), "{}", "gold coin"));
+        assert!(!mentions(&query(), "{}", "gold"));
+        let special = r#"a "coin" \ #loot"#;
+        let (second, _) = rename_tags(&conn, &strings(&["gold coin"]), special).unwrap();
+        assert_eq!(query(), r##"type:model #"a \"coin\" \\ #loot" #loot"##);
+        assert!(mentions(&query(), "{}", special));
+        restore_tags(&conn, &second).unwrap();
+        assert_eq!(query(), r#"type:model #"gold coin" #loot"#);
+        restore_tags(&conn, &first).unwrap();
+        assert_eq!(query(), rule.query);
+    }
+
+    #[test]
+    fn undo_group_deletion_after_name_reuse() {
+        let conn = with_assets(0);
+        let old = create_tag_group(&conn, "New group").unwrap();
+        set_tag_group(&conn, &strings(&["coin"]), Some(old)).unwrap();
+        let snapshot = delete_tag_group(&conn, old).unwrap();
+        let new = create_tag_group(&conn, "New group").unwrap();
+        set_tag_group(&conn, &strings(&["gem"]), Some(new)).unwrap();
+        create_tag_group(&conn, "new-group-2").unwrap();
+        restore_tags(&conn, &snapshot).unwrap();
+        let groups = tag_groups(&conn).unwrap();
+        let restored = groups.iter().find(|g| g.id == old).unwrap();
+        assert_eq!(restored.name, "New group 3");
+        assert_eq!(restored.tags, ["coin"]);
+        let current = groups.iter().find(|g| g.id == new).unwrap();
+        assert_eq!(current.name, "New group");
+        assert_eq!(current.tags, ["gem"]);
     }
 
     #[test]

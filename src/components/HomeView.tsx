@@ -4,6 +4,7 @@ import { ArrowRight, Copy, Folder, ImageOff, LayoutGrid, Search, Sparkles, Tag, 
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import changelog from "../../CHANGELOG.md?raw";
 import { baseName, rootLabel } from "../lib/format";
+import { tagWord } from "../lib/filter";
 import { ago, bytes, kindLabel, num } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { markSeen, notesSince, seenVersion } from "../lib/news";
@@ -170,7 +171,7 @@ export function HomeView({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
           <Kbd>{shortcut("search").keys}</Kbd>
         </button>
         <div role="group" aria-label={t("homeView.examples")} className="flex flex-wrap justify-center gap-1.5">
-          {[...d.topTags.map(([tag]) => `#${tag}`), "type:audio", "type:model", "rating:4"].map((q) => (
+          {[...d.topTags.map(([tag]) => tagWord(tag)), "type:audio", "type:model", "rating:4"].map((q) => (
             <button
               key={q}
               type="button"

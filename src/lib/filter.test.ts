@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
-import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, visibleAssets, type Scope } from "./filter.ts";
+import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, tagWord, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
 const day = 86_400_000;
@@ -175,6 +175,17 @@ assert.deepEqual(members(smart("type:image", { exts: ["tga"] })), [2]);
 assert.deepEqual(members(smart("note:loud"), { notes }), [3]);
 assert.deepEqual(members(smart("", {})), [1, 2, 3]); // missing filter fields mean "any"
 assert.deepEqual(ruleMembers(smart("#env").rule, all, {}, now).map((a) => a.id), [2]);
+const crate = asset({ name: "crate.obj", relPath: "crate.obj", kind: "model", tags: ["gold coin", "loot", "silver"] });
+const renamed = { query: 'type:model #"gold coin" #loot', filters: { anyTags: ["gold", "silver"] } };
+assert.deepEqual(ruleMembers(renamed, [crate, { ...crate, tags: ["gold", "coin", "loot"] }], {}, now), [crate]);
+assert.deepEqual(parseQuery('＃"Gold Coin" hero').tags, ["gold coin"]);
+assert.deepEqual(parseQuery('＃"Gold Coin" hero').text, ["hero"]);
+assert.deepEqual(parseQuery('#"gold coin').text, ["coin"]);
+for (const name of ['a "coin" \\ #loot', "gold  coin", "use:", "＃coin", '"quoted"', "coin"]) {
+  const parsed = parseQuery(tagWord(name), groups);
+  assert.deepEqual(parsed.tags, [name]);
+  assert.deepEqual(parsed.text, []);
+}
 // Smart collections can save a colour, as a color: word or the Filters panel's colour.
 assert.deepEqual(members(smart("color:red"), { palettes }), [1]);
 assert.deepEqual(members(smart("", { color: "blue" }), { palettes }), [2]);

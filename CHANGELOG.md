@@ -23,6 +23,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 - On the first upgrade from 1.0.0, Mimikit saves a recovery copy before updating the library for tag groups.
   Keep that copy if you need to return to 1.0.0. The older app cannot open the upgraded library.
 
+### Fixed
+
+- Smart collections keep matching when a tag is renamed to a name with spaces, such as `#"gold coin"`.
+- Undo restores a deleted tag group and its assignments even if another group has taken its name.
+
 ## [1.0.0] - 2026-12-13
 
 ### Changed

@@ -1,5 +1,6 @@
 // The tag manager's and Filters panel's helpers. No Tauri imports, so the Node tests load it.
 import type { Collection, TagGroup } from "../types";
+import { parseQuery } from "./filter.ts";
 
 export interface TagCount {
   tag: string;
@@ -42,6 +43,6 @@ export const rulesNaming = (collections: Collection[], tags: string[]) =>
   collections.filter(
     (c) =>
       c.rule &&
-      (c.rule.query.split(/\s+/).some((w) => /^[#＃]/.test(w) && tags.includes(w.slice(1).toLowerCase())) ||
+      (parseQuery(c.rule.query).tags.some((t) => tags.includes(t)) ||
         c.rule.filters.anyTags?.some((t) => tags.includes(t))),
   ).length;
