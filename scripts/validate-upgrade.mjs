@@ -299,7 +299,7 @@ async function compare(seed) {
   await run(candidate, "restore");
   const timings = readFileSync(join(dir, "timings.log"), "utf8").trim().split(/\r?\n/);
   for (const line of timings) assert.match(line, /^[a-z.]+ elapsed_us=\d+ lock_wait_us=\d+ count=\d+$/);
-  for (const event of ["launch.setup", "roots.check", "snapshot.read", "snapshot.encode", "scan"]) {
+  for (const event of ["launch.setup", "roots.read", "watch.start", "snapshot.read", "snapshot.encode", "scan"]) {
     assert.ok(timings.some((line) => line.startsWith(event + " ")), "Missing timing " + event);
   }
   console.log("Verified WebView measures and numeric native timings", timings.length);

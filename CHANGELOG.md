@@ -5,16 +5,24 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
-### Changed
-
-- Mimikit prioritizes your selected folder and manual rescans, checks one folder per drive at a time and waits for scans to settle before checking for duplicates. Stop a scan from the sidebar and rescan later to finish indexing.
-- Manual update checks start immediately or join a check in progress. Mimikit shows the last successful check and any cached offer while refreshing. Automatic checks run at most every six hours after a successful check.
-- The sidebar loads a missing-file count. Open Missing files to filter, relink or review selected records across pages. Cleanup keeps protected and unverifiable records, checks a backup and leaves files on disk untouched.
-- Mimikit reuses duplicate results after unchanged scans and rechecks affected file sizes after edits. Removing a duplicate still verifies the files on disk.
+## [1.0.2] - 2026-12-26
 
 ### Added
 
-- Optional local performance timings and a repeatable large-library benchmark. Release checks now exercise the previous published Windows app on each staging PR.
+- After a storage cleanup, open **Missing files** to filter records, select across pages and preview what Mimikit can forget.
+  Cleanup verifies a backup, keeps protected and unverifiable records, and leaves files on disk untouched.
+  If a drive is disconnected, reconnect it and rescan before reviewing the remaining records.
+- **Stop scanning** in the sidebar keeps files already indexed. Rescan the folder later to finish.
+- Optional local performance timings and a repeatable large-library benchmark.
+
+### Changed
+
+- **Check for updates** starts immediately or joins a check in progress. Mimikit shows the last successful check
+  and labels cached offers while refreshing. A successful check postpones automatic checks for six hours.
+- Mimikit prioritizes your selected folder and manual rescans. It scans one folder per drive at a time,
+  so importing several folders from the same drive can take longer.
+- Automatic duplicate checks wait for scans to finish. Mimikit reuses unchanged results and rechecks affected
+  file sizes after edits. Removing a duplicate still verifies the files on disk.
 
 ## [1.0.1] - 2026-12-25
 
