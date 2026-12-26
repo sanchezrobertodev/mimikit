@@ -183,13 +183,21 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   while (document.querySelector('[role="dialog"]')) await wait();
   ensure(document.activeElement === settings, "lost Settings focus");
   ensure(document.querySelector(selector)?.getAttribute("aria-selected") === "true", "Help lost selection");
+  // Narrow windows start with an icon rail. Only the full sidebar mounts MissingFiles.
+  const expand = document.querySelector('button[aria-label^="Expand the sidebar"]');
+  if (expand) {
+    expand.click();
+    await wait();
+    ensure(document.querySelector('button[aria-label^="Collapse the sidebar"]'), "sidebar did not expand");
+  }
   // The test profile enables local timings before the frontend loads. Wait
   // for the first check, then verify an unchanged rescan skips the IPC call.
   const requests = () => performance.getEntriesByName("mimikit.duplicates.request", "measure").length;
   while (!requests()) await wait();
   const snapshot = performance.getEntriesByName("mimikit.snapshot.request", "measure")[0];
   const counts = () => performance.getEntriesByName("mimikit.missing.count", "measure");
-  while (!counts().length) await wait();
+  for (let i = 0; !counts().length && i < 100; i++) await wait();
+  ensure(counts().length, "expanded sidebar did not request a missing count");
   ensure(counts()[0].startTime >= snapshot.startTime + snapshot.duration, "missing count preceded initial snapshot");
   const initialCounts = counts().length;
   const before = requests();
