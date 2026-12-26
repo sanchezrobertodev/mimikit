@@ -10,7 +10,7 @@ Confirm that one test ran. The fixture starts with the unversioned v0.16.0 table
 
 ## Automated desktop checks
 
-For the 1.0.1 migration, run the [published 1.0.0 upgrade rehearsal](upgrade-validation.md) separately. The updater tests below build both installers from the checkout, so they cannot catch every difference in a released library.
+For 1.0.1, the `[validate] [packages]` staging PR also runs the [published 1.0.0 upgrade rehearsal](upgrade-validation.md) on a separate Windows runner. The updater tests below build both installers from the checkout, so they cannot catch every difference in a released library.
 
 Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions, disposable signing keys and no release credentials.
 
@@ -20,7 +20,7 @@ The check selects a card, exports a model to two projects and verifies the files
 
 ## Installed updates on disposable runners
 
-The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice as synthetic versions 0.99.0 and 1.0.0. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
+The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice, once with a synthetic 1.0.0 version and once with the candidate version from `tauri.conf.json`. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
 
 The runner installs the NSIS package, copies the app from its DMG or launches the AppImage. The Debian package is installed separately to check that updates remain with the package manager. The other packages must reject an invalid download and accept the signed bundle on retry. The restarted application must show the newer version, retain a test note and report that it is current.
 
