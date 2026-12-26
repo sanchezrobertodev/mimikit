@@ -1,10 +1,14 @@
 name: Validate candidate
 
-# Opt in by opening a [validate] PR into a release branch. Only these
-# candidate PRs get repeat checks as fixes land. Normal pushes stay local.
+# Opt in with [validate] for the candidate matrix or [upgrade] for the
+# released-library rehearsal. Normal pushes stay local.
 on:
   workflow_dispatch:
     inputs:
+      upgrade:
+        description: Also compare the released Windows app with this revision
+        type: boolean
+        default: false
       packages:
         description: Also build and launch optimized packages
         type: boolean
@@ -17,6 +21,33 @@ permissions:
   contents: read
 
 jobs:
+  upgrade:
+    if: inputs.upgrade || startsWith(github.event.pull_request.title, '[upgrade]')
+    runs-on: windows-latest
+    timeout-minutes: 45
+    env:
+      RUNNER_ENVIRONMENT: ${{ runner.environment }}
+    steps:
+      - uses: actions/checkout@v7
+        with:
+          persist-credentials: false
+      - uses: actions/setup-node@v7
+        with:
+          node-version: 24
+          cache: npm
+      - name: Install the pinned release and create a 1.0.0 library
+        run: node scripts/validate-upgrade.mjs seed
+      - uses: dtolnay/rust-toolchain@stable
+      - uses: Swatinem/rust-cache@v2
+        with:
+          workspaces: src-tauri
+          cache-on-failure: true
+      - run: npm ci
+      - name: Build the optimized candidate
+        run: npx tauri build --ci --no-bundle --config src-tauri/tauri.no-updater.conf.json
+      - name: Compare both builds and verify migration, restart and restore
+        run: node scripts/validate-upgrade.mjs compare
+
   validate:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, '[validate]')
     strategy:
