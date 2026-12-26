@@ -360,12 +360,23 @@ const BATCH: usize = 500;
 /// `report(conn, count, touched)` is called after every batch, including the sweep and the dimensions pass, with the
 /// lock still held and the ids of the rows that batch added, changed or removed. Returns the number of files, or None
 /// when the root itself can't be read, or reads as empty while it has rows: then every row is kept as it was.
+#[cfg(test)]
 pub fn scan_root(
     db: &Mutex<Connection>,
     root_id: i64,
     root: &Path,
-    mut report: impl FnMut(&Connection, usize, &[i64]),
+    report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<Option<usize>> {
+    scan_checked(db, root_id, root, report).map(|(count, _)| count)
+}
+
+/// A partial walk may update the grid, but cannot authorize missing-file cleanup.
+pub fn scan_checked(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    root: &Path,
+    mut report: impl FnMut(&Connection, usize, &[i64]),
+) -> Result<(Option<usize>, bool)> {
     // Above every stamp already stored, even ones from a clock that was ahead, so the sweep sees all of them.
     let seen = {
         let conn = db.lock().unwrap();
@@ -409,7 +420,7 @@ pub fn scan_root(
     // An unplugged drive or a renamed folder isn't a library whose files were all deleted. The passes below would also
     // store every file not read yet as unreadable, for good.
     if unread.iter().any(|d| d.is_empty()) {
-        return Ok(None);
+        return Ok((None, false));
     }
     // Nor is an empty folder that had files: a mount point with its drive not mounted reads as empty. Only one with
     // nothing in it at all, though: files now all under ignored folders leave as usual.
@@ -420,7 +431,7 @@ pub fn scan_root(
             |r| r.get(0),
         )?;
         if had {
-            return Ok(None);
+            return Ok((None, false));
         }
     }
     {
@@ -447,7 +458,7 @@ pub fn scan_root(
     }
     fill_dimensions(db, root_id, root, &unread, |conn, ids| report(conn, count, ids))?;
     crate::audio::fill_audio(db, root_id, root, &unread, None, |conn, ids| report(conn, count, ids))?;
-    Ok(Some(count))
+    Ok((Some(count), unread.is_empty()))
 }
 
 /// Reads image dimensions for rows that don't have them yet, from file headers, in parallel and in batches.

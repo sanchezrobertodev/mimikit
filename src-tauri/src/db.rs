@@ -226,6 +226,7 @@ pub fn open_library(path: &Path, backups: Option<&Path>) -> Result<Connection, S
         migrate(&mut conn, version, MIGRATIONS).map_err(crate::err)?;
     }
     conn.execute_batch(SESSION).map_err(crate::err)?;
+    crate::scan::recovery::maintenance::register(&conn).map_err(crate::err)?;
     Ok(conn)
 }
 

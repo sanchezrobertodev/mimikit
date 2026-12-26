@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Changed
 
+- The sidebar loads a missing-file count. Open Missing files to filter, relink or review selected records across pages. Cleanup keeps protected and unverifiable records, checks a backup and leaves files on disk untouched.
 - Mimikit reuses duplicate results after unchanged scans and rechecks affected file sizes after edits. Removing a duplicate still verifies the files on disk.
 
 ### Added

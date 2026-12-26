@@ -4,6 +4,8 @@ use super::{FileInfo, ext_of, kind_of};
 use rusqlite::{Connection, OptionalExtension, Result, params};
 use std::path::Path;
 
+pub(crate) mod maintenance;
+
 #[cfg(windows)]
 fn single_link(path: &Path) -> bool {
     std::fs::File::open(path)
@@ -93,6 +95,7 @@ pub(super) fn reconnect(
     Ok((changed == 1).then_some(id))
 }
 
+#[cfg(test)]
 #[derive(serde::Serialize)]
 pub struct Missing {
     id: i64,
@@ -100,6 +103,7 @@ pub struct Missing {
     size: i64,
 }
 
+#[cfg(test)]
 pub fn list(conn: &Connection) -> Result<Vec<Missing>> {
     conn.prepare(
         "SELECT a.id, r.path, a.missing_path, a.size FROM assets a JOIN roots r ON r.id=a.root_id
@@ -121,6 +125,7 @@ pub fn list(conn: &Connection) -> Result<Vec<Missing>> {
     .collect()
 }
 
+#[cfg(test)]
 pub fn forget(conn: &Connection, id: i64) -> Result<bool> {
     Ok(conn.execute("DELETE FROM assets WHERE id=?1 AND missing_path IS NOT NULL", [id])? == 1)
 }
