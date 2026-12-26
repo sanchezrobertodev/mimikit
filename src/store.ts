@@ -519,7 +519,7 @@ export const useStore = create<State>((set, get, store) => {
           applyIncoming();
           if (metadata) {
             metadata = false;
-            set((s) => ({ missingVersion: s.missingVersion + 1 }));
+            if (seq >= 0) set((s) => ({ missingVersion: s.missingVersion + 1 }));
             try {
               // A previously missing asset can return with notes and collection memberships.
               const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
@@ -539,7 +539,6 @@ export const useStore = create<State>((set, get, store) => {
 
     reload: async () => {
       loading++;
-      const initial = seq < 0;
       const previous = get().missing;
       try {
         const [roots, list, collections, notes, tagGroups] = await Promise.all([api.listRoots(), api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
@@ -556,7 +555,8 @@ export const useStore = create<State>((set, get, store) => {
         };
         set((s) => ({
           roots,
-          missingVersion: initial ? s.missingVersion : s.missingVersion + 1,
+          // A startup scan may have finished before onAssetsChanged was registered.
+          missingVersion: s.missingVersion + 1,
           // A backup restore can bring other folders back.
           recentFolders: s.recentFolders.filter((f) => roots.some((r) => r.id === f.rootId)),
           missing: Object.fromEntries(roots.map((r) => [r.id, s.missing[r.id] !== previous[r.id] ? s.missing[r.id] : r.missing])),

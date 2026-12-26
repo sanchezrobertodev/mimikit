@@ -12,6 +12,7 @@ export function MissingFiles() {
   const version = useStore((s) => s.missingVersion);
   const [count, setCount] = useState(0);
   useEffect(() => {
+    if (!version) return; // Wait for the first snapshot and change listener.
     let live = true;
     api.missingCount().then((n) => { if (live) setCount(n); }, useStore.getState().setError);
     return () => { live = false; };
