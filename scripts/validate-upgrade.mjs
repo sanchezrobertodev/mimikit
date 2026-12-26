@@ -26,7 +26,6 @@ const source = join(dir, "Library");
 const dest = join(dir, "Game");
 const baseline = join(dir, "v1", "mimikit.exe");
 const candidate = resolve("src-tauri/target/release/mimikit.exe");
-const manifest = join(dir, "seed.json");
 const samples = 10;
 const count = 2000;
 const hash = (data) => createHash("sha256").update(data).digest("hex");
@@ -232,11 +231,10 @@ async function seed() {
   const data = metadata(backup, 9);
   assert.equal(metadata(live, 9), data);
   assert.equal(treeHash(source), files);
-  writeFileSync(manifest, JSON.stringify({ backup, original: fileHash(backup), data, files, exports: treeHash(dest) }));
+  return { backup, original: fileHash(backup), data, files, exports: treeHash(dest) };
 }
 
-async function compare() {
-  const seed = JSON.parse(readFileSync(manifest, "utf8"));
+async function compare(seed) {
   const report = [`## Windows ${release()} ${process.arch} · ${count} assets · ${samples} launches per build`,
     "", "Build | Process to grid (ms) | First selection (ms) | Rescan (ms)",
     "--- | ---: | ---: | ---:"];
@@ -296,6 +294,4 @@ async function compare() {
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, report.join("\n"));
 }
 
-if (process.argv[2] === "seed") await seed();
-else if (process.argv[2] === "compare") await compare();
-else throw new Error("Expected seed or compare");
+await compare(await seed());

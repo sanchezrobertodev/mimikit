@@ -33,10 +33,6 @@ jobs:
         with:
           node-version: 24
           cache: npm
-      - name: Install the pinned release and create a 1.0.0 library
-        env:
-          RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: node scripts/validate-upgrade.mjs seed
       - uses: dtolnay/rust-toolchain@stable
       - uses: Swatinem/rust-cache@v2
         with:
@@ -45,10 +41,10 @@ jobs:
       - run: npm ci
       - name: Build the optimized candidate
         run: npx tauri build --ci --no-bundle --config src-tauri/tauri.no-updater.conf.json
-      - name: Compare both builds and verify migration, restart and restore
+      - name: Compare the pinned release and candidate as a standard Windows user
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-        run: node scripts/validate-upgrade.mjs compare
+        run: ./scripts/validate-upgrade.ps1
 
   validate:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, '[validate]')

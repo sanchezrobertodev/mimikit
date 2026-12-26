@@ -2,7 +2,7 @@
 
 Open a PR into `release/1.0.1` with a title starting with `[upgrade]`. **Validate candidate → upgrade** runs on open, reopen and subsequent pushes. Editing a title alone doesn't trigger it. Once this workflow reaches the default branch, a manual run with the **upgrade** option adds the rehearsal to the regular validation matrix.
 
-**Use a disposable GitHub-hosted Windows runner only.** The installer uses the real application ID. The script refuses existing profiles and opens a local WebView2 debugging endpoint for each test process. No release credentials are needed. Keep the usual `[validate] [packages]` checks for the staged builds on all three platforms.
+**Use a disposable GitHub-hosted Windows runner only.** The installer uses the real application ID. The [launcher](../scripts/validate-upgrade.ps1) creates a temporary standard user because [WebView2 ignores per-process test settings for elevated apps](https://learn.microsoft.com/en-us/microsoft-edge/webview2/concepts/security). The script refuses existing profiles and opens a local WebView2 debugging endpoint for each test process. No release credentials are needed. Keep the usual `[validate] [packages]` checks for the staged builds on all three platforms.
 
 ## What must survive
 
