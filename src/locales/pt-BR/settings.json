@@ -34,8 +34,8 @@
     "pixelatedHint": "Amplia as imagens com pixels nítidos em vez de suavizá-las."
   },
   "updates": {
-    "checkOnLaunch": "Verificar atualizações ao abrir",
-    "checkOnLaunchHint": "Verifica discretamente alguns segundos após a abertura. Nada é instalado sem perguntar."
+    "automatic": "Verificar atualizações automaticamente",
+    "automaticHint": "Verifica a cada seis horas enquanto o Mimikit está aberto. Você decide quando instalar."
   },
   "ai": {
     "intro": "Perguntar e Sugerir tags usam o Claude com sua própria chave de API da Anthropic, cobrada na sua conta da API.",

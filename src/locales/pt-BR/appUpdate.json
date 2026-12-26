@@ -1,4 +1,7 @@
 {
+  "unreachable": "Não foi possível acessar o servidor de atualizações. Verifique sua conexão e tente novamente.",
+  "cached": "Mimikit {{version}} (em cache)",
+  "lastChecked": "Última verificação bem-sucedida · {{time}}",
   "starting": "Iniciando o download…",
   "installing": "Instalando…",
   "downloadingOf": "Baixando {{done}} de {{total}} ({{percent}}%).",

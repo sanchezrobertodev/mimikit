@@ -34,8 +34,8 @@
     "pixelatedHint": "画像を拡大するとき、なめらかにせず、ピクセルをくっきり表示します。"
   },
   "updates": {
-    "checkOnLaunch": "起動時にアップデートを確認",
-    "checkOnLaunchHint": "起動の数秒後にバックグラウンドで確認します。確認なしにインストールされることはありません。"
+    "automatic": "アップデートを自動で確認",
+    "automaticHint": "Mimikit の起動中は6時間ごとに確認します。インストールするタイミングは自分で選べます。"
   },
   "ai": {
     "intro": "「Claude に尋ねる」と「タグを提案」は、あなた自身の Anthropic API キーで Claude を使い、API アカウントに課金されます。",

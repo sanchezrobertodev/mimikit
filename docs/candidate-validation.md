@@ -26,6 +26,17 @@ The runner installs the NSIS package, copies the app from its DMG or launches th
 
 These checks use debug packages and the runner's native architecture. Before publishing, verify the final release artifacts, production feed entries and signing identity separately. Also check native input, rendering and OS accessibility settings on physical displays.
 
+### Update discovery
+
+Run `node --experimental-strip-types src/appUpdate.test.ts` for scheduling, opt-out, cached offers, handoff, consent and retry. The tests use the JS updater with simulated native commands. The installed checks above still cover the signed upgrade.
+
+Use a disposable profile and a controlled feed for the desktop cases. Enable [local timings](#large-library-maintenance-baseline) before loading the app. Compare `mimikit.update.request` (feed lookup including native IPC and decoding) with `mimikit.update.manual` (manual action through the next rendered result) and `mimikit.update.background` (quiet check). Count feed requests separately from downloads. A manual action joining a quiet check should have two action measurements and only one request. Repeat at idle and while a rescan is reporting progress, recording scan completion separately.
+
+1. Check before the four-second launch timer fires and again during a slow quiet check. Verify one request per scenario, including repeated clicks. A failed quiet check stays silent unless the dialog is open.
+2. Return a newer release, choose Later and relaunch. Check that the [cached version](update-checks/cached.webp) is labeled and has no install action until a [fresh offer](update-checks/offer.webp) arrives. A current feed clears the old offer. A successful check within six hours defers automatic work, while a manual check always refreshes.
+3. Disconnect the feed, send malformed JSON and delay a response beyond eight seconds. Verify [retry](update-checks/offline.webp) works and a failure never advances the success time. Disable automatic checks and verify no scheduled request occurs.
+4. Delay an invalid installer by more than eight seconds and confirm it reaches signature verification. With the locked updater 2.14.0, discovery sets the request timeout and the returned update has no download timeout. Recheck this behavior when upgrading the plugin.
+
 ## Optimized package checks
 
 Start the PR title with `[validate] [packages]` or enable the manual **packages** input. This adds fresh hosted runners that build the release profile with the normal frontend, application ID and update endpoint. They disable updater artifact generation and have no release key. The macOS build uses the same ad hoc signing as the release workflow.

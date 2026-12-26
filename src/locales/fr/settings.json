@@ -34,8 +34,8 @@
     "pixelatedHint": "Agrandit les images en gardant des pixels nets au lieu de les lisser."
   },
   "updates": {
-    "checkOnLaunch": "Rechercher les mises à jour au démarrage",
-    "checkOnLaunchHint": "Vérifie discrètement quelques secondes après le lancement. Rien ne s'installe sans votre accord."
+    "automatic": "Rechercher automatiquement les mises à jour",
+    "automaticHint": "Vérifie toutes les six heures quand Mimikit est ouvert. Vous choisissez quand installer la mise à jour."
   },
   "ai": {
     "intro": "Demander et Suggérer des tags utilisent Claude avec votre propre clé API Anthropic, facturée sur votre compte API.",

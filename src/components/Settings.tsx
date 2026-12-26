@@ -356,8 +356,8 @@ function General() {
         <Switch label={t("settings.appearance.hoverSound")} on={s.hoverSound} onChange={s.setHoverSound} />
       </Row>
       {updatesSupported && (
-        <Row label={t("settings.updates.checkOnLaunch")} hint={t("settings.updates.checkOnLaunchHint")}>
-          <Switch label={t("settings.updates.checkOnLaunch")} on={s.checkUpdates} onChange={s.setCheckUpdates} />
+        <Row label={t("settings.updates.automatic")} hint={t("settings.updates.automaticHint")}>
+          <Switch label={t("settings.updates.automatic")} on={s.checkUpdates} onChange={s.setCheckUpdates} />
         </Row>
       )}
       <AiSwitch />

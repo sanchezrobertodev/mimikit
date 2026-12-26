@@ -34,8 +34,8 @@
     "pixelatedHint": "Enlarge images with sharp pixels instead of smoothing them."
   },
   "updates": {
-    "checkOnLaunch": "Check for updates on launch",
-    "checkOnLaunchHint": "Looks quietly a few seconds after start. Nothing installs without asking."
+    "automatic": "Check for updates automatically",
+    "automaticHint": "Checks every six hours while Mimikit is open. You choose when to install."
   },
   "ai": {
     "intro": "Ask and Suggest tags run on Claude with your own Anthropic API key, billed to your API account.",

@@ -1,4 +1,5 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
@@ -293,12 +294,16 @@ export const api = {
   onTaggingDirect: (cb: (done: number) => void): Promise<UnlistenFn> => listen<number>("tagging-direct", (e) => cb(e.payload)),
   onScanProgress: (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("scan-progress", (e) => cb(e.payload)),
-  /** False on platforms the release feed doesn't cover yet; the app then hides updates entirely. */
-  appUpdatesSupported: () => invoke<boolean>("app_updates_supported"),
+  /** Package-managed installations have no updater UI, cache or network requests. */
+  appUpdateTarget: async () =>
+    (await invoke<boolean>("app_updates_supported")) ? { installed: await getVersion(), platform: navigator.platform } : null,
   /** Asks the release feed for a newer, signed version of Mimikit. null when up to date. */
   checkAppUpdate: async (): Promise<AppUpdate | null> => {
-    const update = await check();
     void pendingUpdate?.close().catch(() => {});
+    pendingUpdate = null;
+    // In tauri-plugin-updater 2.14.0 check() constructs Update with timeout: None.
+    // Keep downloadAndInstall's options separate so slow downloads can finish.
+    const update = await timedRequest("update.request", check({ timeout: 8000 }));
     pendingUpdate = update;
     if (!update) return null;
     return { version: update.version, currentVersion: update.currentVersion, date: update.date ?? null, notes: update.body ?? null };

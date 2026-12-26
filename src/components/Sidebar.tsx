@@ -169,7 +169,8 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const ThemeIcon = s.theme === "dark" ? Moon : s.theme === "light" ? Sun : s.theme === "system" ? Monitor : Palette;
   const updatesSupported = useAppUpdate((u) => u.supported);
   // The rail has no room for the update notice, so its button says it instead.
-  const updateReady = useAppUpdate((u) => ((u.phase === "available" || u.phase === "installing") && u.update?.version) || null);
+  const updateReady = useAppUpdate((u) => u.last?.version);
+  const cachedOffer = useAppUpdate((u) => !u.update);
   const rail = sidebarRail(s);
   const control = rail ? "size-9" : "size-7";
   const [projects, setProjects] = useState(false);
@@ -288,7 +289,7 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
         )}
         {updatesSupported && (
           <IconButton
-            label={rail && updateReady ? t("sidebar.updateReady", { version: updateReady }) : t("sidebar.checkUpdates")}
+            label={rail && updateReady ? t(cachedOffer ? "appUpdate.cached" : "sidebar.updateReady", { version: updateReady }) : t("sidebar.checkUpdates")}
             className={clsx(control, "relative")}
             onClick={openUpdates}
           >
