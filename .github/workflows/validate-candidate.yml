@@ -22,7 +22,9 @@ permissions:
 
 jobs:
   upgrade:
-    if: inputs.upgrade || startsWith(github.event.pull_request.title, '[upgrade]')
+    if: >-
+      inputs.upgrade || startsWith(github.event.pull_request.title, '[upgrade]') ||
+      (github.base_ref == 'release/1.0.1' && startsWith(github.event.pull_request.title, '[validate] [packages]'))
     runs-on: windows-latest
     timeout-minutes: 45
     steps:

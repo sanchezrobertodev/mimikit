@@ -5,20 +5,23 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
 ### Added
 
-- Open the first export guide from the welcome screen or Settings → Help. The steps work offline, with optional links to a sample model and GitHub feedback forms.
-- **Tags**, in the sidebar, the palette (**Manage tags**) and **More filters**: every tag with its asset count. Rename
-  a tag in place, and merge tags by renaming one to another's name, from the selection, or from **Look like the same
-  tag** (`coin` and `coins`, `sound-effect` and `sound_effect`). Delete a tag from every asset. Claude's tags stay
-  Claude's, suggestions waiting for review follow the new name, and smart collections that search for a renamed tag
-  follow it. Each change has **Undo**.
-- **Tag groups**: sort tags into groups such as Biome, Style or Character, and reorder them. **More filters** lists
-  tags under their groups, and `#biome:` in the search finds assets with any tag in the Biome group (`#sound-fx:` for
-  a group named Sound FX).
-- **Pick which animation a 3D model plays**: in full screen, a model with more than one animation has a menu that
-  lists them by name. Until now only the first one could be played.
-- A first-export guide with a sample crate shows how to copy a model with its texture and credits, then check the project copy.
+- Open the offline **First export** guide from the welcome screen or **Settings → Help**. Follow the steps to copy
+  a model with its texture and credits, then check the project copy. Help also links to a sample crate and GitHub feedback forms.
+- Open **Tags** from the sidebar, **Manage tags** in the command palette or **More filters** to see asset counts,
+  rename, merge or delete tags, and undo changes. Review similar names such as `coin` and `coins` before merging.
+  Smart collections and pending suggestions follow renamed tags.
+- Organize tags into groups, choose their order and browse them in **More filters**. Search for `#biome:` to find
+  assets with any tag in the Biome group.
+- Choose which animation to play when viewing a 3D model with multiple animations in full screen.
+
+### Changed
+
+- On the first upgrade from 1.0.0, Mimikit saves a recovery copy before updating the library for tag groups.
+  Keep that copy if you need to return to 1.0.0. The older app cannot open the upgraded library.
 
 ## [1.0.0] - 2026-12-13
 
