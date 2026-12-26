@@ -36,6 +36,19 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 
 ![The Mimikit library: folder tree, type chips, and thumbnails of sprites, sounds, models, fonts and video](docs/screenshot-library.webp)
 
+**Try a first export.** [Copy a textured crate into a project](docs/first-export.md) using the sample files.
+Select just the model and let Mimikit find its material and texture, then check the credits.
+
+<details>
+<summary>Where to find help in Mimikit</summary>
+
+Choose **First export guide** on the welcome screen or open **Settings → Help** at any time.
+The three steps work offline. The sample and feedback buttons open GitHub in your browser.
+
+![Settings showing the first export steps, illustrated guide and feedback options](docs/first-export/help.webp)
+
+</details>
+
 ## Contents
 
 - [Features](#features)
@@ -63,10 +76,10 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
     timing
   - audio: waveform and playback, plus play-on-hover in the grid (WAV, OGG, MP3, FLAC, M4A/AAC, Opus, and AIFF via a
     WAV copy)
-  - 3D models: orbit, wireframe, triangle counts and the first animation (GLB/glTF, including Draco and KTX2
-    compressed, FBX, OBJ, STL, Collada, 3DS, PLY and MagicaVoxel VOX), with auto-rendered thumbnails. OBJ files load
-    the materials and textures from their `.mtl`, Collada and 3DS files from their folder. Blender files show the
-    preview picture saved in them
+  - 3D models: orbit, wireframe, triangle counts and animations, which you can switch between in full screen
+    (GLB/glTF, including Draco and KTX2 compressed, FBX, OBJ, STL, Collada, 3DS, PLY and MagicaVoxel VOX), with
+    auto-rendered thumbnails. OBJ files load the materials and textures from their `.mtl`, Collada and 3DS files from
+    their folder. Blender files show the preview picture saved in them
   - fonts: a specimen with editable sample text
   - video, with a frame from the video as its grid thumbnail
   - text and data: shaders, Tiled and LDtk maps, TexturePacker sheets, BMFont files, Godot resources and Unity's YAML
@@ -80,6 +93,11 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 ### Organize
 
 - **Tags, favorites, 1–5 star ratings and notes.** Most changes show a toast with **Undo**.
+- **Tags** in the sidebar manages them all: rename a tag everywhere, merge tags that mean the same thing (it points
+  out likely ones, such as `coin` and `coins`), delete one from every asset, and sort tags into groups such as Biome
+  or Style, which the **More filters** tag list follows. Smart collections that search for a renamed tag follow it.
+- **Packs** keep a folder's assets together with their creator, source, version and license. Record attribution
+  once for the pack and override it for individual files. Review unresolved entries before sharing credits.
 - **Collections** group assets for a level, a pack or a handoff. Rename one in place, or copy its files into a folder
   for a build. **Save as smart collection** turns the current search and filters into a collection that keeps itself
   up to date. An open collection has the same type chips, search, filters, sort and layouts as the library.
@@ -100,8 +118,8 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 ### Find
 
 - **Search** (<kbd>Ctrl/⌘ K</kbd> or <kbd>/</kbd>): one box for assets, folders and actions, with `type:audio`,
-  `in:sprites`, `#player`, `size:>1mb`, `rating:>=4` (or `rating:3`, `rating:<2`) and `note:redo`. Its first result
-  applies the search to the grid.
+  `in:sprites`, `#player`, `#biome:` (any tag in the Biome group), `size:>1mb`, `rating:>=4` (or `rating:3`,
+  `rating:<2`) and `note:redo`. Its first result applies the search to the grid.
 - **Find similar** and **search by colour**: the side panel finds images that look like the open one (resized,
   recoloured or lightly cropped copies included), and the Colour filter or `color:red` / `color:#ff8800` finds images
   by their main colours. Both need images analysed: the ones you browse are done as you go, **Analyse images** in
@@ -114,6 +132,10 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 
 ### Use it in your engine
 
+- **Copy with dependencies.** Select a glTF or OBJ file and choose **Copy**. Preview the local buffers, materials
+  and textures Mimikit found, keep their relative paths in a new folder and optionally include Markdown credits.
+- **[Projects](docs/project-workspaces.md)** keep a shortlist and export history for each game. Compare the original
+  and project copy with the last export, review project credits or check Godot text scenes for references.
 - **Drag out**: drag one card or a selection into Unity, Godot, Unreal, Blender or a folder. It always copies. In
   Unity, drop onto the **Project** window: the Hierarchy and Scene view only take assets that are already in the
   project.
@@ -223,7 +245,7 @@ identical. "Copy to folder…" only ever creates new files.
 
 | What | Where |
 |---|---|
-| Index, tags, favorites, ratings, notes, collections, ignored folder names, image analysis, suggested tags and the batches out with Claude | `asset-den.db` (SQLite) in the app data folder |
+| Index, tags, favorites, ratings, notes, collections, packs, license records, project history, ignored folder names, image analysis, suggested tags and the batches out with Claude | `asset-den.db` (SQLite) in the app data folder |
 | Automatic backups, and the library saved before each restore | `backups/` in the app data folder (**Settings → Backups and storage → Show folder**) |
 | Thumbnails, decoded previews and the font samples Suggest tags sends | `thumbs/` and `previews/` in the app cache folder (safe to delete, or **Settings → Clear thumbnail cache**) |
 | UI preferences, and the AI agents switch and allowed apps | browser storage in the app's webview |
@@ -237,6 +259,8 @@ identical. "Copy to folder…" only ever creates new files.
 
 | Guide | What it covers |
 |---|---|
+| [First export](docs/first-export.md) | Create a pack, record attribution, copy a textured model and [relink moved files](docs/first-export.md#if-a-file-moves) |
+| [Project workspaces](docs/project-workspaces.md) | Shortlists, export history, credits, moved projects and Godot references |
 | [Search by meaning](docs/search-by-meaning.md) | Turning it on, what it downloads, searching and narrowing, Find related, `looks:`, speed and privacy |
 | [Ask](docs/ask.md) | Your API key, what's sent, the model and effort, the cost per search |
 | [Suggest tags](docs/suggest-tags.md) | Right away or as a batch, reviewing suggestions, what's sent, the cost, removing AI tags |
@@ -262,7 +286,9 @@ identical. "Copy to folder…" only ever creates new files.
   BMFont files) as unreadable characters.
 - Which audio and video formats play, and which videos get a frame thumbnail, depends on the OS webview. Windows
   (WebView2) plays the most; on Linux, install the GStreamer plugins for MP4/H.264.
-- A file renamed while the app is closed shows up as a new file on the next scan, so its tags don't follow it.
+- A rescan can reconnect a file moved or renamed while Mimikit was closed if it finds a unique match within
+  the same imported folder. If it can't tell which file moved, [use **Missing files** to relink it](docs/first-export.md#if-a-file-moves).
+- Renaming a tag group doesn't change smart collections that search for it with `#group:`; edit their search.
 - Find similar and search by colour only cover analysed images. A full analysis reads every image once (from its
   thumbnail when it has one) and can take several minutes on a big library; scrolling very fast past unanalysed images
   leaves some of them for that pass. Images that change while the app is closed are analysed after the next launch's

@@ -847,6 +847,53 @@ pub mod tests {
     }
 
     #[test]
+    fn tag_changes_and_their_undo_reach_missing_files() {
+        let (dir, mut conn, root) = setup();
+        let r = dir.path();
+        fs::write(r.join("old.txt"), "coin").unwrap();
+        scan(&mut conn, root, r);
+        let id = db::assets(&conn, None).unwrap()[0].id;
+        db::add_tag(&conn, &[id], "coin").unwrap();
+        fs::remove_file(r.join("old.txt")).unwrap();
+        fs::write(r.join("new.txt"), "another coin").unwrap();
+        scan(&mut conn, root, r);
+        assert_eq!(recovery::list(&conn).unwrap().len(), 1);
+        let tags = |conn: &Connection| -> Option<String> {
+            conn.query_row(
+                "SELECT group_concat(tag) FROM asset_tags WHERE asset_id = ?1",
+                [id],
+                |r| r.get(0),
+            )
+            .unwrap()
+        };
+        let coin = ["coin".to_string()];
+
+        let (undo, _, touched) = db::delete_tags(&conn, &coin).unwrap();
+        assert_eq!(tags(&conn), None);
+        // The UI dropped the row when the file went missing: it must not come back as an asset.
+        assert_eq!(delta(&conn, &touched), (vec![], vec![id]));
+        db::restore_tags(&conn, &undo).unwrap();
+        assert_eq!(tags(&conn).as_deref(), Some("coin"));
+
+        let (undo, touched) = db::rename_tags(&conn, &coin, "gold").unwrap();
+        assert_eq!(delta(&conn, &touched), (vec![], vec![id]));
+        let new = db::assets(&conn, None).unwrap().pop().unwrap();
+        recovery::relink(&mut conn, id, new.id, &new.path, new.cache_stamp).unwrap();
+        assert_eq!(db::asset(&conn, id).unwrap().tags, ["gold"]);
+
+        // An Undo from before the relink still finds the asset, and never a file that came after it.
+        let touched = db::restore_tags(&conn, &undo).unwrap();
+        assert_eq!(delta(&conn, &touched), (vec!["new.txt".into()], vec![]));
+        assert_eq!(db::asset(&conn, id).unwrap().tags, ["coin"]);
+        fs::remove_file(r.join("new.txt")).unwrap();
+        fs::write(r.join("later.txt"), "later").unwrap();
+        scan(&mut conn, root, r);
+        assert!(recovery::forget(&conn, id).unwrap());
+        db::restore_tags(&conn, &undo).unwrap();
+        assert!(db::assets(&conn, None).unwrap()[0].tags.is_empty());
+    }
+
+    #[test]
     fn dds_dimensions_come_from_its_header() {
         let dir = tempfile::tempdir().unwrap();
         let (dds, other) = (dir.path().join("a.dds"), dir.path().join("b.dds"));

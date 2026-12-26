@@ -3,7 +3,7 @@
 // every search in it parses, so the prompt and parseQuery can't drift apart.
 import type { Asset, Kind } from "../types";
 import { NAMED_COLORS } from "./colors.ts";
-import { KIND_NAMES, parseQuery, TIME_UNITS, UNITS } from "./filter.ts";
+import { KIND_NAMES, parseQuery, searchWords, TIME_UNITS, UNITS } from "./filter.ts";
 
 /** What each `type:` covers, in the words a request uses. */
 const KIND_HINTS: Record<Kind, string> = {
@@ -111,12 +111,9 @@ const EMPTY = JSON.stringify(parseQuery(""));
  * or an operator it doesn't know (`width:<64`). Empty when the whole search is good to run.
  */
 export function badWords(query: string): string[] {
-  return query
-    .split(/\s+/)
-    .filter(Boolean)
-    .filter((w) => {
-      const p = parseQuery(w);
-      if (p.text.length) return p.text[0].includes(":");
-      return JSON.stringify(p) === EMPTY || p.types?.length === 0 || p.colors.includes(null);
-    });
+  return searchWords(query).filter((w) => {
+    const p = parseQuery(w);
+    if (p.text.length) return p.text[0].includes(":");
+    return JSON.stringify(p) === EMPTY || p.types?.length === 0 || p.colors.includes(null);
+  });
 }

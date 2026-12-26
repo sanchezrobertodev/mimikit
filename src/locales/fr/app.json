@@ -20,7 +20,9 @@
     "noFavoritesBody": "Appuyez sur {{key}} sur une ressource pour l'ajouter ici.",
     "noMatchesTitle": "Aucune ressource ne correspond à ces filtres",
     "noMatchesBody": "Essayez de retirer un type, un dossier ou un filtre de recherche.",
-    "clearFilters": "Effacer la recherche et les filtres"
+    "clearFilters": "Effacer la recherche et les filtres",
+    "noAssetsTitle": "Aucun fichier compatible trouvé",
+    "noAssetsBody": "Importez un dossier contenant des images, des sons ou des modèles. Si des fichiers manquent, vérifiez les dossiers ignorés dans les paramètres."
   },
   "allShortcuts": "tous les raccourcis"
 }

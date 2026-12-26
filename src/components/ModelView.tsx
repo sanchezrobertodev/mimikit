@@ -19,9 +19,12 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
   const [playClip, setPlayClip] = useState(() => !reducedMotion());
   const playing = useRef(playClip);
   playing.current = playClip;
-  const [info, setInfo] = useState<{ vertices: number; triangles: number; clips: number } | null>(null);
+  // Which of the model's animations shows; full screen can pick another.
+  const [clip, setClip] = useState(0);
+  const [info, setInfo] = useState<{ vertices: number; triangles: number; clips: string[] } | null>(null);
   const fail = usePreviewFailure();
   const wire = useRef<(on: boolean) => void>(() => {});
+  const showClip = useRef<(i: number) => void>(() => {});
   const reset = useRef<() => void>(() => {});
   const rotate = useRef<(on: boolean) => void>(() => {});
 
@@ -29,6 +32,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
     const el = box.current;
     if (!el) return;
     setInfo(null);
+    setClip(0);
     const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
     renderer.setPixelRatio(window.devicePixelRatio);
     el.appendChild(renderer.domElement);
@@ -88,16 +92,22 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
         regrid = () => placeGrid(r * 4, floor);
         regrid();
         if (animations.length) {
-          mixer = new THREE.AnimationMixer(o);
-          mixer.clipAction(animations[0]).play();
-          mixer.update(0);
+          const m = new THREE.AnimationMixer(o);
+          mixer = m;
+          // Stopping a clip puts back what it moved, so the next one starts from the model's own pose.
+          showClip.current = (i) => {
+            m.stopAllAction();
+            m.clipAction(animations[i]).play();
+            m.update(0);
+          };
+          showClip.current(0);
         }
         wire.current = (on) =>
           o.traverse((c) => {
             const m = (c as THREE.Mesh).material;
             for (const mat of Array.isArray(m) ? m : m ? [m] : []) (mat as THREE.MeshStandardMaterial).wireframe = on;
           });
-        setInfo({ ...stats(o), clips: animations.length });
+        setInfo({ ...stats(o), clips: animations.map((a, i) => a.name.trim() || `#${i + 1}`) });
       })
       .catch((e) => live && fail(errorText(e)));
 
@@ -131,17 +141,36 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
         <div className="absolute bottom-2.5 left-2.5 flex flex-wrap items-center gap-1.5">
           <span className={chip}>
             {t("modelView.triangles", { count: info.triangles })} · {t("modelView.vertices", { count: info.vertices })}
-            {info.clips > 0 && ` · ${t("modelView.clips", { count: info.clips })}`}
+            {info.clips.length > 0 && ` · ${t("modelView.clips", { count: info.clips.length })}`}
           </span>
           {full && (
             <>
               <button type="button" aria-pressed={wireframe} onClick={() => setWireframe((w) => !w)} className={toggleChip(wireframe)}>
                 {t("modelView.wireframe")}
               </button>
-              {info.clips > 0 && (
+              {info.clips.length > 0 && (
                 <button type="button" aria-pressed={playClip} onClick={() => setPlayClip((p) => !p)} className={toggleChip(playClip)}>
                   {t("modelView.animate")}
                 </button>
+              )}
+              {info.clips.length > 1 && (
+                <select
+                  aria-label={t("modelView.clip")}
+                  title={info.clips[clip]}
+                  value={clip}
+                  onChange={(e) => {
+                    const i = Number(e.target.value);
+                    setClip(i);
+                    showClip.current(i);
+                  }}
+                  className={clsx(toggleChip(false), "max-w-64 truncate")}
+                >
+                  {info.clips.map((name, i) => (
+                    <option key={i} value={i}>
+                      {name}
+                    </option>
+                  ))}
+                </select>
               )}
               <button type="button" aria-pressed={spin} onClick={() => setSpin((on) => !on)} className={toggleChip(spin)}>
                 {t("modelView.autoRotate")}

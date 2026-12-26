@@ -23,8 +23,9 @@ const identifier = "dev.sanchezroberto.validation." + randomUUID();
 const source = join(tmp, "Library");
 mkdirSync(source);
 copyFileSync("src-tauri/icons/32x32.png", join(source, "Keep.png"));
-const baseline = "0.99.0";
-const candidate = "1.0.0";
+const baseline = "1.0.0";
+const tauri = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
+const candidate = tauri.version;
 const route = "/" + randomUUID();
 const report = [];
 let payload;
@@ -139,7 +140,7 @@ const frontendDist = "target/validation-site";
 const site = resolve("src-tauri", frontendDist);
 const key = join(tmp, "test.key");
 function build(version, bundles) {
-  const csp = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8")).app.security.csp;
+  const csp = tauri.app.security.csp;
   const config = {
     identifier, version,
     build: { frontendDist, beforeBuildCommand: null },

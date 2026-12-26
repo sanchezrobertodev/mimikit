@@ -58,6 +58,7 @@ assert.ok(askPrompt([]).includes("no tags yet"));
 // A reply with words the parser would drop, or that can't match, isn't run.
 assert.deepEqual(badWords("type:audio forest dur:>1m"), []);
 assert.deepEqual(badWords(" #ui  color:#ff8800 "), []);
+assert.deepEqual(badWords('#"gold rating:9" type:model'), []);
 assert.deepEqual(badWords("rating:9 type:sound width:<64 color:nope size:big # in: note: icon"), ["rating:9", "type:sound", "width:<64", "color:nope", "size:big", "#", "in:", "note:"]);
 assert.deepEqual(badWords("type：audio"), []); // full-width colon, as parseQuery reads it
 assert.deepEqual(badWords("type:image looks:dark-forest-tileset looks: looks:--"), ["looks:", "looks:--"]);

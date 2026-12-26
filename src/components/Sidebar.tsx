@@ -25,6 +25,7 @@ import {
   Settings,
   Sparkles,
   Sun,
+  Tags,
   X,
   type LucideIcon,
 } from "lucide-react";
@@ -138,16 +139,18 @@ function Row({ active, onClick, title, children, trailing }: { active: boolean; 
 
 export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const s = useStore();
-  const { favorites, byKind, total } = useMemo(() => {
+  const { favorites, byKind, total, tags } = useMemo(() => {
     const byKind = new Map<string, number>();
+    const tags = new Set<string>();
     let favorites = 0;
     let total = 0;
     for (const a of s.assets) {
       byKind.set(a.kind, (byKind.get(a.kind) ?? 0) + a.size);
       if (a.favorite) favorites++;
       total += a.size;
+      for (const g of a.tags) tags.add(g);
     }
-    return { favorites, byKind, total };
+    return { favorites, byKind, total, tags: tags.size };
   }, [s.assets]);
 
   const nav: { view: ViewName; label: string; icon: LucideIcon; count?: number; badge?: number; beta?: boolean }[] = [
@@ -159,6 +162,7 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
     // The same icon as Home's "sets of duplicates" row.
     { view: "duplicates", label: t("sidebar.duplicates"), icon: Copy, badge: s.dups?.length || undefined },
     { view: "insights", label: t("sidebar.insights"), icon: ChartNoAxesColumn },
+    { view: "tags", label: t("sidebar.tags"), icon: Tags, count: tags },
     // Gone with AI features off (Settings › General).
     ...(s.ai.on ? [{ view: "ai" as const, label: t("sidebar.ai"), icon: Sparkles, beta: true }] : []),
   ];

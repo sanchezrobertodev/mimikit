@@ -1,11 +1,13 @@
 # Project workspaces
 
+For a hands-on example, [copy a textured crate into a project](first-export.md) and check its credits.
+
 Open **Projects** in the sidebar and choose **Add project folder**. Choose the project's root directory. Registering a destination does not import its files, add a library root, or start a background scan. Duplicate cleanup protects files inside registered projects, including projects that overlap a library root.
 
 ## Choose and copy files
 
 1. In the library or a collection, select the files you want. Choose **Shortlist**, choose the project, and click **Add to shortlist**. A shortlist records intent. It does not write files.
-2. Select the shortlist entries you want to export. Choose **Copy to folder** and check the destination. For glTF and OBJ files, you can include dependencies and review the proposed folder layout.
+2. Select the shortlist entries you want to export. Choose **Copy to folder** and check the destination. For glTF and OBJ files, you can include dependencies and review the proposed folder layout. To skip the shortlist, select files in the library, choose **Copy** and select the **Project destination**.
 3. Open **History** and expand an export to see the source, original destination and copied fingerprint. **Compare with export** reads both files and checks them separately against the recorded bytes. A receipt alone does not prove the file is still present. If the project copy has changed, review those edits before copying again. Comparison never writes either file.
 4. In **Review exported files**, choose the paths to include and open **Credits**. The list shows the latest export for each path. It can include files since moved, removed or edited. Verify the selection and review unresolved licenses before saving. Credits use the current library records.
 

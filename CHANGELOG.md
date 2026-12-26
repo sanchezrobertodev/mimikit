@@ -5,6 +5,29 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.0.1] - 2026-12-25
+
+### Added
+
+- Open the offline **First export** guide from the welcome screen or **Settings → Help**. Follow the steps to copy
+  a model with its texture and credits, then check the project copy. Help also links to a sample crate and GitHub feedback forms.
+- Open **Tags** from the sidebar, **Manage tags** in the command palette or **More filters** to see asset counts,
+  rename, merge or delete tags, and undo changes. Review similar names such as `coin` and `coins` before merging.
+  Smart collections and pending suggestions follow renamed tags.
+- Organize tags into groups, choose their order and browse them in **More filters**. Search for `#biome:` to find
+  assets with any tag in the Biome group.
+- Choose which animation to play when viewing a 3D model with multiple animations in full screen.
+
+### Changed
+
+- On the first upgrade from 1.0.0, Mimikit saves a recovery copy before updating the library for tag groups.
+  Keep that copy if you need to return to 1.0.0. The older app cannot open the upgraded library.
+
+### Fixed
+
+- Smart collections keep matching when a tag is renamed to a name with spaces, such as `#"gold coin"`.
+- Undo restores a deleted tag group and its assignments even if another group has taken its name.
+
 ## [1.0.0] - 2026-12-13
 
 ### Changed

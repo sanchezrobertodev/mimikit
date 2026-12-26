@@ -1,8 +1,8 @@
 {
   "title": "Te damos la bienvenida a Mimikit",
-  "intro": "Elige una carpeta de recursos de tu juego: Mimikit indexa cada sprite, sonido, modelo, fuente y video que contiene, y sigue atento a los cambios.",
+  "intro": "Elige una carpeta para explorar tus sprites, sonidos y modelos. Mimikit actualiza la biblioteca cuando cambian los archivos.",
   "importFolder": "Importar una carpeta",
-  "readOnly": "Puedes agregar más carpetas después. Mimikit solo las lee: tus archivos nunca se modifican.",
+  "readOnly": "Al importar, los archivos se quedan donde están y no se modifican.",
   "tips": "Consejos",
   "drag": {
     "title": "Arrastra a tu motor",

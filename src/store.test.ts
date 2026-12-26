@@ -37,6 +37,7 @@ beforeEach(async () => {
     listAssets: async () => ({ assets, seq: 0 }),
     listCollections: async () => [{ id: 7, name: "Loot", assetIds: [...members], rule: null }],
     listNotes: async () => ({}),
+    tagGroups: async () => [],
     setFavorite: async (ids: number[], favorite: boolean) => {
       writes.push(ids);
       assets = assets.map((a) => (ids.includes(a.id) ? { ...a, favorite } : a));
@@ -51,6 +52,23 @@ beforeEach(async () => {
   });
   state().dismissToast();
   await state().reload();
+});
+
+test("first import tip waits for a successful import and doesn't repeat on a second folder", async () => {
+  api.pickFolder = async () => null;
+  await state().importFolder();
+  assert.equal(state().firstImportRoot, null);
+  api.pickFolder = async () => "Sprites";
+  api.addRoot = async (path: string) => ({ id: state().roots.length + 1, path });
+  await state().importFolder();
+  assert.equal(state().firstImportRoot, 1);
+  assert.equal(state().toast, null);
+  assert.equal(state().modal, null);
+  api.pickFolder = async () => "Models";
+  await state().importFolder();
+  assert.equal(state().firstImportRoot, null);
+  assert.equal(state().toast, null);
+  useStore.setState({ scanning: {}, folder: null });
 });
 
 test("reload keeps only selections and cached data still in the library", async () => {

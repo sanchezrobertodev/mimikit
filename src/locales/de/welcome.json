@@ -1,8 +1,8 @@
 {
   "title": "Willkommen bei Mimikit",
-  "intro": "Gib Mimikit einen Ordner mit Game-Assets, und es indexiert jedes Sprite, jeden Sound, jedes Modell, jede Schrift und jedes Video darin – und achtet danach auf Änderungen.",
+  "intro": "Wähle einen Ordner mit Sprites, Sounds und Modellen. Mimikit hält deine Bibliothek bei Änderungen auf dem neuesten Stand.",
   "importFolder": "Ordner importieren",
-  "readOnly": "Du kannst später weitere Ordner hinzufügen. Mimikit liest sie nur: Deine Dateien werden nie verändert.",
+  "readOnly": "Beim Import bleiben deine Dateien unverändert an ihrem Platz.",
   "tips": "Tipps",
   "drag": {
     "title": "In deine Engine ziehen",

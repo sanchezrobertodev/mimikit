@@ -8,6 +8,7 @@
   "clips_other": "{{count}} anim.",
   "wireframe": "Fil de fer",
   "animate": "Animer",
+  "clip": "Animation",
   "autoRotate": "Rotation auto",
   "resetView": "Réinitialiser la vue"
 }

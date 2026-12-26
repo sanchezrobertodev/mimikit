@@ -6,7 +6,8 @@
     "library": "Bibliothek",
     "ai": "KI",
     "data": "Sicherungen und Speicher",
-    "about": "Info"
+    "about": "Info",
+    "help": "Hilfe"
   },
   "appearance": {
     "language": "Sprache",
@@ -129,5 +130,16 @@
     "hint": "<0>{{size}}</0> an Vorschaubildern und Vorschauen, die Mimikit erstellt hat. Deine Asset-Dateien bleiben unberührt.",
     "clearing": "Wird geleert…",
     "clear": "Cache leeren"
+  },
+  "help": {
+    "guide": "Erster Export",
+    "import": "Wähle den Ordner mit dem Modell und seinen Texturen. Wähle das Modell für eine Vorschau aus.",
+    "pack": "Klicke neben „Pakete“ auf + und wähle denselben Ordner. Speichere das Paket und prüfe unter „Lizenz“ die Namensnennung.",
+    "copy": "Klicke mit der rechten Maustaste auf das Modell und wähle „Kopieren“. Wähle ein Ziel, schließe lokale glTF- oder OBJ-Abhängigkeiten ein und prüfe die Markdown-Credits.",
+    "sample": "Anleitung mit Bildern und Beispiel öffnen",
+    "feedback": "Feedback",
+    "privacy": "Die Formulare öffnen sich auf GitHub. Mimikit sendet keine Bibliotheksdaten. Lass private Pfade und Dateinamen in öffentlichen Beiträgen weg.",
+    "bug": "Fehler melden",
+    "feature": "Funktion vorschlagen"
   }
 }

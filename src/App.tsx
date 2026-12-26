@@ -13,10 +13,11 @@ import { FullView } from "./components/FullView";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
 import { InsightsView } from "./components/InsightsView";
+import { TagsView } from "./components/TagsView";
 import { Palette } from "./components/Palette";
 import { SuggestTags } from "./components/SuggestTags";
 import { Peek } from "./components/Peek";
-import { SettingsDialog } from "./components/Settings";
+import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
@@ -170,8 +171,8 @@ export default function App() {
   const ruleScores = lookRules.length ? s.looks : null;
   const [dateRevision, refreshDates] = useState(0);
   const smart = useMemo(
-    () => smartMembers(s.collections, s.assets, s.notes, rulePalettes, ruleScores),
-    [s.collections, s.assets, s.notes, rulePalettes, ruleScores, dateRevision],
+    () => smartMembers(s.collections, s.assets, s.notes, rulePalettes, ruleScores, s.tagGroups),
+    [s.collections, s.assets, s.notes, rulePalettes, ruleScores, s.tagGroups, dateRevision],
   );
   useEffect(() => {
     const expiry = nextSmartExpiry(s.collections, smart);
@@ -195,17 +196,17 @@ export default function App() {
   const navigable = browse || s.view === "collections";
   const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
   const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks };
+  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups };
   const visible = useMemo(
     () => showResults ? visibleAssets(s.assets, scope, navigable ? s.sort : null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks],
+    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
     () => showResults ? visibleAssets(s.assets, { ...scope, kinds: [] }, null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks],
+    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
@@ -367,6 +368,15 @@ export default function App() {
   }, [order, groups, navigable, selection, active, details, peekOn]);
 
   const scanning = Object.keys(s.scanning).length > 0;
+  // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
+  useEffect(() => {
+    if (s.firstImportRoot === null) return;
+    const here = s.view === "library" && s.folder?.rootId === s.firstImportRoot;
+    if (here && !visible.length) return;
+    useStore.setState({ firstImportRoot: null });
+    if (here && visible.length && !useStore.getState().toast) s.showToast(t("store.firstImport"));
+  }, [s.firstImportRoot, s.folder, s.view, visible.length, s.showToast]);
+
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!within || !!meaning;
   // Whether the open folder holds any files itself, before any filter; decides which empty state fits.
   const hasDirectFiles = useMemo(
@@ -399,7 +409,7 @@ export default function App() {
               }}>{t("assetBrowser.clearHidden")}</Button>
             </div>
           )}
-          {(browse || s.view === "home" || s.view === "insights" || s.view === "ai" || s.view === "duplicates") && !s.roots.length && (
+          {(browse || s.view === "home" || s.view === "insights" || s.view === "tags" || s.view === "ai" || s.view === "duplicates") && !s.roots.length && (
             <div className="min-h-0 flex-1">
               <Welcome />
             </div>
@@ -412,6 +422,12 @@ export default function App() {
                   <AssetBrowser assets={order} selected={selection.items} groups={groups} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
+                ) : s.view === "library" && !s.assets.length && !s.roots.some((root) => s.missing[root.id]) ? (
+                  <Empty
+                    title={t("app.empty.noAssetsTitle")}
+                    body={t("app.empty.noAssetsBody")}
+                    action={<Button onClick={() => openSettings("help")}>{t("settings.help.guide")}</Button>}
+                  />
                 ) : s.folder && !s.subfolders && !hasDirectFiles ? (
                   <Empty
                     title={s.folder.path ? t("app.empty.noDirectFilesIn", { name: baseName(s.folder.path) }) : t("app.empty.noDirectFilesHere")}
@@ -440,6 +456,7 @@ export default function App() {
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
           {s.view === "home" && s.roots.length > 0 && <HomeView smart={smart} />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
+          {s.view === "tags" && s.roots.length > 0 && <TagsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
           {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
