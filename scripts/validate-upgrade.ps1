@@ -13,11 +13,8 @@ if ($Worker) {
     if ($identity.Name -ne "$env:COMPUTERNAME\$name" -or $principal.IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)) {
         throw 'Expected a standard test user.'
     }
-    # Start-Process can inherit the runner's environment even when loading another profile.
-    $env:USERPROFILE = [Environment]::GetFolderPath('UserProfile')
-    $env:APPDATA = [Environment]::GetFolderPath('ApplicationData')
-    $env:LOCALAPPDATA = [Environment]::GetFolderPath('LocalApplicationData')
-    if ((Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Unexpected test profile.' }
+    if ([Environment]::GetFolderPath('UserProfile') -ne $env:USERPROFILE -or
+        (Split-Path $env:USERPROFILE -Leaf) -ne $name) { throw 'Unexpected test profile.' }
     $env:TEMP = $env:TMP = Join-Path $env:LOCALAPPDATA 'Temp'
     New-Item -ItemType Directory -Force -Path $env:TEMP | Out-Null
     $env:RUNNER_TEMP = $PWD.Path
@@ -42,8 +39,19 @@ try {
     Copy-Item src-tauri/tauri.conf.json "$work/src-tauri/"
     Copy-Item src-tauri/target/release/mimikit.exe "$work/src-tauri/target/release/"
     $credential = [pscredential]::new(".\$name", $password)
+    # Set these before PowerShell starts. Otherwise Windows can cache the
+    # administrator's AppData paths even after loading the test user's profile.
+    $homeDir = Join-Path (Split-Path $env:USERPROFILE -Parent) $name
+    $environment = @{
+        USERNAME = $name
+        USERPROFILE = $homeDir
+        APPDATA = "$homeDir\AppData\Roaming"
+        LOCALAPPDATA = "$homeDir\AppData\Local"
+        TEMP = $work.FullName
+        TMP = $work.FullName
+    }
     $process = Start-Process -FilePath "$PSHOME/pwsh.exe" -Credential $credential -LoadUserProfile `
-        -Environment @{ GITHUB_ACTIONS = $env:GITHUB_ACTIONS; RUNNER_ENVIRONMENT = $env:RUNNER_ENVIRONMENT } `
+        -Environment $environment `
         -RedirectStandardError "$work/worker.err" `
         -WindowStyle Hidden -WorkingDirectory $work.FullName -Wait -PassThru `
         -ArgumentList '-NoProfile', '-NonInteractive', '-File', 'scripts/validate-upgrade.ps1', '-Worker'
