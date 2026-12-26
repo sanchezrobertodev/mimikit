@@ -177,6 +177,18 @@ In the test WebView set `localStorage.setItem("mimikit.perf", "1")` and reload. 
 
 Record revisions, OS, storage, build flags and fixture scale. For each metric give median and nearest-rank p95 (slowest of ten), plus the raw samples. Separate migration and empty-cache launches from warm reopens. Alternate build order on one machine. Include peak memory, disk use, response bytes, changed rows, lock waits, time to usable grid and time until reconciliation finishes. Mark unmeasured fields explicitly. Exercise manual updates with and without a scan. Keep only generated data, event names, counts and durations. Exclude personal files, paths, profiles and backups.
 
+### Background scans and watcher events
+
+Use a disposable profile with [local timings](#local-app-timings). The native log separates `watch.start` (recursive watcher registration) from `scan` (traversal, reconciliation and metadata). Time the entire group from the first import request to the final scan completion as well. Summing individual durations overcounts overlapping work.
+
+1. Leave one selectable file in the library. Start three imports together on one volume, for example folders with 9,000, 3,000 and 3,000 small files. Select the existing file and check for updates during the first scan. Record selection and update times, native peak memory, query lock waits, scan completion and the number of duplicate passes. Ordinary additions should leave notes, collections and the missing count alone.
+2. Select a queued folder or request a rescan. The current folder finishes first. Explicit requests and the visible folder take priority over queued startup work. A different volume can proceed while the first is busy. The scheduler tests simulate a stalled volume and verify that queued work drains.
+3. During a rescan use [Stop scanning](background-scans/stop.webp) in the folder row. Committed batches remain visible. An interrupted traversal must never sweep unvisited rows or authorize missing-file cleanup. Rescan to completion and compare the final membership with the source. A blocking operating-system call may finish before the worker observes cancellation.
+4. With the app closed, move a 6,000-file subfolder outside the generated root and leave some files behind. Reopen, compare time to usable grid with time to reconciliation and check the missing count. Move the subfolder back. Verify automatic reconnection only for unambiguous matches. Check repeated sizes, identical timestamps and conflicting hashes.
+5. Add a file under a root while its startup scan is reporting progress. Without another manual scan, confirm that the row appears once. A queued watcher overflow needs a follow-up scan. Verify an unchanged rescan skips duplicate work and that a gap in delta sequence numbers still requests a full snapshot.
+
+Before staging, repeat the selection test with optimized builds. Also alternate between two cards on a warm grid during rescans with Updates closed. The Windows debug host showed a higher median time to selection in both scenarios. Record the median and p95 separately for each scenario and investigate any persistent regression before publication.
+
 ### Duplicate checks
 
 Run the [query comparison](../src-tauri/src/performance/plans.rs) with the bundled SQLite library.

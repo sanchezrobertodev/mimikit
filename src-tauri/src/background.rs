@@ -1,0 +1,306 @@
+//! One queue for watcher setup, catch-up scans and subsequent watcher deliveries.
+//! The queue lock never covers filesystem access or database work.
+use crate::{AppState, db::Root, maintenance, timings, watch};
+use notify_debouncer_full::{DebouncedEvent, file_id::FileId};
+use std::collections::{HashMap, HashSet, VecDeque};
+use std::path::Path;
+use std::sync::{
+    Arc,
+    atomic::{AtomicBool, Ordering},
+};
+use tauri::{AppHandle, Emitter, Manager};
+
+const WORKERS: usize = 2;
+type Stop = Arc<AtomicBool>;
+
+fn volume(id: Option<FileId>) -> u64 {
+    match id {
+        Some(FileId::Inode { device_id, .. }) => device_id,
+        Some(FileId::HighRes {
+            volume_serial_number, ..
+        }) => volume_serial_number,
+        Some(FileId::LowRes {
+            volume_serial_number, ..
+        }) => volume_serial_number.into(),
+        None => 0, // Unidentifiable volumes share a conservative fallback lane.
+    }
+}
+
+struct Job {
+    root: Root,
+    volume: Option<u64>,
+    explicit: bool,
+    scan: bool,
+    events: Vec<DebouncedEvent>,
+    stop: Stop,
+}
+
+impl Job {
+    fn new(root: Root, explicit: bool, scan: bool, events: Vec<DebouncedEvent>) -> Self {
+        Self {
+            root,
+            explicit,
+            scan,
+            events,
+            volume: None,
+            stop: Stop::default(),
+        }
+    }
+}
+
+#[derive(Default)]
+pub(crate) struct Queue {
+    pending: VecDeque<Job>,
+    active: HashMap<i64, Stop>,
+    volumes: HashSet<u64>,
+    pub visible: Option<i64>,
+    pub offline: HashSet<i64>,
+    dirty: bool,
+}
+
+impl Queue {
+    pub fn defer_duplicates(&mut self) -> bool {
+        let busy = !self.active.is_empty() || !self.pending.is_empty();
+        self.dirty |= busy;
+        busy
+    }
+
+    fn push(&mut self, mut job: Job) {
+        if let Some(next) = self.pending.iter_mut().find(|p| p.root.id == job.root.id) {
+            next.events.append(&mut job.events);
+            next.scan |= job.scan;
+            next.explicit |= job.explicit;
+            if job.scan {
+                next.stop = job.stop;
+            }
+        } else {
+            self.pending.push_back(job);
+        }
+    }
+
+    fn take(&mut self) -> Option<Job> {
+        if self.active.len() >= WORKERS {
+            return None;
+        }
+        let (index, _) = self
+            .pending
+            .iter()
+            .enumerate()
+            .filter(|(_, j)| {
+                !self.active.contains_key(&j.root.id) && !j.volume.is_some_and(|v| self.volumes.contains(&v))
+            })
+            .max_by_key(|(i, j)| {
+                (
+                    j.explicit,
+                    Some(j.root.id) == self.visible,
+                    !j.events.is_empty(),
+                    std::cmp::Reverse(*i),
+                )
+            })?;
+        let job = self.pending.remove(index)?;
+        self.active.insert(job.root.id, job.stop.clone());
+        Some(job)
+    }
+
+    // Resolve volume IDs on workers, never on the launch thread. Park a conflict
+    // instead of occupying a worker while an unrelated drive could make progress.
+    fn claim(&mut self, mut job: Job, device: u64) -> Option<Job> {
+        job.volume = Some(device);
+        if self.volumes.insert(device) {
+            return Some(job);
+        }
+        self.active.remove(&job.root.id);
+        if let Some(i) = self.pending.iter().position(|j| j.root.id == job.root.id) {
+            let mut newer = self.pending.remove(i).unwrap();
+            job.events.append(&mut newer.events);
+            if newer.scan {
+                job.stop = newer.stop;
+            }
+            job.scan |= newer.scan;
+            job.explicit |= newer.explicit;
+        }
+        self.pending.push_front(job);
+        None
+    }
+
+    fn finish(&mut self, job: &Job, changed: bool) -> (bool, bool) {
+        self.active.remove(&job.root.id);
+        self.volumes.remove(&job.volume.unwrap());
+        self.dirty |= changed;
+        let idle = self.active.is_empty() && self.pending.is_empty();
+        let finished = !self.pending.iter().any(|j| j.root.id == job.root.id);
+        (finished, idle && std::mem::take(&mut self.dirty))
+    }
+
+    pub fn cancel(&self, id: i64) {
+        for job in self.pending.iter().filter(|j| j.root.id == id) {
+            job.stop.store(true, Ordering::Release);
+        }
+        if let Some(stop) = self.active.get(&id) {
+            stop.store(true, Ordering::Release);
+        }
+    }
+
+    pub fn remove(&mut self, id: i64) {
+        self.cancel(id);
+        self.offline.remove(&id);
+        self.pending.retain(|j| j.root.id != id);
+    }
+}
+
+pub fn enqueue(app: &AppHandle, root: Root, explicit: bool, scan: bool, events: Vec<DebouncedEvent>) {
+    let state = app.state::<AppState>();
+    {
+        let mut queue = state.background.lock().unwrap();
+        state.scanning.lock().unwrap().insert(root.id);
+        queue.push(Job::new(root, explicit, scan, events));
+    }
+    dispatch(app);
+}
+
+fn dispatch(app: &AppHandle) {
+    let state = app.state::<AppState>();
+    loop {
+        let Some(job) = state.background.lock().unwrap().take() else {
+            return;
+        };
+        let app = app.clone();
+        tauri::async_runtime::spawn_blocking(move || {
+            let state = app.state::<AppState>();
+            let identity = maintenance::identity(Path::new(&job.root.path));
+            // Let previews use the root even when the traversal has to wait for its volume.
+            if job.scan
+                && job.volume.is_none()
+                && !state.watchers.lock().unwrap().contains_key(&job.root.id)
+                && let Err(e) = app.asset_protocol_scope().allow_directory(&job.root.path, true)
+            {
+                eprintln!("asset scope {}: {e}", job.root.path);
+            }
+            let claimed = state.background.lock().unwrap().claim(job, volume(identity));
+            if let Some(job) = claimed {
+                run(&app, &state, job, identity);
+            }
+            dispatch(&app);
+        });
+    }
+}
+
+fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>) {
+    let id = job.root.id;
+    let current = || crate::with_db(state, |c| crate::db::root(c, id)).is_ok_and(|r| r.path == job.root.path);
+    let mut changed = Vec::new();
+    if current() {
+        if job.scan && !state.watchers.lock().unwrap().contains_key(&id) {
+            let timer = timings::start();
+            crate::activate_root(app, &job.root);
+            timer.finish("watch.start", 1);
+        }
+        if !job.events.is_empty() {
+            match watch::process(app, &job.root, std::mem::take(&mut job.events)) {
+                Ok(ids) => changed = ids,
+                Err(e) => {
+                    eprintln!("watch: {e}");
+                    job.scan = true;
+                }
+            }
+        }
+        if job.scan {
+            crate::run_scan(app, &job.root, identity, &job.stop, &mut changed);
+        }
+    }
+    let notify = {
+        let mut queue = state.background.lock().unwrap();
+        let (finished, notify) = queue.finish(&job, !changed.is_empty() || state.duplicates.needs_retry());
+        if finished {
+            state.scanning.lock().unwrap().remove(&id);
+        }
+        notify
+    };
+    if notify {
+        let metadata =
+            crate::with_db(state, |c| c.execute("DELETE FROM visibility_change", [])).map_or(true, |n| n > 0);
+        let _ = app.emit("assets-changed", metadata);
+    }
+    if !changed.is_empty() {
+        crate::analysis::changed(app, &changed);
+        crate::meaning::changed(app, &changed);
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn job(id: i64) -> Job {
+        Job::new(
+            Root {
+                id,
+                path: id.to_string(),
+                missing: false,
+            },
+            false,
+            true,
+            vec![],
+        )
+    }
+
+    #[test]
+    fn blocked_drive_does_not_occupy_both_workers_and_completion_is_coalesced() {
+        let mut q = Queue::default();
+        for id in 1..=3 {
+            q.push(job(id));
+        }
+        let first = q.take().unwrap();
+        let slow = q.claim(first, 10).unwrap();
+        let second = q.take().unwrap();
+        assert!(q.claim(second, 10).is_none());
+        let other = q.take().unwrap();
+        assert_eq!(other.root.id, 3);
+        let other = q.claim(other, 20).unwrap();
+        assert!(q.defer_duplicates());
+        assert!(q.take().is_none());
+        assert_eq!(q.finish(&other, true), (true, false));
+        assert!(q.take().is_none());
+        assert_eq!(q.finish(&slow, false), (true, false));
+        let last = q.take().unwrap();
+        let last = q.claim(last, 10).unwrap();
+        assert_eq!(q.finish(&last, false), (true, true));
+        assert!(!q.defer_duplicates());
+        assert!(q.take().is_none());
+    }
+
+    #[test]
+    fn explicit_and_visible_folders_go_first_and_cancel_preserves_events() {
+        use notify_debouncer_full::notify::{Event, EventKind};
+        let mut q = Queue::default();
+        for id in 1..=3 {
+            q.push(job(id));
+        }
+        q.visible = Some(2);
+        let mut explicit = job(3);
+        explicit.explicit = true;
+        q.push(explicit);
+        let first = q.take().unwrap();
+        assert_eq!(first.root.id, 3);
+        let first = q.claim(first, 1).unwrap();
+        let second = q.take().unwrap();
+        assert_eq!(second.root.id, 2);
+        assert!(q.claim(second, 1).is_none());
+        let mut event = job(3);
+        event.scan = false;
+        event.events.push(DebouncedEvent::new(
+            Event::new(EventKind::Any),
+            std::time::Instant::now(),
+        ));
+        q.push(event);
+        q.cancel(3);
+        assert!(first.stop.load(Ordering::Acquire));
+        assert_eq!(q.finish(&first, true), (false, false));
+        let visible = q.take().unwrap();
+        assert_eq!(visible.root.id, 2);
+        let replay = q.take().unwrap();
+        assert_eq!(replay.root.id, 3);
+        assert_eq!(replay.events.len(), 1);
+        assert!(q.take().is_none());
+    }
+}

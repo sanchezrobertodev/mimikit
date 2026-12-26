@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Square,
   Settings,
   Sparkles,
   Sun,
@@ -395,9 +396,15 @@ function FolderTree() {
                 <FolderSearch className="size-3.5" />
               </IconButton>
             )}
-            <IconButton label={t("sidebar.folder.rescan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void s.rescan(n.rootId)}>
-              <RefreshCw className="size-3.5" />
-            </IconButton>
+            {scanning !== undefined ? (
+              <IconButton label={t("sidebar.folder.stopScan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void api.cancelScan(n.rootId).catch(s.setError)}>
+                <Square className="size-3.5" />
+              </IconButton>
+            ) : (
+              <IconButton label={t("sidebar.folder.rescan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void s.rescan(n.rootId)}>
+                <RefreshCw className="size-3.5" />
+              </IconButton>
+            )}
             <IconButton label={t("sidebar.folder.remove", { name: n.name })} className="size-6 -outline-offset-2 hover:text-danger" onClick={() => setRemoving({ id: n.rootId, name: n.name })}>
               <X className="size-3.5" />
             </IconButton>

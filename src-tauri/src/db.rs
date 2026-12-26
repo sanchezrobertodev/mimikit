@@ -121,8 +121,17 @@ CREATE TABLE IF NOT EXISTS tag_group_members (
 const SESSION: &str = "
 /* Undo callbacks can outlive a deletion, even when the watcher removes and inserts in one batch.
    Keep new ids above deleted ones for this connection only. No migration of existing libraries. */
-CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER);
-INSERT INTO deleted_ids VALUES (0, 0);
+CREATE TEMP TABLE deleted_ids (asset INTEGER, collection INTEGER, root INTEGER);
+INSERT INTO deleted_ids VALUES (0, 0, 0);
+CREATE TEMP TRIGGER root_deleted AFTER DELETE ON main.roots BEGIN
+  UPDATE deleted_ids SET root = OLD.id WHERE root < OLD.id;
+END;
+/* Only a transition into or out of the library can hide or restore saved metadata. */
+CREATE TEMP TABLE visibility_change (pending INTEGER PRIMARY KEY);
+CREATE TEMP TRIGGER visibility_changed AFTER UPDATE OF missing_path ON main.assets
+WHEN (OLD.missing_path IS NULL) != (NEW.missing_path IS NULL) BEGIN
+  INSERT INTO visibility_change VALUES(1) ON CONFLICT DO NOTHING;
+END;
 CREATE TEMP TRIGGER asset_deleted AFTER DELETE ON main.assets BEGIN
   UPDATE deleted_ids SET asset = OLD.id WHERE asset < OLD.id;
 END;
@@ -273,7 +282,7 @@ pub fn open_memory() -> Connection {
 pub struct Root {
     pub id: i64,
     pub path: String,
-    /// The folder can't be reached right now. Only `list_roots` checks; elsewhere it's false.
+    /// Last completed availability check. Populated by `list_roots`.
     pub missing: bool,
 }
 

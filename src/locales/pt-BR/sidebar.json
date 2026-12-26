@@ -132,6 +132,7 @@
     "scanning": "Escaneando",
     "locate": "Localizar {{name}} (se foi movida)",
     "rescan": "Reescanear {{name}}",
+    "stopScan": "Parar de verificar {{name}}",
     "remove": "Remover {{name}} da biblioteca (os arquivos continuam no disco)"
   },
   "relink": {

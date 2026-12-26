@@ -187,6 +187,11 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   // for the first check, then verify an unchanged rescan skips the IPC call.
   const requests = () => performance.getEntriesByName("mimikit.duplicates.request", "measure").length;
   while (!requests()) await wait();
+  const snapshot = performance.getEntriesByName("mimikit.snapshot.request", "measure")[0];
+  const counts = () => performance.getEntriesByName("mimikit.missing.count", "measure");
+  while (!counts().length) await wait();
+  ensure(counts()[0].startTime >= snapshot.startTime + snapshot.duration, "missing count preceded initial snapshot");
+  const initialCounts = counts().length;
   const before = requests();
   let done;
   const completed = new Promise((resolve) => { done = resolve; });
@@ -200,6 +205,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure((await completed).count === 5, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
+  ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
   await invoke("set_note", { id, note: "before backup" });
   const backup = await invoke("backup_library", { dest: dir });
   await invoke("set_note", { id, note: "after backup" });

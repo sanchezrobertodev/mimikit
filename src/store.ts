@@ -174,7 +174,7 @@ interface State extends Prefs {
   renameCollection: (id: number, name: string) => Promise<boolean>;
   deleteCollection: (id: number) => Promise<void>;
   setInCollection: (collection: number, ids: number[], member: boolean) => Promise<void>;
-  findDuplicates: () => Promise<void>;
+  findDuplicates: (background?: boolean) => Promise<void>;
   ignoreDuplicate: (hash: string) => Promise<void>;
   trashDuplicates: (keep: number, remove: number[]) => Promise<void>;
   loadSheet: (id: number) => Promise<void>;
@@ -509,31 +509,37 @@ export const useStore = create<State>((set, get, store) => {
         .restoreResult()
         .then((r) => r && get().showToast(t("store.restored")), get().setError);
       let pending: ReturnType<typeof setTimeout> | null = null;
-      await api.onAssetsChanged((changed) => {
-        // An unchanged scan must neither start a check nor cancel a pending change.
-        if (!changed) return;
+      let metadata = false;
+      await api.onAssetsChanged((visibilityChanged) => {
+        // A burst can include both ordinary edits and a missing record returning.
+        metadata ||= visibilityChanged;
         duplicateAsk.cancel();
         if (pending) clearTimeout(pending);
         pending = setTimeout(async () => {
           applyIncoming();
-          try {
-            // A previously missing asset can return with notes and collection memberships.
-            const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
-            set({ collections, notes });
-          } catch (e) {
-            get().setError(e);
+          if (metadata) {
+            metadata = false;
+            if (seq >= 0) set((s) => ({ missingVersion: s.missingVersion + 1 }));
+            try {
+              // A previously missing asset can return with notes and collection memberships.
+              const [collections, notes] = await Promise.all([api.listCollections(), api.listNotes()]);
+              set({ collections, notes });
+            } catch (e) {
+              get().setError(e);
+            }
           }
-          await get().findDuplicates();
+          await get().findDuplicates(true);
         }, 150);
       });
       await get().reload();
       // A first run has nothing new to announce: Home's "updated" note starts from this version.
       if (seq >= 0 && !get().roots.length && seenVersion() === null) getVersion().then(markSeen, () => {});
-      void get().findDuplicates();
+      void get().findDuplicates(true);
     },
 
     reload: async () => {
       loading++;
+      const previous = get().missing;
       try {
         const [roots, list, collections, notes, tagGroups] = await Promise.all([api.listRoots(), api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
         seq = list.seq;
@@ -549,9 +555,11 @@ export const useStore = create<State>((set, get, store) => {
         };
         set((s) => ({
           roots,
+          // A startup scan may have finished before onAssetsChanged was registered.
+          missingVersion: s.missingVersion + 1,
           // A backup restore can bring other folders back.
           recentFolders: s.recentFolders.filter((f) => roots.some((r) => r.id === f.rootId)),
-          missing: Object.fromEntries(roots.map((r) => [r.id, r.missing])),
+          missing: Object.fromEntries(roots.map((r) => [r.id, s.missing[r.id] !== previous[r.id] ? s.missing[r.id] : r.missing])),
           assets: list.assets,
           collections,
           tagGroups,
@@ -578,7 +586,9 @@ export const useStore = create<State>((set, get, store) => {
         const root = await api.addRoot(path);
         const folder = { rootId: root.id, path: "" };
         set((s) => ({
-          roots: [...s.roots, root], scanning: { ...s.scanning, [root.id]: 0 }, firstImportRoot: s.roots.length ? null : root.id,
+          roots: [...s.roots, root],
+          scanning: root.id in s.missing || root.id in s.scanning ? s.scanning : { ...s.scanning, [root.id]: 0 },
+          firstImportRoot: s.roots.length ? null : root.id,
           view: "library", folder, ...noSimilar(), ...folderState(folder),
         }));
       } catch (e) {
@@ -589,7 +599,11 @@ export const useStore = create<State>((set, get, store) => {
       const root = get().roots.find((r) => r.id === id);
       if (!(await write(() => api.removeRoot(id)))) return;
       duplicateAsk.cancel();
-      set((s) => ({ folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) }));
+      set((s) => {
+        const scanning = { ...s.scanning };
+        delete scanning[id];
+        return { scanning, folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) };
+      });
       await get().reload();
       void get().findDuplicates();
       if (root) get().showToast(t("store.rootRemoved", { path: root.path }));
@@ -1114,11 +1128,11 @@ export const useStore = create<State>((set, get, store) => {
       );
     },
 
-    findDuplicates: async () => {
+    findDuplicates: async (background = false) => {
       const current = duplicateAsk.start();
       try {
-        const dups = await api.findDuplicates();
-        if (current()) set({ dups });
+        const dups = await api.findDuplicates(background && get().view !== "duplicates");
+        if (current() && dups) set({ dups });
       } catch (e) {
         if (current()) get().setError(e);
       }
