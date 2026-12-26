@@ -225,6 +225,7 @@ pub fn fill_audio(
     root: &Path,
     unread: &[String],
     only: Option<&[i64]>,
+    stop: &std::sync::atomic::AtomicBool,
     mut report: impl FnMut(&Connection, &[i64]),
 ) -> Result<()> {
     let todo: Vec<(i64, String, String, i64, i64)> = {
@@ -245,6 +246,9 @@ pub fn fill_audio(
         .collect();
     let root = root.to_string_lossy();
     for batch in todo.chunks(BATCH) {
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            break;
+        }
         // On a thread of its own at low priority (see low_priority); this one stores, with the lock.
         let infos: Vec<_> = std::thread::scope(|s| {
             s.spawn(|| {
@@ -405,7 +409,16 @@ pub mod tests {
         // Nothing left to do: every audio file has a row, the unreadable one an empty one.
         let db = Mutex::new(conn);
         let mut reported = Vec::new();
-        fill_audio(&db, 1, r, &[], None, |_, ids| reported.extend_from_slice(ids)).unwrap();
+        fill_audio(
+            &db,
+            1,
+            r,
+            &[],
+            None,
+            &std::sync::atomic::AtomicBool::new(false),
+            |_, ids| reported.extend_from_slice(ids),
+        )
+        .unwrap();
         assert!(reported.is_empty());
         let mut conn = db.into_inner().unwrap();
 

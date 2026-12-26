@@ -130,6 +130,7 @@
     "scanning": "Scanning",
     "locate": "Locate {{name}} (if it moved)",
     "rescan": "Rescan {{name}}",
+    "stopScan": "Stop scanning {{name}}",
     "remove": "Remove {{name}} from the library (files stay on disk)"
   },
   "relink": {

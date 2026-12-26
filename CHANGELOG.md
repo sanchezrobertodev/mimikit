@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Changed
 
+- Mimikit prioritizes your selected folder and manual rescans, checks one folder per drive at a time and waits for scans to settle before checking for duplicates. Stop a scan from the sidebar and rescan later to finish indexing.
 - Manual update checks start immediately or join a check in progress. Mimikit shows the last successful check and any cached offer while refreshing. Automatic checks run at most every six hours after a successful check.
 - The sidebar loads a missing-file count. Open Missing files to filter, relink or review selected records across pages. Cleanup keeps protected and unverifiable records, checks a backup and leaves files on disk untouched.
 - Mimikit reuses duplicate results after unchanged scans and rechecks affected file sizes after edits. Removing a duplicate still verifies the files on disk.

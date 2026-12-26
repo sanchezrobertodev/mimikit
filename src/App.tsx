@@ -4,6 +4,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { startAgents } from "./agent/bridge";
 import { observeGrid } from "./lib/timings";
 import { useAppUpdate } from "./appUpdate";
+import { api } from "./api";
 import { AgentAsk } from "./components/Agents";
 import { AiView } from "./components/AiView";
 import { UpdateDialog } from "./components/AppUpdate";
@@ -139,6 +140,10 @@ export default function App() {
   const s = useStore();
 
   useEffect(observeGrid, []);
+  const visibleRoot = s.folder?.rootId ?? null;
+  useEffect(() => {
+    void api.prioritizeRoot(visibleRoot).catch(useStore.getState().setError);
+  }, [visibleRoot]);
   useEffect(() => {
     void useAppUpdate.getState().init(s.checkUpdates);
   }, [s.checkUpdates]);

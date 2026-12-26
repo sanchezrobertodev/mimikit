@@ -128,6 +128,7 @@
     "scanning": "正在扫描",
     "locate": "重新定位 {{name}}（如果已移动）",
     "rescan": "重新扫描 {{name}}",
+    "stopScan": "停止扫描 {{name}}",
     "remove": "从资源库中移除 {{name}}（文件仍保留在磁盘上）"
   },
   "relink": {

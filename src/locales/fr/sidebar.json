@@ -130,6 +130,7 @@
     "scanning": "Scan en cours",
     "locate": "Localiser {{name}} (s'il a été déplacé)",
     "rescan": "Rescanner {{name}}",
+    "stopScan": "Arrêter l’analyse de {{name}}",
     "remove": "Retirer {{name}} de la bibliothèque (les fichiers restent sur le disque)"
   },
   "relink": {

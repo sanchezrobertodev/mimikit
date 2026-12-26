@@ -9,14 +9,13 @@ import type { Asset } from "../types";
 import { Button, Modal } from "./ui";
 
 export function MissingFiles() {
-  const collections = useStore((s) => s.collections);
   const version = useStore((s) => s.missingVersion);
   const [count, setCount] = useState(0);
   useEffect(() => {
     let live = true;
     api.missingCount().then((n) => { if (live) setCount(n); }, useStore.getState().setError);
     return () => { live = false; };
-  }, [collections, version]);
+  }, [version]);
   if (!count) return null;
   return (
     <button type="button" className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-2 text-warn-fg hover:bg-active"

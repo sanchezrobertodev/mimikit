@@ -176,6 +176,11 @@ function GroupList({ groups, sel }: { groups: Group[]; sel: number }) {
 export const DuplicatesView = memo(function DuplicatesView({ visible, scopeAssets }: { visible: Asset[]; scopeAssets: Asset[] }) {
   const assets = useStore((s) => s.assets);
   const dups = useStore((s) => s.dups);
+  // Opening this view is an explicit request, even if the automatic check
+  // is waiting for other folders to finish scanning.
+  useEffect(() => {
+    if (dups === null) void useStore.getState().findDuplicates();
+  }, [dups]);
   const dupSel = useStore((s) => s.dupSel);
   const collections = useStore((s) => s.collections);
   const ignoreDuplicate = useStore((s) => s.ignoreDuplicate);

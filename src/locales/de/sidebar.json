@@ -130,6 +130,7 @@
     "scanning": "Wird gescannt",
     "locate": "Neuen Ort für {{name}} wählen (falls verschoben)",
     "rescan": "{{name}} neu scannen",
+    "stopScan": "Scan von {{name}} stoppen",
     "remove": "{{name}} aus der Bibliothek entfernen (Dateien bleiben auf der Festplatte)"
   },
   "relink": {
