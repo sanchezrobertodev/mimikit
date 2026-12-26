@@ -131,10 +131,27 @@ const halfWidth = (s: string) => s.replace(FULL_WIDTH, (c) => String.fromCharCod
 /** How a tag group is written in search: `#sound-fx:` for "Sound FX". The backend's `group_word` keeps these unique. */
 export const groupWord = (name: string) => halfWidth(name).toLowerCase().trim().replace(/\s+/g, "-");
 
+/** Keep generated searches in sync with tag_word in db.rs. Quoted tags are never group operators. */
+export const tagWord = (tag: string) =>
+  "#" + (/\s|^"|:$|[：＃＞＜＝]/u.test(tag) ? JSON.stringify(tag) : tag);
+
+/** Only a complete quoted tag consumes spaces. Leave ordinary words and partial input alone. */
+export const searchWords = (q: string) => q.match(/[#＃]"(?:\\.|[^"\\])*"(?=\s|$)|\S+/gu) ?? [];
+
 /** `groups` turns `#style:` into the Style group's tags; without them (or naming no group) it's a tag prefix like any. */
 export function parseQuery(q: string, groups?: TagGroup[]): Query {
   const out: Query = { types: null, folder: null, tags: [], anyOf: [], minBytes: 0, maxBytes: Infinity, minMs: null, maxMs: null, minRating: 0, maxRating: 5, notes: [], colors: [], looks: [], text: [] };
-  for (const t of halfWidth(q).toLowerCase().split(/\s+/).filter(Boolean)) {
+  for (const word of searchWords(q)) {
+    if (/^[#＃]"/.test(word) && word.endsWith('"')) {
+      try {
+        const tag: string = JSON.parse(word.slice(1));
+        if (tag) out.tags.push(tag.toLowerCase());
+        continue;
+      } catch {
+        // A mistyped escape is still searchable as literal text.
+      }
+    }
+    const t = halfWidth(word).toLowerCase();
     if (t.startsWith("type:")) {
       const s = t.slice(5);
       if (!s) continue;

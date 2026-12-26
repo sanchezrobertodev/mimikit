@@ -39,4 +39,6 @@ const collections = [rule("#coin type:image"), rule("#coins"), rule("", ["coin"]
 assert.equal(rulesNaming(collections, ["coin"]), 3);
 assert.equal(rulesNaming(collections, ["coin", "coins"]), 4);
 assert.equal(rulesNaming(collections, ["gold"]), 0);
+assert.equal(rulesNaming([rule('＃"Gold Coin" #loot')], ["gold coin"]), 1);
+assert.equal(rulesNaming([rule('#"gold #coin"')], ["coin"]), 0);
 console.log("tags tests passed");
