@@ -533,6 +533,7 @@ function IgnoredFolders() {
   const save = async (next: string[]) => {
     try {
       setNames(await api.setIgnoredFolders(next));
+      useStore.setState((s) => ({ missingVersion: s.missingVersion + 1 }));
       setChanged(true);
     } catch (e) {
       setError(e);
@@ -728,6 +729,11 @@ function Backups() {
           </div>
         </Row>
       )}
+      <Row label={t("sidebar.missingFiles")} hint={t("sidebar.missingHint")}>
+        <Button size="sm" disabled={busy || !!restoring} onClick={() => useStore.getState().setModal("missing")}>
+          {t("sidebar.reviewFiles")}
+        </Button>
+      </Row>
       <Row label={t("settings.backups.auto")} hint={t("settings.backups.autoHint")}>
         <Button size="sm" onClick={() => void api.backupsFolder().then(api.revealPath).catch(setError)}>
           {t("settings.backups.showFolder")}

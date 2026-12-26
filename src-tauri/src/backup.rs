@@ -67,6 +67,33 @@ pub fn before_upgrade(conn: &Connection, dir: &Path) -> Result<(), String> {
     vacuum_into(conn, &dest)
 }
 
+/// Reserve a unique destination. SQLite accepts an empty file for VACUUM INTO.
+/// Only publish the recovery path after the saved library passes restore checks.
+pub fn before_cleanup(db: &Path, dir: &Path) -> Result<PathBuf, String> {
+    let conn = read_only(db)?;
+    let dest = crate::free_path(dir, &format!("before-cleanup-{}.db", stamp(&conn)?));
+    std::fs::File::create_new(&dest).map_err(crate::err)?;
+    let verify = || {
+        vacuum_into(&conn, &dest)?;
+        check_library(&dest)?;
+        let copy = read_only(&dest)?;
+        if copy
+            .prepare("PRAGMA foreign_key_check")
+            .map_err(crate::err)?
+            .exists([])
+            .map_err(crate::err)?
+        {
+            return Err("Backup failed its integrity check".into());
+        }
+        Ok(())
+    };
+    if let Err(error) = verify() {
+        let _ = std::fs::remove_file(&dest);
+        return Err(error);
+    }
+    Ok(dest)
+}
+
 /// Saves a copy of the library at `db` into `dir`, next to anything already there. Returns the new file.
 pub fn backup_to(db: &Path, dir: &Path) -> Result<PathBuf, String> {
     let conn = read_only(db)?;

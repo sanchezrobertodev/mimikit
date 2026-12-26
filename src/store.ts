@@ -54,8 +54,8 @@ interface State extends Prefs {
   /** The full sidebar opened by hand in a narrow window; not saved. */
   narrowOpen: boolean;
   palette: boolean;
-  /** Open app dialog: keyboard shortcuts (?) or Settings. */
-  modal: "shortcuts" | "settings" | null;
+  modal: "shortcuts" | "settings" | "missing" | null;
+  missingVersion: number;
   toast: Toast | null;
   /** Open collection in the Collections view. */
   colSel: number | null;
@@ -432,6 +432,7 @@ export const useStore = create<State>((set, get, store) => {
     narrowOpen: false,
     palette: false,
     modal: null,
+    missingVersion: 0,
     toast: null,
     sheets: {},
     notes: {},

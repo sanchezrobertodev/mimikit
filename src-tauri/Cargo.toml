@@ -23,7 +23,7 @@ tauri-plugin-updater = "2"
 tauri-plugin-process = "2"
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-rusqlite = { version = "0.40", features = ["bundled", "backup"] }
+rusqlite = { version = "0.40", features = ["bundled", "backup", "functions"] }
 walkdir = "2"
 image = { version = "0.25", default-features = false, features = ["png", "jpeg", "gif", "webp", "bmp", "tga", "tiff", "ico", "exr", "hdr", "qoi"] }
 # DDS textures (thumbs.rs) in BC1–BC7 and uncompressed formats; the image crate's own DDS feature only reads BC1–BC3.

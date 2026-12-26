@@ -35,6 +35,7 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use db::{Asset, Collection, Root};
+use scan::recovery::maintenance;
 
 pub struct AppState {
     pub db: Mutex<Connection>,
@@ -46,6 +47,7 @@ pub struct AppState {
     thumb_permits: tokio::sync::Semaphore,
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
+    maintenance: maintenance::Maintenance,
     /// Number of the last `assets-delta` sent. Only changed with the db lock held, so it matches what's committed.
     seq: AtomicU64,
     data_dir: PathBuf,
@@ -146,13 +148,23 @@ fn run_scan(app: AppHandle, root: Root) {
         };
         // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
         let mut changed = Vec::new();
-        let result = scan::scan_root(&state.db, root.id, Path::new(&root.path), |conn, n, touched| {
+        let path = Path::new(&root.path);
+        let identity = maintenance::identity(path);
+        let result = scan::scan_checked(&state.db, root.id, path, |conn, n, touched| {
             emit_delta(&app, conn, touched);
             changed.extend_from_slice(touched);
             progress(n, false, false);
         });
+        let verified = matches!(result, Ok((Some(_), true))) && identity == maintenance::identity(path);
+        {
+            let mut complete = state.maintenance.complete.lock().unwrap();
+            complete.remove(&root.id);
+            if verified && let Some(identity) = identity {
+                complete.insert(root.id, identity);
+            }
+        }
         state.scanning.lock().unwrap().remove(&root.id);
-        let scanned = result.unwrap_or_else(|e| {
+        let scanned = result.map(|(count, _)| count).unwrap_or_else(|e| {
             eprintln!("scan {}: {e}", root.path);
             Some(0)
         });
@@ -661,14 +673,45 @@ fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     with_db(&state, |conn| packs::remove(conn, id))
 }
 
-#[tauri::command]
-fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
-    timings::query(&state.db, "missing.read", scan::recovery::list).map_err(err)
+#[tauri::command(async)]
+fn missing_count(state: State<'_, AppState>) -> Result<usize, String> {
+    timings::query(&state.db, "missing.count", |c| state.maintenance.count(c)).map_err(err)
+}
+
+#[tauri::command(async)]
+fn missing_page(
+    state: State<'_, AppState>,
+    filter: maintenance::Filter,
+    after: Option<(i64, i64)>,
+) -> Result<maintenance::Page, String> {
+    timings::query(&state.db, "missing.page", |c| maintenance::page(c, filter, after)).map_err(err)
 }
 
 #[tauri::command]
-fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    with_db(&state, |c| scan::recovery::forget(c, id))
+async fn preview_missing(app: AppHandle, selection: maintenance::Selection) -> Result<maintenance::Preview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.maintenance.preview(&state.db, &state.scanning, selection)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command]
+fn cancel_missing(state: State<'_, AppState>, token: String) {
+    state.maintenance.cancel(&token);
+}
+
+#[tauri::command]
+async fn forget_missing(app: AppHandle, token: String) -> Result<maintenance::Outcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state
+            .maintenance
+            .apply(&state.db, &state.scanning, &token, &state.data_dir)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
@@ -1210,7 +1253,8 @@ fn ignored_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
 /// them leave the library on the next rescan.
 #[tauri::command]
 fn set_ignored_folders(state: State<'_, AppState>, names: Vec<String>) -> Result<Vec<String>, String> {
-    let names = db::set_ignored_folders(&state.db.lock().unwrap(), &names)?;
+    let conn = state.db.lock().unwrap();
+    let names = db::set_ignored_folders(&conn, &names)?;
     ignore_folders(&names, &state.data_dir);
     Ok(names)
 }
@@ -1387,6 +1431,7 @@ pub fn run() {
                 ),
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
+                maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
                 duplicates: dupes::Cache::default(),
                 data_dir: data,
@@ -1442,7 +1487,10 @@ pub fn run() {
             create_pack,
             update_pack,
             delete_pack,
-            missing_assets,
+            missing_count,
+            missing_page,
+            preview_missing,
+            cancel_missing,
             relink_asset,
             forget_missing,
             list_notes,

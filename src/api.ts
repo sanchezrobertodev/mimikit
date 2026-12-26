@@ -67,7 +67,13 @@ export interface MissingAsset {
   id: number;
   path: string;
   size: number;
+  protected: boolean;
 }
+
+export type MissingFilter = { root: number | null; query: string; protected: boolean | null };
+export type MissingCursor = [number, number] | null;
+export type MissingPage = { rows: MissingAsset[]; next: MissingCursor; revision: string };
+export type MissingPreview = { token: string; selected: number; eligible: number; protected: number; unavailable: number };
 
 export interface CopyPlan {
   token: string;
@@ -110,8 +116,13 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
-  listMissing: () => timedRequest("missing.request", invoke<MissingAsset[]>("missing_assets")),
-  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  missingCount: () => timedRequest("missing.count", invoke<number>("missing_count")),
+  missingPage: (filter: MissingFilter, after: MissingCursor) =>
+    timedRequest("missing.request", invoke<MissingPage>("missing_page", { filter, after })),
+  previewMissing: (selection: { filter: MissingFilter; revision: string; all: boolean; ids: number[] }) =>
+    invoke<MissingPreview>("preview_missing", { selection }),
+  cancelMissing: (token: string) => invoke<void>("cancel_missing", { token }),
+  forgetMissing: (token: string) => invoke<{ removed: number; backup: string }>("forget_missing", { token }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
   }),

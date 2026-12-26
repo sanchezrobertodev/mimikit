@@ -6,7 +6,7 @@ use std::time::Instant;
 
 mod plans;
 
-fn fixture(conn: &Connection, scale: i64) {
+pub(crate) fn fixture(conn: &Connection, scale: i64) {
     // The first 10 units share a size. Half form one large group, the
     // other half model distinct cached content. All remaining sizes are unique.
     conn.execute_batch(&format!(

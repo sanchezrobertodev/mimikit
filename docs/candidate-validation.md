@@ -183,3 +183,19 @@ The cache belongs to one running library. Closing the app discards the groups an
 A separate check compared the TypeScript decoder's output to all 100,000 original Rust records. An optimized Rust probe timed a single-ID query with the database already open. The original query took 6–10 ms per lookup. Removing the optional `OR` predicate let SQLite use the primary key and reduced the median to 0.009 ms. This affects individual asset requests and small batches, including thumbnail requests. It excludes generating thumbnails.
 
 A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.
+
+### Missing files
+
+Use a disposable profile and generated files. Open **Missing files** from the expanded sidebar or **Settings → Backups and storage**. The example uses 57 missing records, including one rated item.
+
+1. With local timings enabled, check that the closed dialog makes zero `mimikit.missing.request` calls. The sidebar requests a count. Open the dialog. Verify [the first page](missing-files/before.webp) has 50 records, then go forward and back. Test root, path and protection filters and check that changing the filter clears the selection.
+2. Use **Select all matching** across both pages. Review [the preview](missing-files/preview.webp) and press Escape. Confirm no change. Repeat and forget the eligible 56. Verify [the protected record remains](missing-files/after.webp), then relink it to an unedited file. Check the rating and file contents.
+3. To undo the cleanup, open **Settings → Backups and storage**, restore the reported `before-cleanup-*.db` and restart. Restoring replaces the entire library with the saved snapshot. Later edits are outside that snapshot. Source files stay on disk throughout.
+
+Run the large generated case once per fresh process. It measures the first count, repeated count, preview, and verified backup plus atomic deletion. It then restores all 137,000 missing records and checks the source digest. The fixture shares one absent parent directory. Expect more filesystem probes if the missing paths are scattered across existing directories or on slow drives.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib large_missing_cleanup -- --ignored --nocapture
+```
+
+The ordinary maintenance tests exercise failed verification, cancellation, changed selections, unavailable roots, incomplete scans, protected relationships, files returning during deletion and simulated write failure. Never use a personal library to exercise these cases.

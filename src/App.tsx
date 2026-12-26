@@ -21,6 +21,7 @@ import { Peek } from "./components/Peek";
 import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
+import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
@@ -484,6 +485,7 @@ export default function App() {
       {s.suggestFor && <SuggestTags ids={s.suggestFor} />}
       {s.modal === "shortcuts" && <ShortcutsDialog />}
       {s.modal === "settings" && <SettingsDialog />}
+      {s.modal === "missing" && <MissingDialog />}
       <UpdateDialog />
       <AgentAsk />
       <Toast />
