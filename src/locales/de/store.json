@@ -55,5 +55,6 @@
   "tagsMoved_other": "{{count}} Tags nach {{group}} verschoben",
   "tagUngrouped": "{{tag}} aus seiner Gruppe genommen",
   "tagsUngrouped_one": "{{count}} Tag aus seiner Gruppe genommen",
-  "tagsUngrouped_other": "{{count}} Tags aus ihren Gruppen genommen"
+  "tagsUngrouped_other": "{{count}} Tags aus ihren Gruppen genommen",
+  "firstImport": "Wähle ein Asset für die Vorschau aus. Ein Rechtsklick zeigt die Kopieroptionen."
 }

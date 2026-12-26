@@ -55,5 +55,6 @@
   "tagsMoved_other": "Se movieron {{count}} etiquetas a {{group}}",
   "tagUngrouped": "Se quitó {{tag}} de su grupo",
   "tagsUngrouped_one": "Se quitó {{count}} etiqueta de su grupo",
-  "tagsUngrouped_other": "Se quitaron {{count}} etiquetas de sus grupos"
+  "tagsUngrouped_other": "Se quitaron {{count}} etiquetas de sus grupos",
+  "firstImport": "Selecciona un recurso para ver la vista previa. Haz clic derecho para ver las opciones de copia."
 }

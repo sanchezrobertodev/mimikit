@@ -39,5 +39,6 @@
   "tagMoved": "{{tag}} を {{group}} に移動しました",
   "tagsMoved_other": "{{count}}個のタグを {{group}} に移動しました",
   "tagUngrouped": "{{tag}} をグループから外しました",
-  "tagsUngrouped_other": "{{count}}個のタグをグループから外しました"
+  "tagsUngrouped_other": "{{count}}個のタグをグループから外しました",
+  "firstImport": "アセットを選ぶとプレビューが表示されます。右クリックでコピーのオプションを表示できます。"
 }

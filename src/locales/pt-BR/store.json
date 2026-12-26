@@ -71,5 +71,6 @@
   "tagUngrouped": "{{tag}} retirada do grupo",
   "tagsUngrouped_zero": "{{count}} tags retiradas dos grupos",
   "tagsUngrouped_one": "{{count}} tag retirada do grupo",
-  "tagsUngrouped_other": "{{count}} tags retiradas dos grupos"
+  "tagsUngrouped_other": "{{count}} tags retiradas dos grupos",
+  "firstImport": "Selecione um recurso para ver uma prévia. Clique com o botão direito para ver as opções de cópia."
 }

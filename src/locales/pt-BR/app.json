@@ -22,7 +22,9 @@
     "noFavoritesBody": "Pressione {{key}} em qualquer recurso para adicioná-lo aqui.",
     "noMatchesTitle": "Nenhum recurso corresponde a estes filtros",
     "noMatchesBody": "Tente remover um tipo, uma pasta ou um filtro de busca.",
-    "clearFilters": "Limpar busca e filtros"
+    "clearFilters": "Limpar busca e filtros",
+    "noAssetsTitle": "Nenhum arquivo compatível encontrado",
+    "noAssetsBody": "Importe uma pasta com imagens, sons ou modelos. Se faltarem arquivos, confira as pastas ignoradas nas configurações."
   },
   "allShortcuts": "todos os atalhos"
 }

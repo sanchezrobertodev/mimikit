@@ -6,7 +6,8 @@
     "library": "Biblioteca",
     "ai": "IA",
     "data": "Backups e armazenamento",
-    "about": "Sobre"
+    "about": "Sobre",
+    "help": "Ajuda"
   },
   "appearance": {
     "language": "Idioma",
@@ -133,5 +134,16 @@
     "hint": "<0>{{size}}</0> de miniaturas e prévias geradas pelo Mimikit. Seus arquivos de recursos não são alterados.",
     "clearing": "Limpando…",
     "clear": "Limpar cache de miniaturas"
+  },
+  "help": {
+    "guide": "Primeira exportação",
+    "import": "Escolha a pasta com o modelo e as texturas. Selecione o modelo para ver uma prévia.",
+    "pack": "Clique em + ao lado de Pacotes e escolha a mesma pasta. Salve o pacote e confira a atribuição em Licença.",
+    "copy": "Clique com o botão direito no modelo e escolha Copiar. Selecione o destino, inclua as dependências locais de glTF ou OBJ e confira os créditos em Markdown.",
+    "sample": "Ver guia ilustrado e exemplo",
+    "feedback": "Feedback",
+    "privacy": "Os formulários abrem no GitHub. O Mimikit não envia dados da biblioteca. Evite incluir caminhos e nomes de arquivos privados em relatos públicos.",
+    "bug": "Relatar um problema",
+    "feature": "Sugerir um recurso"
   }
 }

@@ -26,7 +26,7 @@
   "projectHint": "Salve um destino para Copiar para pasta. O Mimikit protege os arquivos na limpeza de duplicatas sem adicionar a pasta à biblioteca.",
   "forgetProject": "Desvincular {{name}} (manter arquivos e registros)",
   "exportHistory": "Exportações para esta pasta",
-  "emptyHistory": "Nenhuma exportação registrada para este destino.",
+  "emptyHistory": "Nenhuma exportação ainda. Selecione um recurso na biblioteca, escolha Copiar e selecione este projeto como destino.",
   "projectGuard": "Uma cópia está em um projeto registrado. Mantenha-a para proteger os arquivos.",
   "projectDestination": "Destino do projeto",
   "packLicense": "Licença · {{name}}",

@@ -1298,6 +1298,12 @@ fn open_link(app: AppHandle, link: String) -> Result<(), String> {
     let url = match link.as_str() {
         "releases" => "https://github.com/sanchezrobertodev/mimikit/releases",
         "source" => "https://github.com/sanchezrobertodev/mimikit",
+        // Keep this guide and its downloadable sample on the same reviewed revision.
+        "first-export" => {
+            "https://github.com/sanchezrobertodev/mimikit/blob/2f8b70050340cd497ee28814b7766d96a370c239/docs/first-export.md"
+        }
+        "bug-report" => "https://github.com/sanchezrobertodev/mimikit/issues/new?template=bug_report.yml",
+        "feature-request" => "https://github.com/sanchezrobertodev/mimikit/issues/new?template=feature_request.yml",
         "ko-fi" => "https://ko-fi.com/sanchezrobertodev",
         "anthropic-keys" => "https://platform.claude.com/settings/keys",
         "vc-redist" => "https://learn.microsoft.com/cpp/windows/latest-supported-vc-redist",

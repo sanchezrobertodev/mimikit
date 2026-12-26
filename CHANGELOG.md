@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Open the first export guide from the welcome screen or Settings → Help. The steps work offline, with optional links to a sample model and GitHub feedback forms.
 - **Tags**, in the sidebar, the palette (**Manage tags**) and **More filters**: every tag with its asset count. Rename
   a tag in place, and merge tags by renaming one to another's name, from the selection, or from **Look like the same
   tag** (`coin` and `coins`, `sound-effect` and `sound_effect`). Delete a tag from every asset. Claude's tags stay

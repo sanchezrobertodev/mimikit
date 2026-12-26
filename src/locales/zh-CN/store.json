@@ -39,5 +39,6 @@
   "tagMoved": "已将 {{tag}} 移到 {{group}}",
   "tagsMoved_other": "已将 {{count}} 个标签移到 {{group}}",
   "tagUngrouped": "已将 {{tag}} 移出分组",
-  "tagsUngrouped_other": "已将 {{count}} 个标签移出分组"
+  "tagsUngrouped_other": "已将 {{count}} 个标签移出分组",
+  "firstImport": "选中资源即可预览。右键点击可查看复制选项。"
 }

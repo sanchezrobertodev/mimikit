@@ -39,6 +39,16 @@ else you add live in Mimikit's own database. Mimikit was called Asset Den until 
 **Try a first export.** [Copy a textured crate into a project](docs/first-export.md) using the sample files.
 Select just the model and let Mimikit find its material and texture, then check the credits.
 
+<details>
+<summary>Where to find help in Mimikit</summary>
+
+Choose **First export guide** on the welcome screen or open **Settings → Help** at any time.
+The three steps work offline. The sample and feedback buttons open GitHub in your browser.
+
+![Settings showing the first export steps, illustrated guide and feedback options](docs/first-export/help.webp)
+
+</details>
+
 ## Contents
 
 - [Features](#features)
