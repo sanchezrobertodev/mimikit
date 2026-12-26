@@ -10,6 +10,8 @@ Confirm that one test ran. The fixture starts with the unversioned v0.16.0 table
 
 ## Automated desktop checks
 
+For the 1.0.1 migration, run the [published 1.0.0 upgrade rehearsal](upgrade-validation.md) separately. The updater tests below build both installers from the checkout, so they cannot catch every difference in a released library.
+
 Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions, disposable signing keys and no release credentials.
 
 For a local run, use a disposable desktop account. Run `npm ci`, `npm run build` and `node scripts/validate-desktop.mjs` from the repository root. On headless Linux use `xvfb-run -a dbus-run-session -- node scripts/validate-desktop.mjs` for the last step. The script rebuilds the debug binary with a unique app identifier and a temporary loopback URL. It leaves the test profile and fixture for inspection. Rebuild normally before using the debug binary again.

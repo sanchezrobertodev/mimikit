@@ -1,8 +1,12 @@
 # Publishing a release
 
 Every release carries all three OSes in one GitHub release and one `latest.json`. Windows is built and signed on a
-Windows PC with `make release`; macOS and Linux are built by the **Release** workflow on GitHub Actions. Each merges its
+Windows PC with `make release`. macOS and Linux are built by the **Release** workflow on GitHub Actions. Each merges its
 entries into the release's `latest.json` instead of replacing it, so they can run in either order.
+
+Before staging 1.0.1, review the [upgrade evidence and installer warnings](upgrade-validation.md).
+The signatures on the update feed authenticate updates to Mimikit. Windows publisher verification and macOS
+Developer ID signing require separate credentials.
 
 1. Bump the version in `src-tauri/tauri.conf.json`, `package.json` and `src-tauri/Cargo.toml`.
 2. Move the Unreleased notes in `CHANGELOG.md` under `## [x.y.z] - date`. That section becomes the release notes and
