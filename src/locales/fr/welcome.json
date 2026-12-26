@@ -1,8 +1,8 @@
 {
   "title": "Bienvenue dans Mimikit",
-  "intro": "Choisissez un dossier de ressources de jeu : Mimikit indexe chaque sprite, son, modèle, police et vidéo qu'il contient, puis suit ses modifications.",
+  "intro": "Choisissez un dossier pour parcourir vos sprites, sons et modèles. Mimikit met la bibliothèque à jour lorsque les fichiers changent.",
   "importFolder": "Importer un dossier",
-  "readOnly": "Vous pourrez ajouter d'autres dossiers plus tard. Mimikit ne fait que les lire : vos fichiers ne sont jamais modifiés.",
+  "readOnly": "L’import laisse vos fichiers à leur emplacement, sans les modifier.",
   "tips": "Astuces",
   "drag": {
     "title": "Glissez vers votre moteur",

@@ -20,7 +20,9 @@
     "noFavoritesBody": "Press {{key}} on any asset to add it here.",
     "noMatchesTitle": "No assets match these filters",
     "noMatchesBody": "Try removing a type, folder or search filter.",
-    "clearFilters": "Clear search and filters"
+    "clearFilters": "Clear search and filters",
+    "noAssetsTitle": "No supported files found",
+    "noAssetsBody": "Try importing a folder with images, sounds or models. Check ignored folders in Settings if you expected files here."
   },
   "allShortcuts": "all shortcuts"
 }

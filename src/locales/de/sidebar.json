@@ -26,7 +26,7 @@
   "projectHint": "Speichere ein Kopierziel. Mimikit schützt dessen Dateien beim Entfernen von Duplikaten, ohne es zur Bibliothek hinzuzufügen.",
   "forgetProject": "{{name}} abmelden (Dateien und Verlauf behalten)",
   "exportHistory": "Exporte in diesen Ordner",
-  "emptyHistory": "Keine Exporte für dieses Ziel erfasst.",
+  "emptyHistory": "Noch keine Exporte. Wähle in der Bibliothek ein Asset, dann „Kopieren“ und dieses Projekt als Ziel.",
   "projectGuard": "Eine Kopie liegt in einem registrierten Projekt. Behalte sie zum Schutz der Projektdateien.",
   "projectDestination": "Projektziel",
   "packLicense": "Lizenz · {{name}}",

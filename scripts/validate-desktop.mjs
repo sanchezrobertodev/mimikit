@@ -162,6 +162,23 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   key("Escape");
   while (document.querySelector('[role="dialog"]')) await wait();
   ensure(document.activeElement === projectsButton, "lost Projects focus");
+  // Returning users can revisit the guide without opening GitHub or changing their selection.
+  const settings = document.querySelector('button[aria-label="Settings"]');
+  settings.focus();
+  settings.click();
+  while (!button("Help")) await wait();
+  button("Help").click();
+  while (!button("Report a bug")) await wait();
+  ensure(document.querySelector('#settings-tab-help[aria-selected="true"]'), "Help page not selected");
+  ensure(document.querySelectorAll("#settings-page ol li").length === 3, "missing export steps");
+  const request = button("Request a feature");
+  request.focus();
+  key("Tab");
+  ensure(document.activeElement === document.querySelector('[role="dialog"] button'), "Tab escaped Help");
+  key("Escape");
+  while (document.querySelector('[role="dialog"]')) await wait();
+  ensure(document.activeElement === settings, "lost Settings focus");
+  ensure(document.querySelector(selector)?.getAttribute("aria-selected") === "true", "Help lost selection");
   await invoke("set_note", { id, note: "before backup" });
   const backup = await invoke("backup_library", { dest: dir });
   await invoke("set_note", { id, note: "after backup" });

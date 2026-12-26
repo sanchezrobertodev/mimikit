@@ -18,7 +18,9 @@
     "noFavoritesBody": "在任意资源上按 {{key}} 即可添加到这里。",
     "noMatchesTitle": "没有符合这些筛选条件的资源",
     "noMatchesBody": "请尝试移除类型、文件夹或搜索筛选。",
-    "clearFilters": "清除搜索和筛选"
+    "clearFilters": "清除搜索和筛选",
+    "noAssetsTitle": "未找到支持的文件",
+    "noAssetsBody": "请导入包含图片、音效或模型的文件夹。如果缺少文件，请在设置中检查忽略的文件夹。"
   },
   "allShortcuts": "所有快捷键"
 }

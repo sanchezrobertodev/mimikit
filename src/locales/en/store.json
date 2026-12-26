@@ -55,5 +55,6 @@
   "notDuplicates": "Marked as not duplicates",
   "trashed": "Moved {{name}} to the Trash. You can restore it from there.",
   "trashedCount_one": "Moved {{count}} copy to the Trash. You can restore it from there.",
-  "trashedCount_other": "Moved {{count}} copies to the Trash. You can restore it from there."
+  "trashedCount_other": "Moved {{count}} copies to the Trash. You can restore it from there.",
+  "firstImport": "Select an asset to preview it. Right-click for copy options."
 }

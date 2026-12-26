@@ -1,6 +1,7 @@
 import clsx from "clsx";
 import { getVersion } from "@tauri-apps/api/app";
 import {
+  BookOpen,
   Check,
   ExternalLink,
   HardDrive,
@@ -214,13 +215,14 @@ function AccentPicker() {
   );
 }
 
-export type SettingsPage = "general" | "appearance" | "library" | "ai" | "data" | "about";
+export type SettingsPage = "general" | "appearance" | "library" | "ai" | "data" | "help" | "about";
 const PAGES: [SettingsPage, LucideIcon][] = [
   ["general", SlidersHorizontal],
   ["appearance", PaletteIcon],
   ["library", LibraryBig],
   ["ai", Sparkles],
   ["data", HardDrive],
+  ["help", BookOpen],
   ["about", Info],
 ];
 /** The pages AI features off hides (Settings › General). */
@@ -324,6 +326,7 @@ export function SettingsDialog() {
             </Section>
           </>
         )}
+        {page === "help" && <Help />}
         {page === "about" && <About />}
       </div>
     </Modal>
@@ -415,6 +418,41 @@ function AiSwitch() {
         </Row>
       )}
     </div>
+  );
+}
+
+function Help() {
+  const steps = [
+    [t("welcome.importFolder"), t("settings.help.import")],
+    [t("sidebar.newPack"), t("settings.help.pack")],
+    [t("collectionsView.copyToFolder"), t("settings.help.copy")],
+  ];
+  return (
+    <>
+      <Section title={t("settings.help.guide")}>
+        <ol className="my-2 flex flex-col gap-4">
+          {steps.map(([title, body], i) => (
+            <li key={title} className="flex gap-3">
+              <span aria-hidden className="grid size-6 shrink-0 place-items-center rounded-full bg-active font-mono text-xs text-accent">{i + 1}</span>
+              <div>
+                <h4 className="font-medium text-fg">{title}</h4>
+                <p className="mt-1 text-xs leading-relaxed text-muted">{body}</p>
+              </div>
+            </li>
+          ))}
+        </ol>
+        <div className="mt-2 mb-3 ml-9">
+          <Link to="first-export">{t("settings.help.sample")}</Link>
+        </div>
+      </Section>
+      <Section title={t("settings.help.feedback")}>
+        <p className="mt-1 mb-3 text-xs leading-relaxed text-muted">{t("settings.help.privacy")}</p>
+        <div className="flex flex-wrap gap-2">
+          <Link to="bug-report">{t("settings.help.bug")}</Link>
+          <Link to="feature-request">{t("settings.help.feature")}</Link>
+        </div>
+      </Section>
+    </>
   );
 }
 

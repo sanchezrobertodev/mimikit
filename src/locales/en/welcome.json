@@ -1,8 +1,8 @@
 {
   "title": "Welcome to Mimikit",
-  "intro": "Point it at a folder of game assets and it indexes every sprite, sound, model, font and video in it, then keeps watching for changes.",
+  "intro": "Choose a folder to browse your sprites, sounds and models. Mimikit keeps the library up to date as files change.",
   "importFolder": "Import a folder",
-  "readOnly": "You can add more folders later. Mimikit only reads them: your files are never changed.",
+  "readOnly": "Importing leaves your files in place and unchanged.",
   "tips": "Tips",
   "drag": {
     "title": "Drag into your engine",

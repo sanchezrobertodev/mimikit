@@ -17,7 +17,7 @@ import { TagsView } from "./components/TagsView";
 import { Palette } from "./components/Palette";
 import { SuggestTags } from "./components/SuggestTags";
 import { Peek } from "./components/Peek";
-import { SettingsDialog } from "./components/Settings";
+import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
@@ -368,6 +368,15 @@ export default function App() {
   }, [order, groups, navigable, selection, active, details, peekOn]);
 
   const scanning = Object.keys(s.scanning).length > 0;
+  // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
+  useEffect(() => {
+    if (s.firstImportRoot === null) return;
+    const here = s.view === "library" && s.folder?.rootId === s.firstImportRoot;
+    if (here && !visible.length) return;
+    useStore.setState({ firstImportRoot: null });
+    if (here && visible.length && !useStore.getState().toast) s.showToast(t("store.firstImport"));
+  }, [s.firstImportRoot, s.folder, s.view, visible.length, s.showToast]);
+
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!within || !!meaning;
   // Whether the open folder holds any files itself, before any filter; decides which empty state fits.
   const hasDirectFiles = useMemo(
@@ -413,6 +422,12 @@ export default function App() {
                   <AssetBrowser assets={order} selected={selection.items} groups={groups} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
+                ) : s.view === "library" && !s.assets.length && !s.roots.some((root) => s.missing[root.id]) ? (
+                  <Empty
+                    title={t("app.empty.noAssetsTitle")}
+                    body={t("app.empty.noAssetsBody")}
+                    action={<Button onClick={() => openSettings("help")}>{t("settings.help.guide")}</Button>}
+                  />
                 ) : s.folder && !s.subfolders && !hasDirectFiles ? (
                   <Empty
                     title={s.folder.path ? t("app.empty.noDirectFilesIn", { name: baseName(s.folder.path) }) : t("app.empty.noDirectFilesHere")}

@@ -6,7 +6,8 @@
     "library": "Library",
     "ai": "AI",
     "data": "Backups and storage",
-    "about": "About"
+    "about": "About",
+    "help": "Help"
   },
   "appearance": {
     "language": "Language",
@@ -129,5 +130,16 @@
     "hint": "<0>{{size}}</0> of thumbnails and previews Mimikit made. Your asset files aren't touched.",
     "clearing": "Clearing…",
     "clear": "Clear thumbnail cache"
+  },
+  "help": {
+    "guide": "First export guide",
+    "import": "Choose the folder that contains the model and its textures. Select the model to preview it.",
+    "pack": "Click + beside Packs and choose the same folder. Save the pack, then use its License button to review attribution.",
+    "copy": "Right-click the model and choose Copy. Pick a destination, include local glTF or OBJ dependencies and check the Markdown credits before copying.",
+    "sample": "View the illustrated guide and sample",
+    "feedback": "Feedback",
+    "privacy": "These forms open on GitHub. Mimikit sends no library data. Leave private paths and file names out of public reports.",
+    "bug": "Report a bug",
+    "feature": "Request a feature"
   }
 }

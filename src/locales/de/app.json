@@ -20,7 +20,9 @@
     "noFavoritesBody": "Drück {{key}} bei einem Asset, um es hier hinzuzufügen.",
     "noMatchesTitle": "Keine Assets passen zu diesen Filtern",
     "noMatchesBody": "Versuch, einen Typ-, Ordner- oder Suchfilter zu entfernen.",
-    "clearFilters": "Suche und Filter zurücksetzen"
+    "clearFilters": "Suche und Filter zurücksetzen",
+    "noAssetsTitle": "Keine unterstützten Dateien gefunden",
+    "noAssetsBody": "Importiere einen Ordner mit Bildern, Sounds oder Modellen. Prüfe in den Einstellungen die ignorierten Ordner, falls Dateien fehlen."
   },
   "allShortcuts": "alle Tastenkürzel"
 }

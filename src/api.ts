@@ -231,7 +231,8 @@ export const api = {
     });
     return typeof picked === "string" ? picked : null;
   },
-  openLink: (link: "releases" | "source" | "ko-fi" | "anthropic-keys" | "vc-redist") => invoke<void>("open_link", { link }),
+  openLink: (link: "releases" | "source" | "first-export" | "bug-report" | "feature-request" | "ko-fi" | "anthropic-keys" | "vc-redist") =>
+    invoke<void>("open_link", { link }),
   /** Whether an Anthropic API key is stored. The key itself never comes to the window. */
   apiKeyStatus: () => invoke<boolean>("api_key_status"),
   setApiKey: (key: string) => invoke<void>("set_api_key", { key }),

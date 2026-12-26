@@ -32,6 +32,8 @@ interface State extends Prefs {
   tagGroups: TagGroup[];
   /** Files indexed so far, per root being scanned. */
   scanning: Record<number, number>;
+  /** Only the first explicit import can prompt for a preview. Never restored at launch. */
+  firstImportRoot: number | null;
   /** Roots whose folder couldn't be read on their last scan. */
   missing: Record<number, boolean>;
   view: ViewName;
@@ -413,6 +415,7 @@ export const useStore = create<State>((set, get, store) => {
     collections: [],
     tagGroups: [],
     scanning: {},
+    firstImportRoot: null,
     missing: {},
     view: prefs.startView,
     kinds: [],
@@ -570,7 +573,10 @@ export const useStore = create<State>((set, get, store) => {
       try {
         const root = await api.addRoot(path);
         const folder = { rootId: root.id, path: "" };
-        set((s) => ({ roots: [...s.roots, root], scanning: { ...s.scanning, [root.id]: 0 }, view: "library", folder, ...noSimilar(), ...folderState(folder) }));
+        set((s) => ({
+          roots: [...s.roots, root], scanning: { ...s.scanning, [root.id]: 0 }, firstImportRoot: s.roots.length ? null : root.id,
+          view: "library", folder, ...noSimilar(), ...folderState(folder),
+        }));
       } catch (e) {
         get().setError(e);
       }

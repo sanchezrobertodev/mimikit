@@ -55,5 +55,6 @@
   "tagsMoved_other": "{{count}} tags déplacés vers {{group}}",
   "tagUngrouped": "{{tag}} retiré de son groupe",
   "tagsUngrouped_one": "{{count}} tag retiré de son groupe",
-  "tagsUngrouped_other": "{{count}} tags retirés de leurs groupes"
+  "tagsUngrouped_other": "{{count}} tags retirés de leurs groupes",
+  "firstImport": "Sélectionnez une ressource pour l’afficher. Un clic droit ouvre les options de copie."
 }
