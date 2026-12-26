@@ -166,6 +166,20 @@ In the test WebView set `localStorage.setItem("mimikit.perf", "1")` and reload. 
 
 Record revisions, OS, storage, build flags and fixture scale. For each metric give median and nearest-rank p95 (slowest of ten), plus the raw samples. Separate migration and empty-cache launches from warm reopens. Alternate build order on one machine. Include peak memory, disk use, response bytes, changed rows, lock waits, time to usable grid and time until reconciliation finishes. Mark unmeasured fields explicitly. Exercise manual updates with and without a scan. Keep only generated data, event names, counts and durations. Exclude personal files, paths, profiles and backups.
 
+### Duplicate checks
+
+Run the [query comparison](../src-tauri/src/performance/plans.rs) with the bundled SQLite library.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib performance::plans::duplicate_plans -- --exact --ignored --nocapture
+```
+
+The 10k and 100k fixtures scatter sizes across the table. The 380k fixture has few size collisions and a partially populated root. Compare the original size query, sequential reads, grouping hashes directly and a temporary test database with a partial index. Check candidate IDs, group order and members against the original query. Each plan reports the median of five reads, with insert time and database size recorded separately. The selected implementation also materializes paths and parses member IDs.
+
+In the ten-process snapshot report, `first_check_ms` starts with an empty group cache and warm SQLite pages. `repeat_check_ms` includes checking for changes and copying the cached groups. Both exclude IPC and rendering. The desktop check verifies an unchanged rescan produces no further duplicate request and that overlapping checks find the same project textures. Keep the independent file verification and project protection checks enabled.
+
+The cache belongs to one running library. Closing the app discards the groups and temporary change table. The next launch can reuse persisted file hashes. No new persistent index or database migration is required.
+
 A separate check compared the TypeScript decoder's output to all 100,000 original Rust records. An optimized Rust probe timed a single-ID query with the database already open. The original query took 6–10 ms per lookup. Removing the optional `OR` predicate let SQLite use the primary key and reduced the median to 0.009 ms. This affects individual asset requests and small batches, including thumbnail requests. It excludes generating thumbnails.
 
 A release build alone does not exercise these workflows. Keep platform results and unresolved data-loss, overwrite or recovery issues visible in the candidate review.

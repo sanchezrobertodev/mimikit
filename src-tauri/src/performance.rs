@@ -4,6 +4,8 @@ use rusqlite::Connection;
 use serde_json::json;
 use std::time::Instant;
 
+mod plans;
+
 fn fixture(conn: &Connection, scale: i64) {
     // The first 10 units share a size. Half form one large group, the
     // other half model distinct cached content. All remaining sizes are unique.
@@ -85,6 +87,14 @@ fn large_library_baseline() {
     drop(conn);
     let conn = db::open(&path).unwrap();
     let mut report = measure(&conn, 1000);
+    let db = std::sync::Mutex::new(conn);
+    let cache = dupes::Cache::default();
+    let (initial, cold) = timed(|| cache.find(&db).unwrap());
+    let (again, hit) = timed(|| cache.find(&db).unwrap());
+    assert_eq!(initial, again);
+    assert_eq!(initial[0].ids.len(), 5000);
+    report["first_check_ms"] = json!(cold);
+    report["repeat_check_ms"] = json!(hit);
     report["db_bytes"] = json!(path.metadata().unwrap().len());
     println!("MIMIKIT_BENCH {report}");
 }

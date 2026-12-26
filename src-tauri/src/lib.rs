@@ -38,6 +38,7 @@ use db::{Asset, Collection, Root};
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    duplicates: dupes::Cache,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
@@ -157,7 +158,7 @@ fn run_scan(app: AppHandle, root: Root) {
         });
         timer.finish("scan", scanned.unwrap_or(0));
         progress(scanned.unwrap_or(0), true, scanned.is_none());
-        let _ = app.emit("assets-changed", root.id);
+        let _ = app.emit("assets-changed", !changed.is_empty() || state.duplicates.needs_retry());
         analysis::changed(&app, &changed);
         meaning::changed(&app, &changed);
     });
@@ -685,6 +686,7 @@ fn relink_asset(
         scan::recovery::relink(&mut conn, id, target, &path, stamp)?;
         emit_delta(&app, &conn, &ids);
     }
+    let _ = app.emit("assets-changed", true);
     analysis::changed(&app, &ids);
     meaning::changed(&app, &ids);
     Ok(())
@@ -819,25 +821,14 @@ fn set_in_collection(state: State<'_, AppState>, collection: i64, ids: Vec<i64>,
 }
 
 #[tauri::command]
-async fn find_duplicates(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<dupes::DupGroup>, String> {
-    // One check hashes at a time: overlapping ones (launch starts one per root) would read the same files again.
-    static HASHING: Mutex<()> = Mutex::new(());
-    // Hashes off the lock and stores in batches, so a big first check doesn't block scans and UI commands.
+async fn find_duplicates(app: AppHandle) -> Result<Vec<dupes::DupGroup>, String> {
     tauri::async_runtime::spawn_blocking(move || {
-        let waiting = timings::start();
-        let _one = HASHING.lock().unwrap_or_else(|e| e.into_inner());
-        waiting.finish("duplicates.queue", 1);
-        let db = &app.state::<AppState>().db;
-        let todo = timings::query(db, "duplicates.candidates", dupes::unhashed)?;
-        let hashing = timings::start();
-        let result = dupes::hash_and_store(db, &todo);
-        hashing.finish("duplicates.hash", todo.len());
-        result
+        let state = app.state::<AppState>();
+        state.duplicates.find(&state.db)
     })
     .await
     .map_err(err)?
-    .map_err(err)?;
-    timings::query(&state.db, "duplicates.groups", dupes::groups).map_err(err)
+    .map_err(err)
 }
 
 /// Dominant colours of every analysed image, for search by colour. Later ones arrive with `image-features` events.
@@ -1397,6 +1388,7 @@ pub fn run() {
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
                 seq: AtomicU64::new(0),
+                duplicates: dupes::Cache::default(),
                 data_dir: data,
                 restored: Mutex::new(restored),
             });
