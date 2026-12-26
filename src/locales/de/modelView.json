@@ -8,6 +8,7 @@
   "clips_other": "{{count}} Anim.",
   "wireframe": "Drahtgitter",
   "animate": "Animieren",
+  "clip": "Animation",
   "autoRotate": "Automatisch drehen",
   "resetView": "Ansicht zurücksetzen"
 }

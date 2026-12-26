@@ -15,6 +15,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 - **Tag groups**: sort tags into groups such as Biome, Style or Character, and reorder them. **More filters** lists
   tags under their groups, and `#biome:` in the search finds assets with any tag in the Biome group (`#sound-fx:` for
   a group named Sound FX).
+- **Pick which animation a 3D model plays**: in full screen, a model with more than one animation has a menu that
+  lists them by name. Until now only the first one could be played.
 - A first-export guide with a sample crate shows how to copy a model with its texture and credits, then check the project copy.
 
 ## [1.0.0] - 2026-12-13

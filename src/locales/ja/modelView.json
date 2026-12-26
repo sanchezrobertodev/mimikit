@@ -5,6 +5,7 @@
   "clips_other": "アニメーション {{count}}",
   "wireframe": "ワイヤーフレーム",
   "animate": "アニメーション",
+  "clip": "アニメーションの選択",
   "autoRotate": "自動回転",
   "resetView": "表示をリセット"
 }
