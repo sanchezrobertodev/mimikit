@@ -1,6 +1,7 @@
 // Uses the real app ID, installer and WebView2 profile. Only run in the
 // disposable Windows job. Never point this at an existing installation.
 import assert from "node:assert/strict";
+import { upgradeBaseline, verifyInstaller } from "./upgrade-baselines.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -18,6 +19,8 @@ assert.equal(process.env.RUNNER_ENVIRONMENT, "github-hosted");
 assert.equal(process.platform, "win32");
 const { identifier, version } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 assert.equal(identifier, "dev.sanchezroberto.assetden");
+const pin = upgradeBaseline(version, process.env.MIMIKIT_RELEASE_REF, process.env.MIMIKIT_LEGACY === "true");
+const { schema, targetSchema } = pin;
 const dir = join(realpathSync(process.env.RUNNER_TEMP), "mimikit-upgrade");
 const profile = join(process.env.APPDATA, identifier);
 const live = join(profile, "asset-den.db");
@@ -143,6 +146,15 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   }
   if (mode === "mutate") {
     await invoke("set_note", { id: receipts.find((r) => r.sourcePath.endsWith("Crate.obj")).sourceId, note: "Changed before restore" });
+    localStorage.setItem("mimikit.perf", "1");
+    await wait(1000);
+  }
+  if (mode === "restore") {
+    localStorage.removeItem("mimikit.perf");
+    await new Promise((resolve) => requestAnimationFrame(() => requestAnimationFrame(resolve)));
+    for (const name of ["snapshot.request", "snapshot.unpack", "grid.first", "grid.selection"]) {
+      ensure(performance.getEntriesByName("mimikit." + name, "measure").length, "Missing timing " + name);
+    }
   }
   return { launch, selection, rescan };
 }
@@ -154,6 +166,7 @@ async function run(exe, mode) {
   const started = Date.now();
   const app = spawn(exe, [], { env: {
     ...process.env,
+    ...(mode === "restore" && { MIMIKIT_PERF_LOG: join(dir, "timings.log") }),
     WEBVIEW2_USER_DATA_FOLDER: webview,
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0 --disable-background-timer-throttling",
   } });
@@ -165,7 +178,7 @@ async function run(exe, mode) {
     while (!page) {
       assert.equal(app.exitCode, null, "App exited before loading");
       if (Date.now() - started > 30000) {
-        throw new Error(`${mode}: no Mimikit page, database=${existsSync(live)}, port file=${existsSync(marker)}, targets=${JSON.stringify(targets)}`);
+        throw new Error(`${mode}: no Mimikit page, database=${existsSync(live)}, port file=${existsSync(marker)}, targets=${targets?.length}`);
       }
       await delay(20, undefined, { signal });
       if (!existsSync(marker)) continue;
@@ -183,7 +196,7 @@ async function run(exe, mode) {
     }
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await once(ws, "open", { signal });
-    const args = { mode, identifier, expected: exe === baseline ? "1.0.0" : version, dir, source, dest, count, started };
+    const args = { mode, identifier, expected: exe === baseline ? pin.version : version, dir, source, dest, count, started };
     ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: {
       expression: `(${exercise})(${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true,
     } }));
@@ -192,7 +205,7 @@ async function run(exe, mode) {
     if (error) throw new Error(error.message);
     const failure = result.exceptionDetails;
     if (failure) throw new Error(failure.exception?.description || failure.exception?.value || failure.text);
-    console.log(mode, result.result.value);
+    if (mode !== "seed") console.log(mode, result.result.value);
     return result.result.value;
   } finally {
     ws?.close();
@@ -206,12 +219,12 @@ async function seed() {
   assert.ok(!existsSync(profile), "Refusing to use an existing library");
   assert.ok(!existsSync(join(process.env.LOCALAPPDATA, identifier)), "Existing WebView profile");
   mkdirSync(dir);
-  const url = "https://github.com/sanchezrobertodev/mimikit/releases/download/v1.0.0/Mimikit_1.0.0_x64-setup.exe";
+  const url = `https://github.com/sanchezrobertodev/mimikit/releases/download/v${pin.version}/Mimikit_${pin.version}_x64-setup.exe`;
   const installer = join(dir, "setup.exe");
   const response = await fetch(url, { signal: AbortSignal.timeout(120000) });
   assert.ok(response.ok, `Download failed: ${response.status}`);
   writeFileSync(installer, new Uint8Array(await response.arrayBuffer()));
-  assert.equal(fileHash(installer), "4672b9cc2a5b62c83c29b7f1ba7c53b6e1be66145d77c110c04770ccee562c2f");
+  verifyInstaller(readFileSync(installer), pin);
   execFileSync(installer, ["/S", "/D=" + join(dir, "v1")], { timeout: 120000 });
 
   mkdirSync(source);
@@ -228,8 +241,8 @@ async function seed() {
   }
   const files = treeHash(source);
   const { backup } = await run(baseline, "seed");
-  const data = metadata(backup, 9);
-  assert.equal(metadata(live, 9), data);
+  const data = metadata(backup, schema);
+  assert.equal(metadata(live, schema), data);
   assert.equal(treeHash(source), files);
   return { backup, original: fileHash(backup), data, files, exports: treeHash(dest) };
 }
@@ -258,38 +271,48 @@ async function compare(seed) {
   }
 
   await run(baseline, "warmup");
-  await measure(baseline, "Published 1.0.0");
-  verify("Baseline", 9);
+  await measure(baseline, "Published " + pin.version);
+  verify("Baseline", schema);
   // Preserve the entire stopped SQLite database, including any WAL. Give
-  // the candidate a fresh copy of the 1.0.0 backup in the same profile.
+  // the candidate a fresh copy of the original backup in the same profile.
   for (const suffix of ["", "-wal", "-shm", "-journal"]) {
     if (existsSync(live + suffix)) renameSync(live + suffix, live + ".baseline" + suffix);
   }
   copyFileSync(seed.backup, live);
   const first = await run(candidate, "upgrade");
-  verify("Upgrade", 10);
-  const recovery = readdirSync(backups).find((file) => file.startsWith("before-upgrade-"));
-  assert.ok(recovery, "Missing pre-upgrade backup");
-  assert.equal(metadata(join(backups, recovery), 9), seed.data);
+  verify("Upgrade", targetSchema);
+  const recovery = existsSync(backups) && readdirSync(backups).find((file) => file.startsWith("before-upgrade-"));
+  if (schema !== targetSchema) {
+    assert.ok(recovery, "Missing pre-upgrade backup");
+    assert.equal(metadata(join(backups, recovery), schema), seed.data);
+  } else {
+    assert.ok(!recovery, "Unexpected migration backup for unchanged schema");
+  }
   await measure(candidate, "Candidate");
-  verify("Restart", 10);
+  verify("Restart", targetSchema);
 
   await run(candidate, "mutate");
-  const changed = metadata(live, 10);
+  const changed = metadata(live, targetSchema);
   assert.notEqual(changed, seed.data, "Restore must undo a real edit");
   const pending = join(profile, "restore.db");
   copyFileSync(seed.backup, pending);
   await run(candidate, "restore");
+  const timings = readFileSync(join(dir, "timings.log"), "utf8").trim().split(/\r?\n/);
+  for (const line of timings) assert.match(line, /^[a-z.]+ elapsed_us=\d+ lock_wait_us=\d+ count=\d+$/);
+  for (const event of ["launch.setup", "roots.check", "snapshot.read", "snapshot.encode", "scan"]) {
+    assert.ok(timings.some((line) => line.startsWith(event + " ")), "Missing timing " + event);
+  }
+  console.log("Verified WebView measures and numeric native timings", timings.length);
   assert.ok(!existsSync(pending));
-  verify("Restore", 10);
+  verify("Restore", targetSchema);
   const previous = readdirSync(backups).find((file) => file.startsWith("before-restore-"));
   assert.ok(previous, "Missing pre-restore backup");
-  assert.equal(metadata(join(backups, previous), 10), changed);
+  assert.equal(metadata(join(backups, previous), targetSchema), changed);
 
   report.push("", "Median / p95. First upgrade to grid separately: " + first.launch + " ms.",
     "", "Matched after upgrade, restart and staged restore (SHA-256):",
     "", "- Metadata: " + seed.data, "- Sources: " + seed.files, "- Exports: " + seed.exports,
-    "- Unmodified 1.0.0 backup: " + seed.original, "");
+    `- Unmodified ${pin.version} backup (schema ${schema} → ${targetSchema}): ` + seed.original, "");
   console.log(report.join("\n"));
   appendFileSync(process.env.GITHUB_STEP_SUMMARY, report.join("\n"));
 }

@@ -34,6 +34,7 @@ try {
         New-Item -ItemType Directory -Path (Join-Path $work $path) | Out-Null
     }
     Copy-Item scripts/validate-upgrade.* "$work/scripts/"
+    Copy-Item scripts/upgrade-baselines.mjs "$work/scripts/"
     Copy-Item -Recurse docs/first-export/harbor-props "$work/docs/first-export/"
     Copy-Item src-tauri/icons/32x32.png "$work/src-tauri/icons/"
     Copy-Item src-tauri/tauri.conf.json "$work/src-tauri/"
@@ -49,6 +50,8 @@ try {
         LOCALAPPDATA = "$homeDir\AppData\Local"
         TEMP = $work.FullName
         TMP = $work.FullName
+        MIMIKIT_RELEASE_REF = $env:MIMIKIT_RELEASE_REF
+        MIMIKIT_LEGACY = $env:MIMIKIT_LEGACY
     }
     $process = Start-Process -FilePath "$PSHOME/pwsh.exe" -Credential $credential -LoadUserProfile `
         -Environment $environment `

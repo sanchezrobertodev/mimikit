@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- Optional local performance timings and a repeatable large-library benchmark. Release checks now exercise the previous published Windows app on each staging PR.
+
 ## [1.0.1] - 2026-12-25
 
 ### Added
