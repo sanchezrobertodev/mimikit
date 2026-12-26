@@ -43,6 +43,7 @@ ui-test:
 	node --experimental-strip-types src/agent/tools.test.ts
 	node --experimental-strip-types src/agent/agent.test.ts
 	node scripts/feed.test.mjs
+	node scripts/upgrade-baselines.test.mjs
 
 test:
 	cargo test $(CARGO_MANIFEST)

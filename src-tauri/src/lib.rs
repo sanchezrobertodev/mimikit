@@ -12,12 +12,15 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+#[cfg(test)]
+mod performance;
 mod projects;
 mod receipts;
 mod rights;
 mod scan;
 mod tagging;
 mod thumbs;
+mod timings;
 mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -126,6 +129,7 @@ fn spawn_scan(app: AppHandle, root: Root) {
 
 /// The scan itself, for a caller that holds the root's scan slot; frees the slot when it's done.
 fn run_scan(app: AppHandle, root: Root) {
+    let timer = timings::start();
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let progress = |count, done, missing| {
@@ -151,6 +155,7 @@ fn run_scan(app: AppHandle, root: Root) {
             eprintln!("scan {}: {e}", root.path);
             Some(0)
         });
+        timer.finish("scan", scanned.unwrap_or(0));
         progress(scanned.unwrap_or(0), true, scanned.is_none());
         let _ = app.emit("assets-changed", root.id);
         analysis::changed(&app, &changed);
@@ -219,11 +224,13 @@ fn ignore_folders(names: &[String], data_dir: &Path) {
 // Off the main thread, and the check below without the db lock: an offline network share can take seconds to answer.
 #[tauri::command(async)]
 fn list_roots(state: State<'_, AppState>) -> Result<Vec<Root>, String> {
-    let mut roots = with_db(&state, db::roots)?;
+    let mut roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
+    let checks = timings::start();
     // A missing root's startup scan ends before the UI listens for scan-progress.
     for r in &mut roots {
         r.missing = !Path::new(&r.path).is_dir();
     }
+    checks.finish("roots.check", roots.len());
     Ok(roots)
 }
 
@@ -356,7 +363,8 @@ struct AssetList {
 // Stream the fields into the response without building a second copy of the
 // library. Deltas and individual assets keep their named fields.
 fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_seq(rows.iter().map(|a| {
+    let encode = timings::start();
+    let result = serializer.collect_seq(rows.iter().map(|a| {
         let audio = [a.duration_ms, a.sample_rate, a.channels, a.bits];
         let tags = (!a.tags.is_empty() || !a.suggested.is_empty()).then_some((&a.tags, &a.suggested));
         (
@@ -377,18 +385,21 @@ fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result
             tags,
             audio.iter().any(Option::is_some).then_some(audio),
         )
-    }))
+    }));
+    encode.finish("snapshot.encode", rows.len());
+    result
 }
 
 // Read the sequence and rows under the same lock, then serialize off the UI thread.
 #[tauri::command(async)]
 fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
-    with_db(&state, |c| {
+    timings::query(&state.db, "snapshot.read", |c| {
         Ok(AssetList {
             seq: state.seq.load(Ordering::SeqCst),
             rows: db::assets(c, None)?,
         })
     })
+    .map_err(err)
 }
 
 /// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
@@ -651,7 +662,7 @@ fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
 
 #[tauri::command]
 fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
-    with_db(&state, scan::recovery::list)
+    timings::query(&state.db, "missing.read", scan::recovery::list).map_err(err)
 }
 
 #[tauri::command]
@@ -813,15 +824,20 @@ async fn find_duplicates(app: AppHandle, state: State<'_, AppState>) -> Result<V
     static HASHING: Mutex<()> = Mutex::new(());
     // Hashes off the lock and stores in batches, so a big first check doesn't block scans and UI commands.
     tauri::async_runtime::spawn_blocking(move || {
+        let waiting = timings::start();
         let _one = HASHING.lock().unwrap_or_else(|e| e.into_inner());
+        waiting.finish("duplicates.queue", 1);
         let db = &app.state::<AppState>().db;
-        let todo = dupes::unhashed(&db.lock().unwrap())?;
-        dupes::hash_and_store(db, &todo)
+        let todo = timings::query(db, "duplicates.candidates", dupes::unhashed)?;
+        let hashing = timings::start();
+        let result = dupes::hash_and_store(db, &todo);
+        hashing.finish("duplicates.hash", todo.len());
+        result
     })
     .await
     .map_err(err)?
     .map_err(err)?;
-    with_db(&state, dupes::groups)
+    timings::query(&state.db, "duplicates.groups", dupes::groups).map_err(err)
 }
 
 /// Dominant colours of every analysed image, for search by colour. Later ones arrive with `image-features` events.
@@ -1333,6 +1349,7 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let launch = timings::start();
     tauri::Builder::default()
         .manage(bridge::Bridge::default())
         .plugin(tauri_plugin_opener::init())
@@ -1340,7 +1357,7 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .setup(|app| {
+        .setup(move |app| {
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
             let thumbs_dir = cache.join("thumbs");
@@ -1397,6 +1414,7 @@ pub fn run() {
             // Batches sent before Mimikit closed are collected now.
             tagging::start(app.handle());
             meaning::resume(app.handle());
+            launch.finish("launch.setup", 1);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![

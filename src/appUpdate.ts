@@ -1,6 +1,7 @@
 import { create } from "zustand";
 import { api, errorText, type AppUpdate, type DownloadProgress } from "./api";
 import { loadPrefs } from "./lib/prefs";
+import { startTiming } from "./lib/timings";
 
 /** Mimikit's own updates (the Tauri updater), separate from the library store. */
 export type AppUpdatePhase = "idle" | "checking" | "upToDate" | "available" | "installing" | "error";
@@ -46,12 +47,15 @@ export const useAppUpdate = create<AppUpdateState>((set, get) => ({
   check: async (opts) => {
     const { phase, supported } = get();
     if (!supported || phase === "checking" || phase === "installing") return;
+    const finish = startTiming(opts?.quiet ? "update.background" : "update.manual");
     set({ phase: "checking", error: null, installFailed: false });
     try {
       const update = await api.checkAppUpdate();
       set({ update, phase: update ? "available" : "upToDate" });
     } catch (e) {
       set({ phase: opts?.quiet ? "idle" : "error", error: errorText(e) });
+    } finally {
+      finish?.(true);
     }
   },
 

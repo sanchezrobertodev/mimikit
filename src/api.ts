@@ -5,6 +5,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
+import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
 import type { AiPrefs } from "./lib/prefs";
@@ -109,7 +110,7 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
-  listMissing: () => invoke<MissingAsset[]>("missing_assets"),
+  listMissing: () => timedRequest("missing.request", invoke<MissingAsset[]>("missing_assets")),
   forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
@@ -121,7 +122,12 @@ export const api = {
   relinkRoot: (id: number, path: string) => invoke<Root>("relink_root", { id, path }),
   rescan: (id: number) => invoke<void>("rescan", { id }),
   /** Every asset, with the number of the last delta it includes. */
-  listAssets: () => invoke<AssetSnapshot>("list_assets").then(unpackAssets),
+  listAssets: () => timedRequest("snapshot.request", invoke<AssetSnapshot>("list_assets")).then((snapshot) => {
+    const finish = startTiming("snapshot.unpack");
+    const list = unpackAssets(snapshot);
+    finish?.();
+    return list;
+  }),
   thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array) =>
@@ -170,7 +176,7 @@ export const api = {
   /** Cuts a sprite sheet's frames into PNGs in `dest` (a multi-frame Aseprite file's own frames, ignoring the grid); existing files are never replaced. */
   exportFrames: (id: number, cols: number, rows: number, skipEmpty: boolean, dest: string) =>
     invoke<{ written: number; failed: string[]; first: string | null }>("export_frames", { id, cols, rows, skipEmpty, dest }),
-  findDuplicates: () => invoke<DupGroup[]>("find_duplicates"),
+  findDuplicates: () => timedRequest("duplicates.request", invoke<DupGroup[]>("find_duplicates")),
   /** Dominant colours of every analysed image; later ones come with onImageFeatures. */
   imageColors: () => invoke<[number, Swatch[]][]>("image_colors"),
   /** Analysed images whose hash is within `maxDistance` bits of `id`'s, closest first. */

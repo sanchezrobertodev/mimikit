@@ -2,6 +2,7 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { startAgents } from "./agent/bridge";
+import { observeGrid } from "./lib/timings";
 import { useAppUpdate } from "./appUpdate";
 import { AgentAsk } from "./components/Agents";
 import { AiView } from "./components/AiView";
@@ -135,6 +136,8 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 
 export default function App() {
   const s = useStore();
+
+  useEffect(observeGrid, []);
 
   useEffect(() => {
     // Agent calls read the library, so the bridge starts once it's loaded.

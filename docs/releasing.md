@@ -4,7 +4,7 @@ Every release carries all three OSes in one GitHub release and one `latest.json`
 Windows PC with `make release`. macOS and Linux are built by the **Release** workflow on GitHub Actions. Each merges its
 entries into the release's `latest.json` instead of replacing it, so they can run in either order.
 
-Before staging 1.0.1, review the [upgrade evidence and installer warnings](upgrade-validation.md).
+Before staging, verify the [published installer pin, upgrade evidence and installer warnings](upgrade-validation.md).
 The signatures on the update feed authenticate updates to Mimikit. Windows publisher verification and macOS
 Developer ID signing require separate credentials.
 

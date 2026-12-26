@@ -10,7 +10,7 @@ Confirm that one test ran. The fixture starts with the unversioned v0.16.0 table
 
 ## Automated desktop checks
 
-For 1.0.1, the `[validate] [packages]` staging PR also runs the [published 1.0.0 upgrade rehearsal](upgrade-validation.md) on a separate Windows runner. The updater tests below build both installers from the checkout, so they cannot catch every difference in a released library.
+Every `[validate] [packages]` staging PR into a release branch schedules seven jobs. Three validate the desktop, three check packages and one runs the [published Windows upgrade rehearsal](upgrade-validation.md). The updater tests below build both installers from the checkout, so they cannot catch every difference in a released library.
 
 Open a PR into a `release/**` branch with a title starting with `[validate]` to run **Validate candidate** on Windows, macOS and Ubuntu. Updates to the branch rerun the checks. The workflow also supports manual runs once available on the default branch. It uses read-only repository permissions, disposable signing keys and no release credentials.
 
@@ -20,7 +20,7 @@ The check selects a card, exports a model to two projects and verifies the files
 
 ## Installed updates on disposable runners
 
-The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice, once with a synthetic 1.0.0 version and once with the candidate version from `tauri.conf.json`. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
+The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice, once with the previous version from the [baseline map](../scripts/upgrade-baselines.mjs) and once with the candidate version from `tauri.conf.json`. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.
 
 The runner installs the NSIS package, copies the app from its DMG or launches the AppImage. The Debian package is installed separately to check that updates remain with the package manager. The other packages must reject an invalid download and accept the signed bundle on retry. The restarted application must show the newer version, retain a test note and report that it is current.
 
@@ -142,6 +142,29 @@ Run two batches of ten grid reloads per build. Start with the baseline, run the 
 | First selected card | 774.3 / 1015.0 | 556.5 / 648.9 |
 
 The JSON response for this fixture went from 46.4 to 26.9 MB. The new response keeps the same sequence number and sends rows in a fixed field order. The frontend restores named assets before applying later deltas. The [shared fixture](../src/lib/asset-snapshot.test.json) checks the Rust encoder and TypeScript decoder together. Keep both in sync if adding an asset field.
+
+## Large-library maintenance baseline
+
+Use the same [fixture](../src-tauri/src/performance.rs) on both revisions. For a release without the harness, copy only the test module and its `#[cfg(test)] mod performance;` declaration into a disposable checkout. Build each optimized library test executable and save its path. Use separate target directories to avoid replacing the first executable.
+
+```sh
+cargo test --release --locked --manifest-path src-tauri/Cargo.toml --lib --no-run
+pwsh -File scripts/bench-snapshot.ps1 -Baseline <first-test-executable> -Candidate <second-test-executable>
+```
+
+Omit `-Candidate` to establish a single baseline. The runner alternates AB and BA for ten fresh processes per build. Save the JSON lines and summary with the PR. The database is generated from sequential IDs at scale 1,000. Two roots contain 215,000 and 28,000 live assets. The second also contains 137,000 missing records, one rated. Cached hashes model one 5,000-member group and 5,000 distinct contents of equal size. The test requires exact group membership, no hashing and no writes during reads. The smaller contract runs in ordinary tests. Keep separate scan tests for metadata preservation, ignored folders, unavailable roots and unreadable subtrees.
+
+The test reopens a newly populated database. It measures queries including row conversion, JSON encoding, payload sizes and the main database file. Peak working set includes fixture generation and is sampled every 50 ms. The test has no competing writers, file traversal, thumbnails or WebView. Use the mixed-file scan fixtures above for storage and the separate 2,000-file rehearsal for installer compatibility.
+
+### Local app timings
+
+Use a disposable profile with generated files. Set `MIMIKIT_PERF_LOG` to a new local file path for one launch. Existing files are never overwritten. Clear the variable afterwards. The native file reports microseconds and counts. Read events separate time waiting for the database mutex from SQL and row conversion. Other events cover app entry to setup completion, directory checks, snapshot encoding, scan completion and duplicate queue and hashing work. A read counts one request. Encoding, scan and hashing count records.
+
+In the test WebView set `localStorage.setItem("mimikit.perf", "1")` and reload. Read `performance.getEntriesByType("measure").filter(m => m.name.startsWith("mimikit."))` for durations in milliseconds. Remove the key and reload to disable. Request times include IPC and response decoding. Unpacking is separate. Grid timing starts at navigation. Selection requires a clicked card to become selected. Grid and update timings allow a frame after the DOM or state change. Use the external launcher for full process time. The hosted rehearsal checks both probes on restore, outside the timed samples.
+
+### Before and after report
+
+Record revisions, OS, storage, build flags and fixture scale. For each metric give median and nearest-rank p95 (slowest of ten), plus the raw samples. Separate migration and empty-cache launches from warm reopens. Alternate build order on one machine. Include peak memory, disk use, response bytes, changed rows, lock waits, time to usable grid and time until reconciliation finishes. Mark unmeasured fields explicitly. Exercise manual updates with and without a scan. Keep only generated data, event names, counts and durations. Exclude personal files, paths, profiles and backups.
 
 A separate check compared the TypeScript decoder's output to all 100,000 original Rust records. An optimized Rust probe timed a single-ID query with the database already open. The original query took 6–10 ms per lookup. Removing the optional `OR` predicate let SQLite use the primary key and reduced the median to 0.009 ms. This affects individual asset requests and small batches, including thumbnail requests. It excludes generating thumbnails.
 
