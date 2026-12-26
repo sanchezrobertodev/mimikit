@@ -66,10 +66,10 @@ Select just the model and let Mimikit find its material and texture, then check 
     timing
   - audio: waveform and playback, plus play-on-hover in the grid (WAV, OGG, MP3, FLAC, M4A/AAC, Opus, and AIFF via a
     WAV copy)
-  - 3D models: orbit, wireframe, triangle counts and the first animation (GLB/glTF, including Draco and KTX2
-    compressed, FBX, OBJ, STL, Collada, 3DS, PLY and MagicaVoxel VOX), with auto-rendered thumbnails. OBJ files load
-    the materials and textures from their `.mtl`, Collada and 3DS files from their folder. Blender files show the
-    preview picture saved in them
+  - 3D models: orbit, wireframe, triangle counts and animations, which you can switch between in full screen
+    (GLB/glTF, including Draco and KTX2 compressed, FBX, OBJ, STL, Collada, 3DS, PLY and MagicaVoxel VOX), with
+    auto-rendered thumbnails. OBJ files load the materials and textures from their `.mtl`, Collada and 3DS files from
+    their folder. Blender files show the preview picture saved in them
   - fonts: a specimen with editable sample text
   - video, with a frame from the video as its grid thumbnail
   - text and data: shaders, Tiled and LDtk maps, TexturePacker sheets, BMFont files, Godot resources and Unity's YAML

@@ -8,6 +8,7 @@
   "clips_other": "{{count}} animaciones",
   "wireframe": "Wireframe",
   "animate": "Animar",
+  "clip": "Animación",
   "autoRotate": "Rotación automática",
   "resetView": "Restablecer vista"
 }
