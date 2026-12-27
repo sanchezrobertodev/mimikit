@@ -11,6 +11,10 @@ const releases = new Map([
     version: "1.0.1", schema: 10, targetSchema: 10,
     sha256: "4fcb6c20583251a237a8766019a92c0727a564eb52cf1b6da17125bb1f821160",
   }],
+  ["1.0.3", {
+    version: "1.0.2", schema: 10, targetSchema: 10,
+    sha256: "00527c30b81a9970edf3d977a6c70aa649cf3828b0686ae8e45eae5d08078d9b",
+  }],
 ]);
 
 export function upgradeBaseline(version, branch = "", legacy = false) {

@@ -8,6 +8,8 @@ import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./li
 import { ancestorKeys } from "./lib/folders";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
+import { rootChecks, startupIds, type Checks } from "./lib/startup";
+import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
 import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
@@ -25,6 +27,10 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  opening: boolean;
+  openingError: string | null;
+  startup: Awaited<ReturnType<typeof api.startupPage>>;
+  checks: Checks;
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
@@ -411,6 +417,10 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    opening: true,
+    openingError: null,
+    startup: null,
+    checks: {},
     roots: [],
     assets: [],
     collections: [],
@@ -459,9 +469,11 @@ export const useStore = create<State>((set, get, store) => {
       await api.onScanProgress((p) =>
         set((s) => {
           const scanning = { ...s.scanning };
-          if (!p.done) return { scanning: { ...scanning, [p.rootId]: p.count } };
-          delete scanning[p.rootId];
-          return { scanning, missing: { ...s.missing, [p.rootId]: p.missing } };
+          if (!p.done || p.status === "pending") scanning[p.rootId] = p.count;
+          else delete scanning[p.rootId];
+          if (!p.done && s.checks[p.rootId]?.status === "pending") return { scanning };
+          return { scanning, checks: { ...s.checks, [p.rootId]: { status: p.status } },
+            missing: { ...s.missing, [p.rootId]: p.missing } };
         }),
       );
       await api.onImageFeatures((colors) => {
@@ -539,14 +551,29 @@ export const useStore = create<State>((set, get, store) => {
 
     reload: async () => {
       loading++;
-      const previous = get().missing;
+      const initial = get().opening;
+      const previous = get().checks;
       try {
-        const [roots, list, collections, notes, tagGroups] = await Promise.all([api.listRoots(), api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
+        // Keep the partial page separate. Searches, totals and agents only ever see
+        // a complete snapshot. Deltas stay queued until that snapshot takes over.
+        const [roots, page] = await Promise.all([api.listRoots(), get().opening
+          ? api.startupPage(startupIds()).catch(() => null) : null]);
+        if (page && get().opening) {
+          set((s) => ({ roots, startup: page, ...rootChecks(roots, previous, s.checks, s.scanning) }));
+        }
+        const [snapshot, collections, notes, tagGroups] = await Promise.all([api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
+        // Don't hand off to a snapshot already known to have missed a change.
+        const list = initial && !deltasAfter(snapshot.seq, incoming) ? await api.listAssets() : snapshot;
+        if (page && list.seq < page.seq) throw Error("Library revision moved backwards");
         seq = list.seq;
-        // Initial load has no selection or caches to reconcile. Only index
-        // IDs when keepOnly actually needs to check one on a later reload.
+        loadFailed = false;
+        // The preview can have one selection. Don't build a full ID index for it.
         let ids: Set<number> | undefined;
         const has = (id: number) => {
+          if (page) {
+            const saved = page.assets.find((a) => a.id === id);
+            return !!saved && list.assets.some((a) => a.id === id && a.path === saved.path && a.rootId === saved.rootId);
+          }
           if (!ids) {
             ids = new Set<number>();
             for (const asset of list.assets) ids.add(asset.id);
@@ -555,11 +582,14 @@ export const useStore = create<State>((set, get, store) => {
         };
         set((s) => ({
           roots,
+          opening: false,
+          openingError: null,
+          startup: null,
           // A startup scan may have finished before onAssetsChanged was registered.
           missingVersion: s.missingVersion + 1,
           // A backup restore can bring other folders back.
           recentFolders: s.recentFolders.filter((f) => roots.some((r) => r.id === f.rootId)),
-          missing: Object.fromEntries(roots.map((r) => [r.id, s.missing[r.id] !== previous[r.id] ? s.missing[r.id] : r.missing])),
+          ...rootChecks(roots, previous, s.checks, s.scanning),
           assets: list.assets,
           collections,
           tagGroups,
@@ -571,12 +601,14 @@ export const useStore = create<State>((set, get, store) => {
         // Keeping a gap would retry the failing load at once, forever. The next delta finds the gap (or no load) and retries.
         incoming = [];
         loadFailed = true;
-        get().setError(e);
+        if (get().opening) set({ startup: null, openingError: errorText(e), selected: new Set(), activeId: null });
+        else get().setError(e);
       } finally {
         loading--;
       }
       // Deltas that arrived during the load, minus the ones it already had.
       applyIncoming();
+      if (initial && seq >= 0 && !loadFailed) startTiming("startup.ready", 0)?.(true);
     },
 
     importFolder: async () => {
@@ -878,7 +910,7 @@ export const useStore = create<State>((set, get, store) => {
             return { selected: new Set(order.slice(lo, hi + 1)) };
           }
         }
-        return { selected: new Set([id]), activeId: id };
+        return { selected: new Set([id]), activeId: id, view: s.startup ? "library" : s.view };
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
     setPeek: (peek) => set((s) => ({ peek: peek && s.activeId !== null, full: peek && s.full })),

@@ -5,6 +5,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Changed
+
+- Large libraries show a selectable page of saved assets while the full catalog loads. Folder indicators
+  distinguish pending checks, online and offline folders, and incomplete scans.
+
 ## [1.0.2] - 2026-12-26
 
 ### Added

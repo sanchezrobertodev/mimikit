@@ -19,6 +19,7 @@ mod projects;
 mod receipts;
 mod rights;
 mod scan;
+mod startup;
 mod tagging;
 mod thumbs;
 mod timings;
@@ -35,6 +36,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use background::Availability;
 use db::{Asset, Collection, Root};
 use scan::recovery::maintenance;
 
@@ -96,6 +98,7 @@ struct ScanProgress {
     root_id: i64,
     count: usize,
     done: bool,
+    status: Availability,
     /// The root folder couldn't be read (an unplugged drive, a renamed folder), so its assets were kept as they were.
     missing: bool,
 }
@@ -134,24 +137,25 @@ fn run_scan(
 ) {
     let timer = timings::start();
     let state = app.state::<AppState>();
-    let progress = |count, done, missing| {
+    let progress = |count, done, status| {
         let _ = app.emit(
             "scan-progress",
             ScanProgress {
                 root_id: root.id,
                 count,
                 done,
-                missing,
+                status,
+                missing: status == Availability::Offline,
             },
         );
     };
     // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
     let path = Path::new(&root.path);
-    progress(0, false, false);
+    progress(0, false, Availability::Pending);
     let result = scan::scan_checked(&state.db, root.id, path, stop, |conn, n, touched| {
         emit_delta(app, conn, touched);
         changed.extend_from_slice(touched);
-        progress(n, false, false);
+        progress(n, false, Availability::Pending);
     });
     let verified = matches!(result, Ok((Some(_), true))) && identity == maintenance::identity(path);
     {
@@ -168,17 +172,12 @@ fn run_scan(
     });
     timer.finish("scan", scanned.unwrap_or(0));
     let mut queue = state.background.lock().unwrap();
-    let missing = if stop.load(Ordering::Acquire) {
-        queue.offline.contains(&root.id)
-    } else if scanned.is_none() {
-        queue.offline.insert(root.id);
-        true
-    } else {
-        queue.offline.remove(&root.id);
-        false
-    };
+    let status = queue.record(
+        root.id,
+        Availability::completed(scanned, verified, stop.load(Ordering::Acquire)),
+    );
     drop(queue);
-    progress(scanned.unwrap_or(0), true, missing);
+    progress(scanned.unwrap_or(0), true, status);
 }
 
 // Register before walking so a change during the scan is queued for replay.
@@ -232,16 +231,27 @@ fn ignore_folders(names: &[String], data_dir: &Path) {
     kind::set_extra_ignored(&[names, own.as_slice()].concat());
 }
 
+#[derive(Serialize)]
+struct ListedRoot {
+    #[serde(flatten)]
+    root: Root,
+    status: Availability,
+}
+
 #[tauri::command(async)]
-fn list_roots(state: State<'_, AppState>) -> Result<Vec<Root>, String> {
-    let mut roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
+fn list_roots(state: State<'_, AppState>) -> Result<Vec<ListedRoot>, String> {
+    let roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
     // Don't probe every mount before returning the saved library. Workers
     // remember completions that arrived before the WebView began listening.
     let queue = state.background.lock().unwrap();
-    for r in &mut roots {
-        r.missing = queue.offline.contains(&r.id);
-    }
-    Ok(roots)
+    Ok(roots
+        .into_iter()
+        .map(|mut root| {
+            let status = queue.availability.get(&root.id).copied().unwrap_or_default();
+            root.missing = status == Availability::Offline;
+            ListedRoot { root, status }
+        })
+        .collect())
 }
 
 /// Checks `path` can be a library folder and returns it tidied. `except` is the root being relinked, which may overlap
@@ -1229,19 +1239,39 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(err)
 }
 
-#[tauri::command]
+// A saved row is not proof that the source is still present. Check on a worker
+// after releasing the database lock, including while a volume is being scanned.
+fn checked_source(a: Asset) -> Result<String, String> {
+    if !scan::matches_stamp(Path::new(&a.path), a.size, a.mtime) {
+        return Err("The source is unavailable or has changed. Reconnect the folder and rescan.".into());
+    }
+    Ok(a.path)
+}
+
+#[tauri::command(async)]
+fn drag_sources(state: State<'_, AppState>, ids: Vec<i64>) -> Result<Vec<String>, String> {
+    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
+    let mut by_id: HashMap<_, _> = files.into_iter().map(|a| (a.id, a)).collect();
+    ids.into_iter()
+        .map(|id| checked_source(by_id.remove(&id).ok_or("Asset no longer available")?))
+        .collect()
+}
+
+#[tauri::command(async)]
 fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    app.opener().reveal_item_in_dir(asset(&state, id)?.path).map_err(err)
+    app.opener()
+        .reveal_item_in_dir(checked_source(asset(&state, id)?)?)
+        .map_err(err)
 }
 
 /// Opens in the default app. Refused for unknown file types, which could be programs or scripts.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_default(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let a = asset(&state, id)?;
     if a.kind == "other" {
         return Err("Mimikit only opens known asset types. Use Show in folder instead.".into());
     }
-    app.opener().open_path(a.path, None::<&str>).map_err(err)
+    app.opener().open_path(checked_source(a)?, None::<&str>).map_err(err)
 }
 
 /// Whether this install can update itself from the feed: Windows x64, macOS (one universal build) and the Linux
@@ -1483,6 +1513,8 @@ pub fn run() {
             check_relink,
             relink_root,
             list_assets,
+            startup::startup_page,
+            drag_sources,
             thumbnail,
             save_thumbnail,
             save_font_sample,

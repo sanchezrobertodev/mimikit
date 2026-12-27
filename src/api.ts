@@ -117,6 +117,12 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  startupPage: async (hints: number[]) => {
+    const page = await timedRequest("startup.page", invoke<{
+      list: AssetSnapshot; counts: Record<number, number>; thumbnails: Record<number, string>;
+    } | null>("startup_page", { hints }));
+    return page && { ...unpackAssets(page.list), counts: page.counts, thumbnails: page.thumbnails };
+  },
   missingCount: () => timedRequest("missing.count", invoke<number>("missing_count")),
   missingPage: (filter: MissingFilter, after: MissingCursor) =>
     timedRequest("missing.request", invoke<MissingPage>("missing_page", { filter, after })),
@@ -323,7 +329,7 @@ export const api = {
     await relaunch();
   },
   /** Copy-mode drag, so dropping onto a folder never moves the original. */
-  drag: (paths: string[], icon: string) => startDrag({ item: paths, icon, mode: "copy" }),
+  drag: async (ids: number[], icon: string) => startDrag({ item: await invoke<string[]>("drag_sources", { ids }), icon, mode: "copy" }),
 };
 
 /**

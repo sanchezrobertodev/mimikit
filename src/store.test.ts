@@ -33,6 +33,7 @@ beforeEach(async () => {
   members = new Set([1]);
   writes = [];
   Object.assign(api, {
+    startupPage: async () => null,
     listRoots: async () => [],
     listAssets: async () => ({ assets, seq: 0 }),
     listCollections: async () => [{ id: 7, name: "Loot", assetIds: [...members], rule: null }],
@@ -182,4 +183,105 @@ test("mixed ratings still restore each previous value", async () => {
   await state().setRating([1, 2], 5);
   await undo();
   assert.deepEqual(assets, initial());
+});
+
+test("a saved page stays separate while a folder stalls and live changes arrive", async () => {
+  let delta: (event: unknown) => void;
+  let progress: (event: unknown) => void;
+  const ready = Promise.withResolvers<void>();
+  const full = Promise.withResolvers<void>();
+  const noop = async () => {};
+  const file = { ...assets[0], rootId: 1, path: "/local/A", size: 1 };
+  const roots = [{ id: 1, status: "pending" }, { id: 2, status: "pending" }];
+  Object.assign(api, {
+    onAssetsDelta: (cb: typeof delta) => { delta = cb; },
+    onScanProgress: (cb: typeof progress) => { progress = cb; },
+    onImageFeatures: noop, onAnalysisStatus: noop, analysisStatus: noop,
+    onMeaningStatus: noop, meaningStatus: noop, onMeaningPreview: noop, meaningWindow: noop,
+    onTaggingStatus: noop, taggingStatus: noop, restoreResult: noop, onAssetsChanged: noop,
+    findDuplicates: noop,
+    listRoots: async () => roots,
+    startupPage: async () => ({ assets: [file], seq: 1, counts: { 1: 1, 2: 30000 } }),
+    listAssets: async () => {
+      ready.resolve();
+      await full.promise;
+      return { assets: [file, assets[1]], seq: 2 };
+    },
+  });
+  useStore.setState({ opening: true, assets: [], view: "home", checks: {} });
+  const init = state().init();
+  await ready.promise;
+  assert.deepEqual(state().assets, []);
+  assert.equal(state().startup.counts[2], 30000);
+  state().select(1);
+  progress!({ rootId: 1, status: "online", done: true, missing: false });
+  delta!({ seq: 2, upserted: [], removed: [1] }); // superseded by snapshot
+  delta!({ seq: 3, upserted: [{ ...file, size: 42 }], removed: [2] });
+  full.resolve();
+  await init;
+  assert.deepEqual(state().assets, [{ ...file, size: 42 }]);
+  assert.equal(state().startup, null);
+  assert.equal(state().activeId, 1);
+  assert.equal(state().view, "library");
+  assert.equal(state().checks[1].status, "online");
+  assert.equal(state().checks[2].status, "pending");
+  progress!({ rootId: 2, status: "offline", done: true, missing: true });
+  assert.equal(state().missing[2], true);
+
+  // Missing revision 4 forces another read. The restored ID names a different source.
+  let calls = 0;
+  useStore.setState({ opening: true, assets: [] });
+  const restored = { ...file, path: "/restored/B" };
+  api.listAssets = async () => {
+    if (++calls === 1) {
+      state().select(1);
+      delta!({ seq: 5, upserted: [], removed: [2] });
+      return { assets: [file], seq: 3 };
+    }
+    return { assets: [restored], seq: 5 };
+  };
+  await state().reload();
+  assert.equal(calls, 2);
+  assert.deepEqual(state().assets, [restored]);
+  assert.equal(state().activeId, null);
+  assert.equal(state().selected.size, 0);
+});
+
+test("a failed initial snapshot never presents the partial library as empty or ready", async () => {
+  useStore.setState({ opening: true, assets: [] });
+  api.startupPage = async () => ({ assets, seq: 1 });
+  api.listAssets = async () => { throw new Error("snapshot failed"); };
+  await state().reload();
+  assert.equal(state().opening, true);
+  assert.match(state().openingError, /snapshot failed/);
+  assert.equal(state().startup, null);
+  api.listAssets = async () => ({ assets, seq: 2 });
+  await state().reload();
+  assert.equal(state().opening, false);
+  assert.equal(state().openingError, null);
+});
+
+test("first-page hints tolerate invalid, duplicated, oversized or inaccessible storage", async () => {
+  const { startupIds, rememberPage } = await vite.ssrLoadModule("/src/lib/startup.ts");
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let value = "";
+  try {
+    Object.defineProperty(globalThis, "localStorage", {
+      configurable: true,
+      value: { getItem: () => value, setItem: (_: string, data: string) => { value = data; } },
+    });
+    const rows = Array.from({ length: 10_000 }, (_, i) => ({ id: i + 1, path: "private" }));
+    rememberPage(rows);
+    assert.deepEqual(JSON.parse(value), rows.slice(0, 96).map((a) => a.id));
+    assert.deepEqual(startupIds(), JSON.parse(value));
+    for (value of ["{", "[]", JSON.stringify(Array(96).fill(1)), "x".repeat(2049)]) {
+      assert.deepEqual(startupIds(), []);
+    }
+    Object.defineProperty(globalThis, "localStorage", { get() { throw Error("blocked"); } });
+    rememberPage(rows);
+    assert.deepEqual(startupIds(), []);
+  } finally {
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
 });

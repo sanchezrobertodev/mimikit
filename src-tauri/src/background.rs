@@ -13,6 +13,27 @@ use tauri::{AppHandle, Emitter, Manager};
 const WORKERS: usize = 2;
 type Stop = Arc<AtomicBool>;
 
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Availability {
+    #[default]
+    Pending,
+    Online,
+    Offline,
+    Incomplete,
+}
+
+impl Availability {
+    pub fn completed(scanned: Option<usize>, verified: bool, stopped: bool) -> Self {
+        match (scanned, verified, stopped) {
+            (_, _, true) => Self::Incomplete,
+            (None, _, _) => Self::Offline,
+            (_, true, _) => Self::Online,
+            _ => Self::Incomplete,
+        }
+    }
+}
+
 fn volume(id: Option<FileId>) -> u64 {
     match id {
         Some(FileId::Inode { device_id, .. }) => device_id,
@@ -54,7 +75,7 @@ pub(crate) struct Queue {
     active: HashMap<i64, Stop>,
     volumes: HashSet<u64>,
     pub visible: Option<i64>,
-    pub offline: HashSet<i64>,
+    pub availability: HashMap<i64, Availability>,
     dirty: bool,
 }
 
@@ -66,6 +87,9 @@ impl Queue {
     }
 
     fn push(&mut self, mut job: Job) {
+        if job.scan {
+            self.availability.insert(job.root.id, Availability::Pending);
+        }
         if let Some(next) = self.pending.iter_mut().find(|p| p.root.id == job.root.id) {
             next.events.append(&mut job.events);
             next.scan |= job.scan;
@@ -143,8 +167,21 @@ impl Queue {
 
     pub fn remove(&mut self, id: i64) {
         self.cancel(id);
-        self.offline.remove(&id);
+        self.availability.remove(&id);
         self.pending.retain(|j| j.root.id != id);
+    }
+
+    pub fn record(&mut self, id: i64, result: Availability) -> Availability {
+        let status = if self.pending.iter().any(|j| j.root.id == id && j.scan) {
+            Availability::Pending
+        } else {
+            result
+        };
+        // Removing a root cancels its worker. Its late completion must not restore it.
+        if let Some(current) = self.availability.get_mut(&id) {
+            *current = status;
+        }
+        status
     }
 }
 
@@ -242,6 +279,24 @@ mod tests {
             true,
             vec![],
         )
+    }
+
+    #[test]
+    fn a_saved_root_is_unverified_until_a_complete_walk() {
+        use Availability::*;
+        let mut q = Queue::default();
+        q.push(job(1));
+        assert_eq!(q.availability[&1], Pending);
+        let _active = q.take().unwrap();
+        assert_eq!(q.record(1, Availability::completed(None, false, false)), Offline);
+        assert_eq!(Availability::completed(Some(3), false, false), Incomplete);
+        assert_eq!(Availability::completed(Some(3), true, true), Incomplete);
+        assert_eq!(q.record(1, Availability::completed(Some(0), true, false)), Online);
+        q.push(job(1));
+        assert_eq!(q.record(1, Online), Pending);
+        q.remove(1);
+        q.record(1, Incomplete);
+        assert!(!q.availability.contains_key(&1));
     }
 
     #[test]
