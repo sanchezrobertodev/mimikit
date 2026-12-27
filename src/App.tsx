@@ -2,7 +2,9 @@ import { getCurrentWindow } from "@tauri-apps/api/window";
 import clsx from "clsx";
 import { useEffect, useMemo, useRef, useState } from "react";
 import { startAgents } from "./agent/bridge";
+import { observeGrid } from "./lib/timings";
 import { useAppUpdate } from "./appUpdate";
+import { api } from "./api";
 import { AgentAsk } from "./components/Agents";
 import { AiView } from "./components/AiView";
 import { UpdateDialog } from "./components/AppUpdate";
@@ -20,6 +22,7 @@ import { Peek } from "./components/Peek";
 import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
+import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
@@ -136,10 +139,18 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 export default function App() {
   const s = useStore();
 
+  useEffect(observeGrid, []);
+  const visibleRoot = s.folder?.rootId ?? null;
+  useEffect(() => {
+    void api.prioritizeRoot(visibleRoot).catch(useStore.getState().setError);
+  }, [visibleRoot]);
+  useEffect(() => {
+    void useAppUpdate.getState().init(s.checkUpdates);
+  }, [s.checkUpdates]);
+
   useEffect(() => {
     // Agent calls read the library, so the bridge starts once it's loaded.
     void useStore.getState().init().then(startAgents);
-    void useAppUpdate.getState().init();
     const off = onSystemThemeChange(() => applyTheme(useStore.getState().theme, useStore.getState().accent));
     // The OS can leave or enter full screen too (macOS's green button), so the window says which it is.
     const win = getCurrentWindow();
@@ -481,6 +492,7 @@ export default function App() {
       {s.suggestFor && <SuggestTags ids={s.suggestFor} />}
       {s.modal === "shortcuts" && <ShortcutsDialog />}
       {s.modal === "settings" && <SettingsDialog />}
+      {s.modal === "missing" && <MissingDialog />}
       <UpdateDialog />
       <AgentAsk />
       <Toast />

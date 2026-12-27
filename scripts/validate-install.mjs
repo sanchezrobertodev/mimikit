@@ -1,6 +1,7 @@
 // Only for disposable GitHub-hosted runners. Installs two test builds, including
 // one through the app's updater. Never use a release key or upload these files.
 import assert from "node:assert/strict";
+import { upgradeBaseline } from "./upgrade-baselines.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
@@ -23,9 +24,9 @@ const identifier = "dev.sanchezroberto.validation." + randomUUID();
 const source = join(tmp, "Library");
 mkdirSync(source);
 copyFileSync("src-tauri/icons/32x32.png", join(source, "Keep.png"));
-const baseline = "1.0.0";
 const tauri = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 const candidate = tauri.version;
+const baseline = upgradeBaseline(candidate).version;
 const route = "/" + randomUUID();
 const report = [];
 let payload;

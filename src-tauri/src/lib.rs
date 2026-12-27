@@ -2,6 +2,7 @@ mod ai;
 mod analysis;
 mod aseprite;
 mod audio;
+mod background;
 mod backup;
 mod blend;
 mod bridge;
@@ -12,12 +13,15 @@ mod kind;
 mod mcp;
 mod meaning;
 mod packs;
+#[cfg(test)]
+mod performance;
 mod projects;
 mod receipts;
 mod rights;
 mod scan;
 mod tagging;
 mod thumbs;
+mod timings;
 mod watch;
 
 use std::collections::{HashMap, HashSet};
@@ -32,9 +36,11 @@ use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
 use db::{Asset, Collection, Root};
+use scan::recovery::maintenance;
 
 pub struct AppState {
     pub db: Mutex<Connection>,
+    duplicates: dupes::Cache,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
     previews_dir: PathBuf,
@@ -42,6 +48,8 @@ pub struct AppState {
     thumb_permits: tokio::sync::Semaphore,
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
+    background: Mutex<background::Queue>,
+    maintenance: maintenance::Maintenance,
     /// Number of the last `assets-delta` sent. Only changed with the db lock held, so it matches what's committed.
     seq: AtomicU64,
     data_dir: PathBuf,
@@ -117,66 +125,74 @@ pub(crate) fn emit_delta(app: &AppHandle, conn: &Connection, touched: &[i64]) {
     }
 }
 
-/// Rescans a root on a worker thread, reporting progress. Skips if that root is already being scanned.
-fn spawn_scan(app: AppHandle, root: Root) {
-    if app.state::<AppState>().scanning.lock().unwrap().insert(root.id) {
-        run_scan(app, root);
-    }
-}
-
-/// The scan itself, for a caller that holds the root's scan slot; frees the slot when it's done.
-fn run_scan(app: AppHandle, root: Root) {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let progress = |count, done, missing| {
-            let _ = app.emit(
-                "scan-progress",
-                ScanProgress {
-                    root_id: root.id,
-                    count,
-                    done,
-                    missing,
-                },
-            );
-        };
-        // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
-        let mut changed = Vec::new();
-        let result = scan::scan_root(&state.db, root.id, Path::new(&root.path), |conn, n, touched| {
-            emit_delta(&app, conn, touched);
-            changed.extend_from_slice(touched);
-            progress(n, false, false);
-        });
-        state.scanning.lock().unwrap().remove(&root.id);
-        let scanned = result.unwrap_or_else(|e| {
-            eprintln!("scan {}: {e}", root.path);
-            Some(0)
-        });
-        progress(scanned.unwrap_or(0), true, scanned.is_none());
-        let _ = app.emit("assets-changed", root.id);
-        analysis::changed(&app, &changed);
-        meaning::changed(&app, &changed);
+fn run_scan(
+    app: &AppHandle,
+    root: &Root,
+    identity: Option<notify_debouncer_full::file_id::FileId>,
+    stop: &std::sync::atomic::AtomicBool,
+    changed: &mut Vec<i64>,
+) {
+    let timer = timings::start();
+    let state = app.state::<AppState>();
+    let progress = |count, done, missing| {
+        let _ = app.emit(
+            "scan-progress",
+            ScanProgress {
+                root_id: root.id,
+                count,
+                done,
+                missing,
+            },
+        );
+    };
+    // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
+    let path = Path::new(&root.path);
+    progress(0, false, false);
+    let result = scan::scan_checked(&state.db, root.id, path, stop, |conn, n, touched| {
+        emit_delta(app, conn, touched);
+        changed.extend_from_slice(touched);
+        progress(n, false, false);
     });
+    let verified = matches!(result, Ok((Some(_), true))) && identity == maintenance::identity(path);
+    {
+        let mut complete = state.maintenance.complete.lock().unwrap();
+        complete.remove(&root.id);
+        if verified && let Some(identity) = identity {
+            complete.insert(root.id, identity);
+        }
+    }
+
+    let scanned = result.map(|(count, _)| count).unwrap_or_else(|e| {
+        eprintln!("scan {}: {e}", root.path);
+        Some(0)
+    });
+    timer.finish("scan", scanned.unwrap_or(0));
+    let mut queue = state.background.lock().unwrap();
+    let missing = if stop.load(Ordering::Acquire) {
+        queue.offline.contains(&root.id)
+    } else if scanned.is_none() {
+        queue.offline.insert(root.id);
+        true
+    } else {
+        queue.offline.remove(&root.id);
+        false
+    };
+    drop(queue);
+    progress(scanned.unwrap_or(0), true, missing);
 }
 
-/// Lets the webview load files under `path`, and watches it for changes.
+// Register before walking so a change during the scan is queued for replay.
 fn activate_root(app: &AppHandle, root: &Root) {
-    if let Err(e) = app.asset_protocol_scope().allow_directory(&root.path, true) {
-        eprintln!("asset scope {}: {e}", root.path);
-    }
-    // Starting a watcher walks the whole tree (file-ID cache), which takes seconds on big folders: do it off-thread.
-    let (app, root) = (app.clone(), root.clone());
-    tauri::async_runtime::spawn_blocking(
-        move || match watch::start(app.clone(), root.id, PathBuf::from(&root.path)) {
-            Ok(w) => {
-                let state = app.state::<AppState>();
-                // The folder may have been removed while the watcher was starting.
-                if with_db(&state, |c| db::root(c, root.id)).is_ok() {
-                    state.watchers.lock().unwrap().insert(root.id, w);
-                }
+    match watch::start(app.clone(), root.id, PathBuf::from(&root.path)) {
+        Ok(w) => {
+            let state = app.state::<AppState>();
+            let conn = state.db.lock().unwrap();
+            if db::root(&conn, root.id).is_ok_and(|r| r.path == root.path) {
+                state.watchers.lock().unwrap().insert(root.id, w);
             }
-            Err(e) => eprintln!("watch {}: {e}", root.path),
-        },
-    );
+        }
+        Err(e) => eprintln!("watch {}: {e}", root.path),
+    }
 }
 
 /// Lowercased on Windows and macOS, where paths are usually case-insensitive.
@@ -216,13 +232,14 @@ fn ignore_folders(names: &[String], data_dir: &Path) {
     kind::set_extra_ignored(&[names, own.as_slice()].concat());
 }
 
-// Off the main thread, and the check below without the db lock: an offline network share can take seconds to answer.
 #[tauri::command(async)]
 fn list_roots(state: State<'_, AppState>) -> Result<Vec<Root>, String> {
-    let mut roots = with_db(&state, db::roots)?;
-    // A missing root's startup scan ends before the UI listens for scan-progress.
+    let mut roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
+    // Don't probe every mount before returning the saved library. Workers
+    // remember completions that arrived before the WebView began listening.
+    let queue = state.background.lock().unwrap();
     for r in &mut roots {
-        r.missing = !Path::new(&r.path).is_dir();
+        r.missing = queue.offline.contains(&r.id);
     }
     Ok(roots)
 }
@@ -238,7 +255,13 @@ fn root_path(state: &AppState, path: &str, except: Option<i64>) -> Result<String
         path,
         [&state.data_dir, state.thumbs_dir.parent().unwrap_or(&state.thumbs_dir)],
     )?;
-    for r in with_db(state, db::roots)? {
+    distinct_root(&state.db.lock().unwrap(), path, except)?;
+    let path = path.trim_end_matches(['/', '\\']).to_string();
+    Ok(if path.ends_with(':') { format!("{path}\\") } else { path })
+}
+
+fn distinct_root(conn: &Connection, path: &str, except: Option<i64>) -> Result<(), String> {
+    for r in db::roots(conn).map_err(err)? {
         if Some(r.id) != except && overlaps(path, &r.path) {
             return Err(format!(
                 "{path} overlaps a folder that's already in the library ({}).",
@@ -246,55 +269,61 @@ fn root_path(state: &AppState, path: &str, except: Option<i64>) -> Result<String
             ));
         }
     }
-    let path = path.trim_end_matches(['/', '\\']).to_string();
-    Ok(if path.ends_with(':') { format!("{path}\\") } else { path }) // keep drive roots valid
+    Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn add_root(app: AppHandle, state: State<'_, AppState>, path: String) -> Result<Root, String> {
     let path = root_path(&state, &path, None)?;
-    let root = with_db(&state, |c| {
-        c.execute("INSERT INTO roots (path) VALUES (?1)", [&path])?;
-        Ok(Root {
-            id: c.last_insert_rowid(),
-            path: path.clone(),
-            missing: false,
-        })
-    })?;
-    activate_root(&app, &root);
-    spawn_scan(app, root.clone());
+    let conn = state.db.lock().unwrap();
+    distinct_root(&conn, &path, None)?;
+    conn.execute(
+        "INSERT INTO roots (id,path) SELECT max(root,coalesce((SELECT max(id) FROM roots),0))+1,?1 FROM deleted_ids",
+        [&path],
+    )
+    .map_err(err)?;
+    let root = Root {
+        id: conn.last_insert_rowid(),
+        path,
+        missing: false,
+    };
+    background::enqueue(&app, root.clone(), true, true, vec![]);
     Ok(root)
 }
 
 /// Forgets a folder. Only the library entry goes; the files are never touched.
-#[tauri::command]
+#[tauri::command(async)]
 fn remove_root(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    state.watchers.lock().unwrap().remove(&id);
-    with_db(&state, |c| {
+    let watcher = with_db(&state, |c| {
         c.execute("DELETE FROM roots WHERE id = ?1", [id])?;
+        state.background.lock().unwrap().remove(id);
+        state.scanning.lock().unwrap().remove(&id);
+        state.maintenance.complete.lock().unwrap().remove(&id);
         // Its assets leave the counts Settings shows, as a scan's would.
         analysis::emit_status(&app, c);
         meaning::emit_status(&app, c);
-        Ok(())
-    })
+        Ok(state.watchers.lock().unwrap().remove(&id))
+    })?;
+    drop(watcher);
+    Ok(())
+}
+
+#[tauri::command(async)]
+fn rescan(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
+    let conn = state.db.lock().unwrap();
+    let root = db::root(&conn, id).map_err(err)?;
+    background::enqueue(&app, root, true, true, vec![]);
+    Ok(())
 }
 
 #[tauri::command]
-fn rescan(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    // Takes the scan slot before reading the path, so a relink can't change it in between. Already scanning: that scan
-    // covers it.
-    if !state.scanning.lock().unwrap().insert(id) {
-        return Ok(());
-    }
-    let root = with_db(&state, |c| db::root(c, id)).inspect_err(|_| {
-        state.scanning.lock().unwrap().remove(&id);
-    })?;
-    // A folder that couldn't be reached at startup has no watcher yet.
-    if !state.watchers.lock().unwrap().contains_key(&id) {
-        activate_root(&app, &root);
-    }
-    run_scan(app, root);
-    Ok(())
+fn prioritize_root(state: State<'_, AppState>, id: Option<i64>) {
+    state.background.lock().unwrap().visible = id;
+}
+
+#[tauri::command]
+fn cancel_scan(state: State<'_, AppState>, id: i64) {
+    state.background.lock().unwrap().cancel(id);
 }
 
 #[derive(Serialize)]
@@ -324,23 +353,22 @@ fn check_relink(state: State<'_, AppState>, id: i64, path: String) -> Result<Rel
 /// rescan then sweeps the files that aren't there.
 #[tauri::command(async)]
 fn relink_root(app: AppHandle, state: State<'_, AppState>, id: i64, path: String) -> Result<Root, String> {
-    // Holds the scan slot from before the path changes until the new scan starts: a running scan would carry on in
-    // the old place, and one starting meanwhile could read the old path.
-    if !state.scanning.lock().unwrap().insert(id) {
+    let path = root_path(&state, &path, Some(id))?;
+    // Recheck after the potentially slow probe. No old watcher callback can
+    // enter between the path change and reserving the new scan.
+    let conn = state.db.lock().unwrap();
+    distinct_root(&conn, &path, Some(id))?;
+    if state.scanning.lock().unwrap().contains(&id) {
         return Err("This folder is being scanned. Try again when it's done.".into());
     }
-    let relinked = root_path(&state, &path, Some(id)).and_then(|path| {
-        with_db(&state, |c| {
-            c.execute("UPDATE roots SET path = ?1 WHERE id = ?2", rusqlite::params![path, id])?;
-            db::root(c, id)
-        })
-    });
-    let root = relinked.inspect_err(|_| {
-        state.scanning.lock().unwrap().remove(&id);
-    })?;
-    state.watchers.lock().unwrap().remove(&id);
-    activate_root(&app, &root);
-    run_scan(app, root.clone());
+    conn.execute("UPDATE roots SET path = ?1 WHERE id = ?2", rusqlite::params![path, id])
+        .map_err(err)?;
+    let root = db::root(&conn, id).map_err(err)?;
+    let watcher = state.watchers.lock().unwrap().remove(&id);
+    state.maintenance.complete.lock().unwrap().remove(&id);
+    background::enqueue(&app, root.clone(), true, true, vec![]);
+    drop(conn);
+    drop(watcher);
     Ok(root)
 }
 
@@ -356,7 +384,8 @@ struct AssetList {
 // Stream the fields into the response without building a second copy of the
 // library. Deltas and individual assets keep their named fields.
 fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result<S::Ok, S::Error> {
-    serializer.collect_seq(rows.iter().map(|a| {
+    let encode = timings::start();
+    let result = serializer.collect_seq(rows.iter().map(|a| {
         let audio = [a.duration_ms, a.sample_rate, a.channels, a.bits];
         let tags = (!a.tags.is_empty() || !a.suggested.is_empty()).then_some((&a.tags, &a.suggested));
         (
@@ -377,29 +406,40 @@ fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result
             tags,
             audio.iter().any(Option::is_some).then_some(audio),
         )
-    }))
+    }));
+    encode.finish("snapshot.encode", rows.len());
+    result
 }
 
 // Read the sequence and rows under the same lock, then serialize off the UI thread.
 #[tauri::command(async)]
 fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
-    with_db(&state, |c| {
+    timings::query(&state.db, "snapshot.read", |c| {
         Ok(AssetList {
             seq: state.seq.load(Ordering::SeqCst),
             rows: db::assets(c, None)?,
         })
     })
+    .map_err(err)
 }
 
 /// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
 /// or renders and saves one itself for 3D models). An image shown this way gets analysed from its thumbnail too.
 #[tauri::command]
 async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
-    let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-    if !out.exists() {
+    let worker = app.clone();
+    let (a, out, cached) = tauri::async_runtime::spawn_blocking(move || {
+        let state = worker.state::<AppState>();
+        let a = asset(&state, id)?;
+        let out = state
+            .thumbs_dir
+            .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
+        let cached = out.exists();
+        Ok::<_, String>((a, out, cached))
+    })
+    .await
+    .map_err(err)??;
+    if !cached {
         if !kind::drawable(&a.ext) {
             return Ok(None);
         }
@@ -414,7 +454,7 @@ async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Resul
 }
 
 /// Stores a thumbnail the frontend rendered from the file version `size`/`mtime`; refused if the file changed since.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<String, String> {
     let a = asset(&state, id)?;
     let out = state
@@ -425,7 +465,7 @@ fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, pn
 }
 
 /// Stores a font's sample line the frontend drew from the file version `size`/`mtime`, for Suggest tags to send.
-#[tauri::command]
+#[tauri::command(async)]
 fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<(), String> {
     let a = asset(&state, id)?;
     thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
@@ -649,17 +689,48 @@ fn delete_pack(state: State<'_, AppState>, id: i64) -> Result<(), String> {
     with_db(&state, |conn| packs::remove(conn, id))
 }
 
-#[tauri::command]
-fn missing_assets(state: State<'_, AppState>) -> Result<Vec<scan::recovery::Missing>, String> {
-    with_db(&state, scan::recovery::list)
+#[tauri::command(async)]
+fn missing_count(state: State<'_, AppState>) -> Result<usize, String> {
+    timings::query(&state.db, "missing.count", |c| state.maintenance.count(c)).map_err(err)
+}
+
+#[tauri::command(async)]
+fn missing_page(
+    state: State<'_, AppState>,
+    filter: maintenance::Filter,
+    after: Option<(i64, i64)>,
+) -> Result<maintenance::Page, String> {
+    timings::query(&state.db, "missing.page", |c| maintenance::page(c, filter, after)).map_err(err)
 }
 
 #[tauri::command]
-fn forget_missing(state: State<'_, AppState>, id: i64) -> Result<bool, String> {
-    with_db(&state, |c| scan::recovery::forget(c, id))
+async fn preview_missing(app: AppHandle, selection: maintenance::Selection) -> Result<maintenance::Preview, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state.maintenance.preview(&state.db, &state.scanning, selection)
+    })
+    .await
+    .map_err(err)?
 }
 
 #[tauri::command]
+fn cancel_missing(state: State<'_, AppState>, token: String) {
+    state.maintenance.cancel(&token);
+}
+
+#[tauri::command]
+async fn forget_missing(app: AppHandle, token: String) -> Result<maintenance::Outcome, String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        state
+            .maintenance
+            .apply(&state.db, &state.scanning, &token, &state.data_dir)
+    })
+    .await
+    .map_err(err)?
+}
+
+#[tauri::command(async)]
 fn relink_asset(
     app: AppHandle,
     state: State<'_, AppState>,
@@ -674,12 +745,13 @@ fn relink_asset(
         scan::recovery::relink(&mut conn, id, target, &path, stamp)?;
         emit_delta(&app, &conn, &ids);
     }
+    let _ = app.emit("assets-changed", true);
     analysis::changed(&app, &ids);
     meaning::changed(&app, &ids);
     Ok(())
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_notes(state: State<'_, AppState>) -> Result<HashMap<i64, String>, String> {
     with_db(&state, db::notes)
 }
@@ -702,7 +774,7 @@ fn remove_tag(state: State<'_, AppState>, ids: Vec<i64>, tag: String) -> Result<
     with_db(&state, |c| db::remove_tag(c, &ids, &tag))
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn tag_groups(state: State<'_, AppState>) -> Result<Vec<db::TagGroup>, String> {
     with_db(&state, db::tag_groups)
 }
@@ -779,7 +851,7 @@ fn set_sprite_sheet(state: State<'_, AppState>, id: i64, sheet: db::SpriteSheet)
     db::set_sprite_sheet(&state.db.lock().unwrap(), id, sheet)
 }
 
-#[tauri::command]
+#[tauri::command(async)]
 fn list_collections(state: State<'_, AppState>) -> Result<Vec<Collection>, String> {
     with_db(&state, db::collections)
 }
@@ -808,24 +880,21 @@ fn set_in_collection(state: State<'_, AppState>, collection: i64, ids: Vec<i64>,
 }
 
 #[tauri::command]
-async fn find_duplicates(app: AppHandle, state: State<'_, AppState>) -> Result<Vec<dupes::DupGroup>, String> {
-    // One check hashes at a time: overlapping ones (launch starts one per root) would read the same files again.
-    static HASHING: Mutex<()> = Mutex::new(());
-    // Hashes off the lock and stores in batches, so a big first check doesn't block scans and UI commands.
+async fn find_duplicates(app: AppHandle, background: Option<bool>) -> Result<Option<Vec<dupes::DupGroup>>, String> {
+    if background == Some(true) && app.state::<AppState>().background.lock().unwrap().defer_duplicates() {
+        return Ok(None);
+    }
     tauri::async_runtime::spawn_blocking(move || {
-        let _one = HASHING.lock().unwrap_or_else(|e| e.into_inner());
-        let db = &app.state::<AppState>().db;
-        let todo = dupes::unhashed(&db.lock().unwrap())?;
-        dupes::hash_and_store(db, &todo)
+        let state = app.state::<AppState>();
+        state.duplicates.find(&state.db).map(Some)
     })
     .await
     .map_err(err)?
-    .map_err(err)?;
-    with_db(&state, dupes::groups)
+    .map_err(err)
 }
 
 /// Dominant colours of every analysed image, for search by colour. Later ones arrive with `image-features` events.
-#[tauri::command]
+#[tauri::command(async)]
 fn image_colors(state: State<'_, AppState>) -> Result<Vec<(i64, Vec<analysis::Swatch>)>, String> {
     with_db(&state, analysis::colors)
 }
@@ -868,7 +937,7 @@ async fn find_similar(
 }
 
 /// How many images are analysed, and the pass's state. Changes come as `analysis-status` events.
-#[tauri::command]
+#[tauri::command(async)]
 fn analysis_status(state: State<'_, AppState>) -> Result<analysis::Status, String> {
     with_db(&state, analysis::status)
 }
@@ -1203,7 +1272,8 @@ fn ignored_folders(state: State<'_, AppState>) -> Result<Vec<String>, String> {
 /// them leave the library on the next rescan.
 #[tauri::command]
 fn set_ignored_folders(state: State<'_, AppState>, names: Vec<String>) -> Result<Vec<String>, String> {
-    let names = db::set_ignored_folders(&state.db.lock().unwrap(), &names)?;
+    let conn = state.db.lock().unwrap();
+    let names = db::set_ignored_folders(&conn, &names)?;
     ignore_folders(&names, &state.data_dir);
     Ok(names)
 }
@@ -1333,6 +1403,7 @@ pub fn mcp() {
 
 #[cfg_attr(mobile, tauri::mobile_entry_point)]
 pub fn run() {
+    let launch = timings::start();
     tauri::Builder::default()
         .manage(bridge::Bridge::default())
         .plugin(tauri_plugin_opener::init())
@@ -1340,7 +1411,7 @@ pub fn run() {
         .plugin(tauri_plugin_drag::init())
         .plugin(tauri_plugin_updater::Builder::new().build())
         .plugin(tauri_plugin_process::init())
-        .setup(|app| {
+        .setup(move |app| {
             let data = app.path().app_data_dir()?;
             let cache = app.path().app_cache_dir()?;
             let thumbs_dir = cache.join("thumbs");
@@ -1379,7 +1450,10 @@ pub fn run() {
                 ),
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
+                background: Mutex::default(),
+                maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
+                duplicates: dupes::Cache::default(),
                 data_dir: data,
                 restored: Mutex::new(restored),
             });
@@ -1391,12 +1465,12 @@ pub fn run() {
             });
             // Catch up on anything that changed while the app was closed.
             for root in roots {
-                activate_root(app.handle(), &root);
-                spawn_scan(app.handle().clone(), root);
+                background::enqueue(app.handle(), root, false, true, vec![]);
             }
             // Batches sent before Mimikit closed are collected now.
             tagging::start(app.handle());
             meaning::resume(app.handle());
+            launch.finish("launch.setup", 1);
             Ok(())
         })
         .invoke_handler(tauri::generate_handler![
@@ -1404,6 +1478,8 @@ pub fn run() {
             add_root,
             remove_root,
             rescan,
+            prioritize_root,
+            cancel_scan,
             check_relink,
             relink_root,
             list_assets,
@@ -1432,7 +1508,10 @@ pub fn run() {
             create_pack,
             update_pack,
             delete_pack,
-            missing_assets,
+            missing_count,
+            missing_page,
+            preview_missing,
+            cancel_missing,
             relink_asset,
             forget_missing,
             list_notes,

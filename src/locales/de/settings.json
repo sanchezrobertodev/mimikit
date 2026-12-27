@@ -34,8 +34,8 @@
     "pixelatedHint": "Bilder mit scharfen Pixeln vergrößern, statt sie zu glätten."
   },
   "updates": {
-    "checkOnLaunch": "Beim Start nach Updates suchen",
-    "checkOnLaunchHint": "Sucht unauffällig ein paar Sekunden nach dem Start. Nichts wird ohne Rückfrage installiert."
+    "automatic": "Automatisch nach Updates suchen",
+    "automaticHint": "Sucht alle sechs Stunden, solange Mimikit geöffnet ist. Du entscheidest, wann du das Update installierst."
   },
   "ai": {
     "intro": "Fragen und Tags vorschlagen laufen über Claude mit deinem eigenen Anthropic-API-Schlüssel, abgerechnet über dein API-Konto.",

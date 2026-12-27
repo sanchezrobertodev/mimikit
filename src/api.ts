@@ -1,10 +1,12 @@
 import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
 import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
+import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
 import type { AiPrefs } from "./lib/prefs";
@@ -66,7 +68,13 @@ export interface MissingAsset {
   id: number;
   path: string;
   size: number;
+  protected: boolean;
 }
+
+export type MissingFilter = { root: number | null; query: string; protected: boolean | null };
+export type MissingCursor = [number, number] | null;
+export type MissingPage = { rows: MissingAsset[]; next: MissingCursor; revision: string };
+export type MissingPreview = { token: string; selected: number; eligible: number; protected: number; unavailable: number };
 
 export interface CopyPlan {
   token: string;
@@ -109,8 +117,13 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
-  listMissing: () => invoke<MissingAsset[]>("missing_assets"),
-  forgetMissing: (id: number) => invoke<boolean>("forget_missing", { id }),
+  missingCount: () => timedRequest("missing.count", invoke<number>("missing_count")),
+  missingPage: (filter: MissingFilter, after: MissingCursor) =>
+    timedRequest("missing.request", invoke<MissingPage>("missing_page", { filter, after })),
+  previewMissing: (selection: { filter: MissingFilter; revision: string; all: boolean; ids: number[] }) =>
+    invoke<MissingPreview>("preview_missing", { selection }),
+  cancelMissing: (token: string) => invoke<void>("cancel_missing", { token }),
+  forgetMissing: (token: string) => invoke<{ removed: number; backup: string }>("forget_missing", { token }),
   relinkAsset: (id: number, a: Asset) => invoke<void>("relink_asset", {
     id, target: a.id, path: a.path, stamp: a.cacheStamp ?? a.mtime,
   }),
@@ -120,8 +133,15 @@ export const api = {
   checkRelink: (id: number, path: string) => invoke<{ found: number; checked: number }>("check_relink", { id, path }),
   relinkRoot: (id: number, path: string) => invoke<Root>("relink_root", { id, path }),
   rescan: (id: number) => invoke<void>("rescan", { id }),
+  cancelScan: (id: number) => invoke<void>("cancel_scan", { id }),
+  prioritizeRoot: (id: number | null) => invoke<void>("prioritize_root", { id }),
   /** Every asset, with the number of the last delta it includes. */
-  listAssets: () => invoke<AssetSnapshot>("list_assets").then(unpackAssets),
+  listAssets: () => timedRequest("snapshot.request", invoke<AssetSnapshot>("list_assets")).then((snapshot) => {
+    const finish = startTiming("snapshot.unpack");
+    const list = unpackAssets(snapshot);
+    finish?.();
+    return list;
+  }),
   thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
   /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
   saveThumbnail: (a: Asset, png: Uint8Array) =>
@@ -170,7 +190,8 @@ export const api = {
   /** Cuts a sprite sheet's frames into PNGs in `dest` (a multi-frame Aseprite file's own frames, ignoring the grid); existing files are never replaced. */
   exportFrames: (id: number, cols: number, rows: number, skipEmpty: boolean, dest: string) =>
     invoke<{ written: number; failed: string[]; first: string | null }>("export_frames", { id, cols, rows, skipEmpty, dest }),
-  findDuplicates: () => invoke<DupGroup[]>("find_duplicates"),
+  findDuplicates: (background = false) =>
+    timedRequest("duplicates.request", invoke<DupGroup[] | null>("find_duplicates", { background })),
   /** Dominant colours of every analysed image; later ones come with onImageFeatures. */
   imageColors: () => invoke<[number, Swatch[]][]>("image_colors"),
   /** Analysed images whose hash is within `maxDistance` bits of `id`'s, closest first. */
@@ -260,8 +281,8 @@ export const api = {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
   },
-  /** A scan or a batch of file events finished; its changes came before as deltas. */
-  onAssetsChanged: (cb: () => void): Promise<UnlistenFn> => listen("assets-changed", () => cb()),
+  /** Background changes drained. Only visibility transitions need notes, collections and counts. */
+  onAssetsChanged: (cb: (metadataChanged: boolean) => void): Promise<UnlistenFn> => listen<boolean>("assets-changed", (e) => cb(e.payload)),
   onAssetsDelta: (cb: (d: AssetsDelta) => void): Promise<UnlistenFn> => listen<AssetsDelta>("assets-delta", (e) => cb(e.payload)),
   /** Images were analysed (by a pass, or as their thumbnails were shown): their colours. */
   onImageFeatures: (cb: (colors: [number, Swatch[]][]) => void): Promise<UnlistenFn> =>
@@ -276,12 +297,16 @@ export const api = {
   onTaggingDirect: (cb: (done: number) => void): Promise<UnlistenFn> => listen<number>("tagging-direct", (e) => cb(e.payload)),
   onScanProgress: (cb: (p: ScanProgress) => void): Promise<UnlistenFn> =>
     listen<ScanProgress>("scan-progress", (e) => cb(e.payload)),
-  /** False on platforms the release feed doesn't cover yet; the app then hides updates entirely. */
-  appUpdatesSupported: () => invoke<boolean>("app_updates_supported"),
+  /** Package-managed installations have no updater UI, cache or network requests. */
+  appUpdateTarget: async () =>
+    (await invoke<boolean>("app_updates_supported")) ? { installed: await getVersion(), platform: navigator.platform } : null,
   /** Asks the release feed for a newer, signed version of Mimikit. null when up to date. */
   checkAppUpdate: async (): Promise<AppUpdate | null> => {
-    const update = await check();
     void pendingUpdate?.close().catch(() => {});
+    pendingUpdate = null;
+    // In tauri-plugin-updater 2.14.0 check() constructs Update with timeout: None.
+    // Keep downloadAndInstall's options separate so slow downloads can finish.
+    const update = await timedRequest("update.request", check({ timeout: 8000 }));
     pendingUpdate = update;
     if (!update) return null;
     return { version: update.version, currentVersion: update.currentVersion, date: update.date ?? null, notes: update.body ?? null };

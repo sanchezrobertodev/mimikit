@@ -9,6 +9,10 @@ on:
         description: Also compare the released Windows app with this revision
         type: boolean
         default: false
+      legacy:
+        description: Run the upgrade rehearsal from 1.0.0 (schema 9)
+        type: boolean
+        default: false
       packages:
         description: Also build and launch optimized packages
         type: boolean
@@ -23,8 +27,8 @@ permissions:
 jobs:
   upgrade:
     if: >-
-      inputs.upgrade || startsWith(github.event.pull_request.title, '[upgrade]') ||
-      (github.base_ref == 'release/1.0.1' && startsWith(github.event.pull_request.title, '[validate] [packages]'))
+      inputs.upgrade || inputs.legacy || startsWith(github.event.pull_request.title, '[upgrade]') ||
+      startsWith(github.event.pull_request.title, '[validate] [packages]')
     runs-on: windows-latest
     timeout-minutes: 45
     steps:
@@ -46,6 +50,8 @@ jobs:
       - name: Compare the pinned release and candidate as a standard Windows user
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
+          MIMIKIT_LEGACY: ${{ inputs.legacy || false }}
         run: ./scripts/validate-upgrade.ps1
 
   validate:

@@ -1,4 +1,7 @@
 {
+  "unreachable": "Couldn’t reach the update server. Check your connection and try again.",
+  "cached": "Mimikit {{version}} (cached)",
+  "lastChecked": "Last successful check · {{time}}",
   "starting": "Starting download…",
   "installing": "Installing…",
   "downloadingOf": "Downloading {{done}} of {{total}} ({{percent}}%).",

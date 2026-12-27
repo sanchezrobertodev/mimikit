@@ -6,7 +6,7 @@ use std::fs::Metadata;
 use std::io::Read;
 use std::path::{Path, PathBuf};
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicI64, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicI64, Ordering};
 use std::time::UNIX_EPOCH;
 
 use rusqlite::{Connection, OptionalExtension, Result, params};
@@ -17,6 +17,10 @@ use crate::kind::{DECODABLE, decodable_sql, ignored_dir, ignored_name, ignored_r
 
 /// `path` relative to `root`, with `/` separators. None when it's outside the root or ignored.
 pub fn rel_of(root: &Path, path: &Path) -> Option<String> {
+    relative(root, path, || path.is_dir())
+}
+
+fn relative(root: &Path, path: &Path, is_dir: impl FnOnce() -> bool) -> Option<String> {
     let rel = path.strip_prefix(root).ok()?;
     let parts: Vec<String> = rel
         .components()
@@ -26,7 +30,7 @@ pub fn rel_of(root: &Path, path: &Path) -> Option<String> {
         return None;
     }
     let rel = parts.join("/");
-    (!ignored_rel(&rel, || path.is_dir())).then_some(rel)
+    (!ignored_rel(&rel, is_dir)).then_some(rel)
 }
 
 fn ext_of(name: &str) -> String {
@@ -169,7 +173,7 @@ fn reuse_identities(conn: &Connection, root_id: i64, root: &Path, batch: &mut [S
     )?;
     for (path, file) in batch.iter_mut().flatten() {
         if let Some(created) = file.created_ns
-            && let Some(rel) = rel_of(root, path)
+            && let Some(rel) = relative(root, path, || false)
         {
             file.identity = find
                 .query_row(params![root_id, rel, file.size, file.mtime, created], |r| r.get(0))
@@ -218,24 +222,68 @@ fn clear_derived(conn: &Connection, id: i64) -> Result<()> {
     Ok(())
 }
 
-/// Inserts or refreshes one file's row; returns false if it isn't an indexable file. Adds the row's id to `touched`
-/// when it was added or changed. Unchanged files keep their hash and dimensions. With `with_dims` false, changed images get their dimensions
-/// later from [`fill_dimensions`], so a big scan isn't slowed down by opening every image. Audio details always come
-/// later, from [`crate::audio::fill_audio`], which reads the files without holding the db lock.
-#[allow(clippy::too_many_arguments)]
+/// Filesystem observations and optional move proof collected outside the write lock.
+pub(crate) struct Observed {
+    rel: String,
+    file: FileInfo,
+    seen: i64,
+    dims: Option<(u32, u32)>,
+    proof: Option<recovery::Candidate>,
+}
+
+impl Observed {
+    fn read(root: &Path, path: &Path, file: FileInfo, seen: i64, watch: bool) -> Option<Self> {
+        let rel = relative(root, path, || false)?;
+        if !watch && LAST_SEEN.load(Ordering::Relaxed) > seen && !path.is_file() {
+            return None;
+        }
+        let dims = if watch {
+            let ext = ext_of(&rel);
+            (kind_of(&ext) == "image").then(|| dimensions(path, &ext).unwrap_or((0, 0)))
+        } else {
+            None
+        };
+        Some(Self {
+            rel,
+            file,
+            seen,
+            dims,
+            proof: None,
+        })
+    }
+
+    fn lookup(&mut self, conn: &Connection, root_id: i64) -> Result<()> {
+        self.proof = recovery::candidate(conn, root_id, &self.rel, &self.file, self.seen)?;
+        Ok(())
+    }
+
+    fn verify(&mut self, root: &Path) {
+        if self
+            .proof
+            .as_ref()
+            .is_some_and(|p| !p.verify(root, &self.rel, &self.file))
+        {
+            self.proof = None;
+        }
+    }
+}
+
+/// The writer uses only the prepared evidence and the current database state.
 fn upsert_file(
     conn: &Connection,
     root_id: i64,
-    root: &Path,
-    path: &Path,
-    file: &FileInfo,
-    seen: i64,
-    with_dims: bool,
+    observed: &Observed,
     touched: &mut Vec<i64>,
+    matches: &mut recovery::Matches,
 ) -> Result<bool> {
-    let Some(rel) = rel_of(root, path) else {
-        return Ok(false);
-    };
+    let Observed {
+        rel,
+        file,
+        seen,
+        dims,
+        proof,
+    } = observed;
+    let seen = *seen;
     let FileInfo {
         size,
         mtime,
@@ -247,13 +295,9 @@ fn upsert_file(
         .prepare_cached("SELECT id, seen, size, mtime, file_identity FROM assets WHERE root_id = ?1 AND rel_path = ?2")?
         .query_row(params![root_id, rel], |r| Previous::try_from(r))
         .optional()?;
-    // A removal or rename can free this path after traversal but before the batch
-    // takes the lock. Don't recreate a phantom record from stale scan metadata.
-    if prev.is_none() && !with_dims && LAST_SEEN.load(Ordering::Relaxed) > seen && !path.is_file() {
-        return Ok(false);
-    }
     if prev.is_none()
-        && let Some(id) = recovery::reconnect(conn, root_id, root, &rel, file, seen)?
+        && let Some(proof) = proof
+        && let Some(id) = recovery::reconnect(conn, root_id, rel, file, seen, proof, matches)?
     {
         touched.push(id);
         return Ok(true);
@@ -262,6 +306,7 @@ fn upsert_file(
     if prev.as_ref().is_some_and(|row| row.1 > seen) {
         return Ok(true);
     }
+    let inserted = prev.is_none();
     if let Some((id, _, old_size, old_mtime, old)) = prev
         && (old_size, old_mtime) == (*size, *mtime)
     {
@@ -276,14 +321,14 @@ fn upsert_file(
         clear_derived(conn, id)?;
     }
 
-    let name = rel.rsplit('/').next().unwrap_or(&rel).to_string();
+    if inserted {
+        matches.inserted(file);
+    } else {
+        *matches = recovery::Matches::default();
+    }
+    let name = rel.rsplit('/').next().unwrap_or(rel).to_string();
     let ext = ext_of(&name);
     let kind = kind_of(&ext);
-    let dims = if with_dims && kind == "image" {
-        Some(dimensions(path, &ext).unwrap_or((0, 0)))
-    } else {
-        None
-    };
     let id = conn.prepare_cached(
         "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen, file_identity, created_ns)
          VALUES ((SELECT max(asset, coalesce((SELECT max(id) FROM assets), 0)) + 1 FROM deleted_ids),
@@ -360,12 +405,24 @@ const BATCH: usize = 500;
 /// `report(conn, count, touched)` is called after every batch, including the sweep and the dimensions pass, with the
 /// lock still held and the ids of the rows that batch added, changed or removed. Returns the number of files, or None
 /// when the root itself can't be read, or reads as empty while it has rows: then every row is kept as it was.
+#[cfg(test)]
 pub fn scan_root(
     db: &Mutex<Connection>,
     root_id: i64,
     root: &Path,
-    mut report: impl FnMut(&Connection, usize, &[i64]),
+    report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<Option<usize>> {
+    scan_checked(db, root_id, root, &AtomicBool::new(false), report).map(|(count, _)| count)
+}
+
+/// A partial walk may update the grid, but cannot authorize missing-file cleanup.
+pub fn scan_checked(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    root: &Path,
+    stop: &AtomicBool,
+    mut report: impl FnMut(&Connection, usize, &[i64]),
+) -> Result<(Option<usize>, bool)> {
     // Above every stamp already stored, even ones from a clock that was ahead, so the sweep sees all of them.
     let seen = {
         let conn = db.lock().unwrap();
@@ -379,7 +436,7 @@ pub fn scan_root(
     // What couldn't be read, relative to the root ("" for the root itself).
     let mut unread = Vec::new();
     let mut files = walk(root).peekable();
-    while files.peek().is_some() {
+    while !stop.load(Ordering::Acquire) && files.peek().is_some() {
         let batch: Vec<_> = files.by_ref().take(BATCH).collect();
         #[cfg(windows)]
         let batch = {
@@ -387,17 +444,32 @@ pub fn scan_root(
             identify_batch(db, root_id, root, &mut batch)?;
             batch
         };
+        let mut observed = Vec::with_capacity(batch.len());
+        for entry in batch {
+            match entry {
+                Ok((path, file)) => observed.extend(Observed::read(root, &path, file, seen, false)),
+                Err(path) => unread.push(rel_of(root, &path).unwrap_or_default()),
+            }
+        }
+        {
+            let conn = db.lock().unwrap();
+            for file in &mut observed {
+                file.lookup(&conn, root_id)?;
+            }
+        }
+        for file in &mut observed {
+            file.verify(root);
+        }
         let mut touched = Vec::new();
         let mut conn = db.lock().unwrap();
+        if stop.load(Ordering::Acquire) {
+            return Ok((Some(count), false));
+        }
         let tx = conn.transaction()?;
-        for file in &batch {
-            match file {
-                Ok((path, meta)) => {
-                    if upsert_file(&tx, root_id, root, path, meta, seen, false, &mut touched)? {
-                        count += 1;
-                    }
-                }
-                Err(path) => unread.push(rel_of(root, path).unwrap_or_default()),
+        let mut matches = recovery::Matches::default();
+        for file in &observed {
+            if upsert_file(&tx, root_id, file, &mut touched, &mut matches)? {
+                count += 1;
             }
         }
         tx.commit()?;
@@ -406,10 +478,14 @@ pub fn scan_root(
         // The mutex isn't fair: without a pause this thread re-locks at once and UI commands starve until the end.
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
+    // A partial traversal is never evidence that the remaining files disappeared.
+    if stop.load(Ordering::Acquire) {
+        return Ok((Some(count), false));
+    }
     // An unplugged drive or a renamed folder isn't a library whose files were all deleted. The passes below would also
     // store every file not read yet as unreadable, for good.
     if unread.iter().any(|d| d.is_empty()) {
-        return Ok(None);
+        return Ok((None, false));
     }
     // Nor is an empty folder that had files: a mount point with its drive not mounted reads as empty. Only one with
     // nothing in it at all, though: files now all under ignored folders leave as usual.
@@ -420,34 +496,50 @@ pub fn scan_root(
             |r| r.get(0),
         )?;
         if had {
-            return Ok(None);
+            return Ok((None, false));
         }
     }
-    {
+    // Bound both the write transaction and each delta when a large folder disappeared.
+    let mut after = 0;
+    loop {
         let mut conn = db.lock().unwrap();
+        if stop.load(Ordering::Acquire) {
+            return Ok((Some(count), false));
+        }
         let tx = conn.transaction()?;
         let stale: Vec<(i64, String)> = tx
-            .prepare("SELECT id, rel_path FROM available_assets WHERE root_id = ?1 AND seen < ?2")?
-            .query_map(params![root_id, seen], |r| Ok((r.get(0)?, r.get(1)?)))?
+            .prepare_cached(
+                "SELECT id, rel_path FROM available_assets WHERE root_id=?1 AND seen<?2 AND id>?3 ORDER BY id LIMIT ?4",
+            )?
+            .query_map(params![root_id, seen, after, BATCH as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?))
+            })?
             .collect::<Result<_>>()?;
-        // Files under a folder that couldn't be read may well still be there.
-        let gone: Vec<i64> = stale
+        let Some(last) = stale.last() else { break };
+        after = last.0;
+        let more = stale.len() == BATCH;
+        let gone: Vec<_> = stale
             .into_iter()
             .filter(|(_, rel)| !unreadable(rel, &unread))
             .map(|(id, _)| id)
             .collect();
         for id in &gone {
-            tx.execute(
-                "UPDATE assets SET missing_path = rel_path, rel_path = '/missing/' || id WHERE id = ?1",
-                [id],
-            )?;
+            tx.prepare_cached("UPDATE assets SET missing_path=rel_path,rel_path='/missing/'||id WHERE id=?1")?
+                .execute([id])?;
         }
         tx.commit()?;
         report(&conn, count, &gone);
+        drop(conn);
+        if !more {
+            break;
+        }
+        std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    fill_dimensions(db, root_id, root, &unread, |conn, ids| report(conn, count, ids))?;
-    crate::audio::fill_audio(db, root_id, root, &unread, None, |conn, ids| report(conn, count, ids))?;
-    Ok(Some(count))
+    fill_dimensions(db, root_id, root, &unread, stop, |conn, ids| report(conn, count, ids))?;
+    crate::audio::fill_audio(db, root_id, root, &unread, None, stop, |conn, ids| {
+        report(conn, count, ids)
+    })?;
+    Ok((Some(count), unread.is_empty() && !stop.load(Ordering::Acquire)))
 }
 
 /// Reads image dimensions for rows that don't have them yet, from file headers, in parallel and in batches.
@@ -458,6 +550,7 @@ pub fn fill_dimensions(
     root_id: i64,
     root: &Path,
     unread: &[String],
+    stop: &AtomicBool,
     mut report: impl FnMut(&Connection, &[i64]),
 ) -> Result<()> {
     let exts = decodable_sql();
@@ -467,9 +560,12 @@ pub fn fill_dimensions(
          WHERE root_id = ?1 AND id > ?2 AND width IS NULL AND ext IN ({exts}) ORDER BY id LIMIT {BATCH}"
     );
     let root_str = root.to_string_lossy();
-    let workers = std::thread::available_parallelism().map_or(4, |n| n.get().min(8));
+    let workers = std::thread::available_parallelism().map_or(2, |n| (n.get() / 2).clamp(1, 4));
     let mut after = 0;
     loop {
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let todo: Vec<(i64, String, String)> = {
             let conn = db.lock().unwrap();
             let mut stmt = conn.prepare(&sql)?;
@@ -493,6 +589,8 @@ pub fn fill_dimensions(
                 .chunks(todo.len().div_ceil(workers))
                 .map(|chunk| {
                     s.spawn(move || {
+                        // Reserve CPU for on-screen thumbnails while reading background headers.
+                        crate::low_priority();
                         chunk
                             .iter()
                             .map(|(id, rel, ext)| (*id, dimensions(&abs_path(root_str, rel), ext).unwrap_or((0, 0))))
@@ -531,50 +629,108 @@ fn mark_missing(conn: &Connection, root_id: i64, rel: &str, touched: &mut Vec<i6
     Ok(())
 }
 
-/// Syncs one path after a change event: a file, a whole folder, or something that's gone. Adds the ids of rows it
-/// added, changed or removed to `touched`.
-pub fn refresh_path(conn: &Connection, root_id: i64, root: &Path, path: &Path, touched: &mut Vec<i64>) -> Result<()> {
-    let Some(rel) = rel_of(root, path) else { return Ok(()) };
+/// Watcher observations are collected before opening a write transaction.
+pub(crate) enum Change {
+    Rename(String, String),
+    Missing(String),
+    File(Observed),
+}
+
+impl Change {
+    pub fn lookup(&mut self, conn: &Connection, id: i64) -> Result<()> {
+        if let Self::File(f) = self {
+            f.lookup(conn, id)?;
+        }
+        Ok(())
+    }
+
+    pub fn verify(&mut self, root: &Path) {
+        if let Self::File(f) = self {
+            f.verify(root);
+        }
+    }
+
+    pub fn apply(&self, conn: &Connection, id: i64, touched: &mut Vec<i64>) -> Result<()> {
+        match self {
+            Self::Rename(from, to) => rename_rows(conn, id, from, to, touched),
+            Self::Missing(rel) => mark_missing(conn, id, rel, touched),
+            Self::File(f) => upsert_file(conn, id, f, touched, &mut recovery::Matches::default()).map(|_| ()),
+        }
+    }
+}
+
+pub fn observe(
+    root: &Path,
+    from: Option<&Path>,
+    path: &Path,
+    emit: &mut impl FnMut(Change) -> Result<()>,
+) -> Result<()> {
+    let rel = rel_of(root, path);
+    if let Some(from) = from {
+        if let (Some(old), Some(to)) = (rel_of(root, from), &rel) {
+            emit(Change::Rename(old, to.clone()))?;
+        } else {
+            observe(root, None, from, emit)?;
+        }
+    }
+    let Some(rel) = rel else { return Ok(()) };
     let seen = seen_now();
+    let mut record = |path: &Path, mut file: FileInfo| -> Result<()> {
+        file.identify(path);
+        if let Some(read) = Observed::read(root, path, file, seen, true) {
+            emit(Change::File(read))?;
+        }
+        Ok(())
+    };
     if path.is_dir() {
-        for (f, mut file) in walk(path).flatten() {
-            file.identify(&f);
-            upsert_file(conn, root_id, root, &f, &file, seen, true, touched)?;
+        for (f, file) in walk(path).flatten() {
+            record(&f, file)?;
         }
     } else if let Some(meta) = std::fs::metadata(path).ok().filter(|m| m.is_file()) {
-        let mut file = FileInfo::from_metadata(&meta);
-        file.identify(path);
-        upsert_file(conn, root_id, root, path, &file, seen, true, touched)?;
+        record(path, FileInfo::from_metadata(&meta))?;
     } else if root.is_dir() && std::fs::symlink_metadata(path).is_err_and(|e| e.kind() == std::io::ErrorKind::NotFound)
     {
-        mark_missing(conn, root_id, &rel, touched)?;
+        emit(Change::Missing(rel))?;
     }
     Ok(())
 }
 
-/// Moves rows in place so a renamed file or folder keeps its tags, favorite and collections.
+#[cfg(test)]
+pub fn refresh_path(conn: &Connection, id: i64, root: &Path, path: &Path, touched: &mut Vec<i64>) -> Result<()> {
+    observe(root, None, path, &mut |mut c| {
+        c.lookup(conn, id)?;
+        c.verify(root);
+        c.apply(conn, id, touched)
+    })
+}
+
+#[cfg(test)]
 pub fn rename_path(
     conn: &Connection,
-    root_id: i64,
+    id: i64,
     root: &Path,
     from: &Path,
     to: &Path,
     touched: &mut Vec<i64>,
 ) -> Result<()> {
-    let (Some(from_rel), Some(to_rel)) = (rel_of(root, from), rel_of(root, to)) else {
-        // Moved in or out of the root (or to/from an ignored place): treat as delete + add.
-        refresh_path(conn, root_id, root, from, touched)?;
-        return refresh_path(conn, root_id, root, to, touched);
-    };
+    observe(root, Some(from), to, &mut |mut c| {
+        c.lookup(conn, id)?;
+        c.verify(root);
+        c.apply(conn, id, touched)
+    })
+}
+
+/// Moves rows in place so a renamed file or folder keeps edits.
+fn rename_rows(conn: &Connection, root_id: i64, from_rel: &str, to_rel: &str, touched: &mut Vec<i64>) -> Result<()> {
     // Editors commonly rename a short-lived, unindexed temp file over a saved
     // asset. With no indexed source this is an in-place edit, or a replayed event.
     if !conn.prepare(
         "SELECT 1 FROM available_assets WHERE root_id=?1 AND (rel_path=?2 OR substr(rel_path,1,length(?2)+1)=?2||'/') LIMIT 1",
     )?.exists(params![root_id, from_rel])? {
-        return refresh_path(conn, root_id, root, to, touched);
+        return Ok(());
     }
     // An overwrite must not destroy the displaced file's metadata.
-    mark_missing(conn, root_id, &to_rel, touched)?;
+    mark_missing(conn, root_id, to_rel, touched)?;
     conn.execute(
         "UPDATE assets SET rel_path = ?3 || substr(rel_path, length(?2) + 1)
          WHERE root_id = ?1 AND (rel_path = ?2 OR substr(rel_path, 1, length(?2) + 1) = ?2 || '/')",
@@ -596,8 +752,7 @@ pub fn rename_path(
             params![id, name, ext, kind_of(&ext)],
         )?;
     }
-    // Picks up content changes and anything the rows didn't cover.
-    refresh_path(conn, root_id, root, to, touched)
+    Ok(())
 }
 
 #[cfg(test)]
@@ -616,6 +771,51 @@ pub mod tests {
         .unwrap();
         let id = conn.last_insert_rowid();
         (dir, conn, id)
+    }
+
+    #[test]
+    fn stopping_before_sweep_preserves_unvisited_rows_and_a_rescan_finishes() {
+        let (dir, conn, id) = setup();
+        fs::write(dir.path().join("keep.txt"), "a").unwrap();
+        conn.execute_batch(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<1201)
+             INSERT INTO assets(root_id,rel_path,name,kind,ext,size,mtime,seen)
+             SELECT 1,'old/'||i,'item','other','txt',0,0,1 FROM n;",
+        )
+        .unwrap();
+        let db = Mutex::new(conn);
+        let stop = AtomicBool::new(false);
+        let result = scan_checked(&db, id, dir.path(), &stop, |_, _, _| {
+            stop.store(true, Ordering::Release)
+        })
+        .unwrap();
+        assert_eq!(result, (Some(1), false));
+        assert_eq!(rels(&db.lock().unwrap()).len(), 1202);
+        let mut batches = vec![];
+        scan_root(&db, id, dir.path(), |_, _, ids| {
+            if !ids.is_empty() {
+                batches.push(ids.len())
+            }
+        })
+        .unwrap();
+        assert_eq!(batches, [500, 500, 201]);
+        let conn = db.lock().unwrap();
+        assert_eq!(rels(&conn), ["keep.txt"]);
+        assert_eq!(conn.execute("DELETE FROM visibility_change", []).unwrap(), 1);
+    }
+
+    #[test]
+    fn ordinary_imports_and_edits_leave_saved_metadata_alone() {
+        let (dir, mut conn, id) = setup();
+        let path = dir.path().join("file.txt");
+        fs::write(&path, "one").unwrap();
+        scan(&mut conn, id, dir.path());
+        fs::write(&path, "longer").unwrap();
+        scan(&mut conn, id, dir.path());
+        assert_eq!(conn.execute("DELETE FROM visibility_change", []).unwrap(), 0);
+        fs::remove_file(&path).unwrap();
+        refresh_path(&conn, id, dir.path(), &path, &mut vec![]).unwrap();
+        assert_eq!(conn.execute("DELETE FROM visibility_change", []).unwrap(), 1);
     }
 
     fn rels(conn: &Connection) -> Vec<String> {
@@ -751,7 +951,14 @@ pub mod tests {
         assert!(asset.suggested.is_empty());
         assert_eq!(asset.tags, ["keep"]);
         touched.clear();
-        upsert_file(&conn, root, r, &path, &old, stamp, false, &mut touched).unwrap();
+        let observed = Observed {
+            rel: "a.txt".into(),
+            file: old,
+            seen: stamp,
+            dims: None,
+            proof: None,
+        };
+        upsert_file(&conn, root, &observed, &mut touched, &mut recovery::Matches::default()).unwrap();
         assert!(touched.is_empty());
         assert_eq!(identity(&conn, "a.txt"), Some(replacement));
     }
@@ -1023,8 +1230,8 @@ pub mod tests {
 
         let db = Mutex::new(conn);
         let unread = ["art".to_string()];
-        fill_dimensions(&db, root, r, &unread, |_, _| {}).unwrap();
-        crate::audio::fill_audio(&db, root, r, &unread, None, |_, _| {}).unwrap();
+        fill_dimensions(&db, root, r, &unread, &AtomicBool::new(false), |_, _| {}).unwrap();
+        crate::audio::fill_audio(&db, root, r, &unread, None, &AtomicBool::new(false), |_, _| {}).unwrap();
         let conn = db.into_inner().unwrap();
         let count = |sql: &str| conn.query_row(sql, [], |r| r.get::<_, i64>(0)).unwrap();
         // Only c.png was read; art/a.png and art/b.ogg wait for a scan that can read them.
@@ -1141,7 +1348,7 @@ pub mod tests {
         stale.identify(&path);
         fs::remove_file(&path).unwrap();
         refresh_path(&conn, root, r, &path, &mut vec![]).unwrap();
-        assert!(!upsert_file(&conn, root, r, &path, &stale, seen, false, &mut vec![]).unwrap());
+        assert!(Observed::read(r, &path, stale, seen, false).is_none());
         assert!(db::assets(&conn, None).unwrap().is_empty());
         assert_eq!(recovery::list(&conn).unwrap().len(), 1);
     }
@@ -1367,7 +1574,16 @@ pub mod tests {
         let mut touched = vec![];
         refresh_path(&conn, root, r, &r.join("a.wav"), &mut touched).unwrap();
         let shared = Mutex::new(conn);
-        crate::audio::fill_audio(&shared, root, r, &[], Some(&touched), |_, _| {}).unwrap();
+        crate::audio::fill_audio(
+            &shared,
+            root,
+            r,
+            &[],
+            Some(&touched),
+            &AtomicBool::new(false),
+            |_, _| {},
+        )
+        .unwrap();
         let conn = shared.into_inner().unwrap();
         let mut got: Vec<_> = db::assets(&conn, None)
             .unwrap()

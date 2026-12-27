@@ -1,4 +1,7 @@
 {
+  "unreachable": "更新サーバーに接続できませんでした。接続を確認して、もう一度お試しください。",
+  "cached": "Mimikit {{version}}（キャッシュ）",
+  "lastChecked": "前回の確認成功日時 · {{time}}",
   "starting": "ダウンロードを開始しています…",
   "installing": "インストールしています…",
   "downloadingOf": "ダウンロードしています：{{done}}/{{total}}（{{percent}}%）。",

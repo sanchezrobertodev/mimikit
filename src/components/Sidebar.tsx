@@ -22,6 +22,7 @@ import {
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Square,
   Settings,
   Sparkles,
   Sun,
@@ -169,7 +170,8 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   const ThemeIcon = s.theme === "dark" ? Moon : s.theme === "light" ? Sun : s.theme === "system" ? Monitor : Palette;
   const updatesSupported = useAppUpdate((u) => u.supported);
   // The rail has no room for the update notice, so its button says it instead.
-  const updateReady = useAppUpdate((u) => ((u.phase === "available" || u.phase === "installing") && u.update?.version) || null);
+  const updateReady = useAppUpdate((u) => u.last?.version);
+  const cachedOffer = useAppUpdate((u) => !u.update);
   const rail = sidebarRail(s);
   const control = rail ? "size-9" : "size-7";
   const [projects, setProjects] = useState(false);
@@ -288,7 +290,7 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
         )}
         {updatesSupported && (
           <IconButton
-            label={rail && updateReady ? t("sidebar.updateReady", { version: updateReady }) : t("sidebar.checkUpdates")}
+            label={rail && updateReady ? t(cachedOffer ? "appUpdate.cached" : "sidebar.updateReady", { version: updateReady }) : t("sidebar.checkUpdates")}
             className={clsx(control, "relative")}
             onClick={openUpdates}
           >
@@ -394,9 +396,15 @@ function FolderTree() {
                 <FolderSearch className="size-3.5" />
               </IconButton>
             )}
-            <IconButton label={t("sidebar.folder.rescan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void s.rescan(n.rootId)}>
-              <RefreshCw className="size-3.5" />
-            </IconButton>
+            {scanning !== undefined ? (
+              <IconButton label={t("sidebar.folder.stopScan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void api.cancelScan(n.rootId).catch(s.setError)}>
+                <Square className="size-3.5" />
+              </IconButton>
+            ) : (
+              <IconButton label={t("sidebar.folder.rescan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void s.rescan(n.rootId)}>
+                <RefreshCw className="size-3.5" />
+              </IconButton>
+            )}
             <IconButton label={t("sidebar.folder.remove", { name: n.name })} className="size-6 -outline-offset-2 hover:text-danger" onClick={() => setRemoving({ id: n.rootId, name: n.name })}>
               <X className="size-3.5" />
             </IconButton>

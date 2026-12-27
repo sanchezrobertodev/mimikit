@@ -44,7 +44,7 @@ export interface SpriteSheet {
 export interface Root {
   id: number;
   path: string;
-  /** The folder couldn't be reached when the roots were listed. */
+  /** The most recent completed scan found the folder unavailable. */
   missing: boolean;
 }
 

@@ -356,8 +356,8 @@ function General() {
         <Switch label={t("settings.appearance.hoverSound")} on={s.hoverSound} onChange={s.setHoverSound} />
       </Row>
       {updatesSupported && (
-        <Row label={t("settings.updates.checkOnLaunch")} hint={t("settings.updates.checkOnLaunchHint")}>
-          <Switch label={t("settings.updates.checkOnLaunch")} on={s.checkUpdates} onChange={s.setCheckUpdates} />
+        <Row label={t("settings.updates.automatic")} hint={t("settings.updates.automaticHint")}>
+          <Switch label={t("settings.updates.automatic")} on={s.checkUpdates} onChange={s.setCheckUpdates} />
         </Row>
       )}
       <AiSwitch />
@@ -533,6 +533,7 @@ function IgnoredFolders() {
   const save = async (next: string[]) => {
     try {
       setNames(await api.setIgnoredFolders(next));
+      useStore.setState((s) => ({ missingVersion: s.missingVersion + 1 }));
       setChanged(true);
     } catch (e) {
       setError(e);
@@ -728,6 +729,11 @@ function Backups() {
           </div>
         </Row>
       )}
+      <Row label={t("sidebar.missingFiles")} hint={t("sidebar.missingHint")}>
+        <Button size="sm" disabled={busy || !!restoring} onClick={() => useStore.getState().setModal("missing")}>
+          {t("sidebar.reviewFiles")}
+        </Button>
+      </Row>
       <Row label={t("settings.backups.auto")} hint={t("settings.backups.autoHint")}>
         <Button size="sm" onClick={() => void api.backupsFolder().then(api.revealPath).catch(setError)}>
           {t("settings.backups.showFolder")}
