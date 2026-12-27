@@ -146,7 +146,11 @@ fn build(files: &[Asset], ids: &[i64], dest: &Path, tree: bool, folder: Option<&
             row.size = a.size;
             let meta = fs::metadata(&a.path).map_err(crate::err)?;
             row.modified = meta.modified().ok();
-            if !meta.is_file() || meta.len() != a.size as u64 {
+            let modified = row.modified.and_then(|t| t.duration_since(std::time::UNIX_EPOCH).ok());
+            if !meta.is_file()
+                || meta.len() != a.size as u64
+                || modified.is_none_or(|d| d.as_millis() as i64 != a.mtime)
+            {
                 return Err("Source changed or missing".into());
             }
             let original = relative(a, tree, multi)?;

@@ -76,6 +76,15 @@
     "support": "Soutenir Mimikit",
     "supportHint": "C'est gratuit. Les dons le font vivre."
   },
+  "refresh": {
+    "title": "Actualisation des dossiers",
+    "smart": "Actualisation intelligente",
+    "smartHint": "Vérifier au démarrage, surveiller les modifications et vérifier toutes les 30 minutes.",
+    "verify": "Toujours vérifier en arrière-plan",
+    "verifyHint": "Surveiller les modifications et vérifier tous les dossiers au démarrage et toutes les 5 minutes.",
+    "manual": "Actualisation manuelle",
+    "manualHint": "Conserver la liste enregistrée jusqu’à la prochaine analyse. Les fichiers peuvent avoir changé."
+  },
   "ignored": {
     "title": "Dossiers ignorés",
     "hint": "Ignorés dans chaque dossier de la bibliothèque, comme les dossiers cachés et node_modules.",

@@ -17,6 +17,7 @@ mod packs;
 mod performance;
 mod projects;
 mod receipts;
+mod refresh;
 mod rights;
 mod scan;
 mod startup;
@@ -186,7 +187,9 @@ fn activate_root(app: &AppHandle, root: &Root) {
         Ok(w) => {
             let state = app.state::<AppState>();
             let conn = state.db.lock().unwrap();
-            if db::root(&conn, root.id).is_ok_and(|r| r.path == root.path) {
+            if db::root(&conn, root.id).is_ok_and(|r| r.path == root.path)
+                && state.background.lock().unwrap().mode != refresh::Mode::Manual
+            {
                 state.watchers.lock().unwrap().insert(root.id, w);
             }
         }
@@ -247,7 +250,7 @@ fn list_roots(state: State<'_, AppState>) -> Result<Vec<ListedRoot>, String> {
     Ok(roots
         .into_iter()
         .map(|mut root| {
-            let status = queue.availability.get(&root.id).copied().unwrap_or_default();
+            let status = queue.status(root.id);
             root.missing = status == Availability::Offline;
             ListedRoot { root, status }
         })
@@ -1468,6 +1471,7 @@ pub fn run() {
             let roots = db::roots(&conn)?;
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
+            let mode = refresh::Mode::load(&conn)?;
             app.manage(AppState {
                 db: Mutex::new(conn),
                 copies: receipts::Jobs::default(),
@@ -1480,7 +1484,7 @@ pub fn run() {
                 ),
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
-                background: Mutex::default(),
+                background: Mutex::new(background::Queue::new(mode)),
                 maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
                 duplicates: dupes::Cache::default(),
@@ -1493,10 +1497,7 @@ pub fn run() {
                     eprintln!("Automatic backup failed: {e}");
                 }
             });
-            // Catch up on anything that changed while the app was closed.
-            for root in roots {
-                background::enqueue(app.handle(), root, false, true, vec![]);
-            }
+            refresh::start(app.handle(), roots, mode);
             // Batches sent before Mimikit closed are collected now.
             tagging::start(app.handle());
             meaning::resume(app.handle());
@@ -1508,6 +1509,8 @@ pub fn run() {
             add_root,
             remove_root,
             rescan,
+            refresh::refresh_mode,
+            refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,
             check_relink,
@@ -1678,7 +1681,15 @@ mod tests {
             ext: "png".into(),
             kind: "image".into(),
             size: 3,
-            mtime: 0,
+            mtime: src
+                .join("hero.png")
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64,
             cache_stamp: 0,
             width: None,
             height: None,
@@ -1725,6 +1736,17 @@ mod tests {
         let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!(result.failed.len(), 1);
         assert!(!dest.join("hero (4).png").exists());
+
+        std::fs::write(src.join("hero.png"), "alt").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(src.join("hero.png"))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1234567))
+            .unwrap();
+        let stale = super::copy::plan(&files, &[1], &dest, false).unwrap();
+        assert_eq!(super::copy::execute(stale, &dest, None, None).unwrap().failed.len(), 1);
+        std::fs::write(src.join("hero.png"), "changed").unwrap();
 
         let unsafe_path = crate::db::Asset {
             rel_path: "../escape.png".into(),
