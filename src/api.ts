@@ -13,6 +13,8 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TagGroup, TagSnapshot, TextPreview } from "./types";
 
+export type RefreshMode = "smart" | "verify" | "manual";
+
 export interface Project {
   id: number;
   path: string;
@@ -235,6 +237,8 @@ export const api = {
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */
   ignoredFolders: () => invoke<string[]>("ignored_folders"),
+  refreshMode: () => invoke<RefreshMode>("refresh_mode"),
+  setRefreshMode: (mode: RefreshMode) => invoke<void>("set_refresh_mode", { mode }),
   /** Saves the list and returns it cleaned; takes effect on the next rescan. */
   setIgnoredFolders: (names: string[]) => invoke<string[]>("set_ignored_folders", { names }),
   /** Bytes used by the app's own thumbnail and preview caches. */

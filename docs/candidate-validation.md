@@ -181,6 +181,8 @@ Record revisions, OS, storage, build flags and fixture scale. For each metric gi
 
 ### Background scans and watcher events
 
+See [incremental refresh](incremental-scan/README.md) for the mode checks, database write benchmark and watcher backlog tests.
+
 Use a disposable profile with [local timings](#local-app-timings). The native log separates `watch.start` (recursive watcher registration) from `scan` (traversal, reconciliation and metadata). Time the entire group from the first import request to the final scan completion as well. Summing individual durations overcounts overlapping work.
 
 1. Leave one selectable file in the library. Start three imports together on one volume, for example folders with 9,000, 3,000 and 3,000 small files. Select the existing file and check for updates during the first scan. Record selection and update times, native peak memory, query lock waits, scan completion and the number of duplicate passes. Ordinary additions should leave notes, collections and the missing count alone.

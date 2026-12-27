@@ -69,6 +69,9 @@ The three steps work offline. The sample and feedback buttons open GitHub in you
   files. Import one or more folders: assets appear while a folder is still scanning, and a live watcher picks up added,
   renamed and deleted files (renames keep their tags). Engine sidecars (`.meta`, `.import`, `.uid`), hidden folders and
   `node_modules` are skipped, plus any folder names you add in **Settings → Library**.
+- **Folder refresh** in **Settings → Library** lets you choose how often Mimikit checks for changes. Smart refresh
+  watches folders and verifies them at startup and every 30 minutes. Always verify checks every 5 minutes instead.
+  Manual refresh keeps the saved list until you rescan. Use **Rescan now** to check all folders in any mode.
 - **Previews in place**, in the side panel (<kbd>Space</kbd>) or full screen (<kbd>Enter</kbd>):
   - images: zoom and pan, pixel-art scaling, transparency checkerboard (PNG, JPG, GIF, WebP, BMP, SVG, and
     TGA/PSD/TIFF/DDS/EXR/HDR/QOI/Aseprite via a decoded preview, with EXR, HDR and float DDS tone mapped), and

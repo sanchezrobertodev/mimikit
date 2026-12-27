@@ -76,6 +76,15 @@
     "support": "Support Mimikit",
     "supportHint": "It's free. Tips keep it going."
   },
+  "refresh": {
+    "title": "Folder refresh",
+    "smart": "Smart refresh",
+    "smartHint": "Check folders on launch, watch for changes and verify every 30 minutes.",
+    "verify": "Always verify in background",
+    "verifyHint": "Watch for changes and check every folder on launch and every 5 minutes.",
+    "manual": "Manual refresh",
+    "manualHint": "Keep the saved list until you rescan. Files may have changed since the last check."
+  },
   "ignored": {
     "title": "Ignored folders",
     "hint": "Skipped in every library folder, like hidden folders and node_modules.",

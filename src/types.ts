@@ -41,7 +41,7 @@ export interface SpriteSheet {
   fps: number;
 }
 
-export type Availability = "pending" | "online" | "offline" | "incomplete";
+export type Availability = "pending" | "online" | "offline" | "incomplete" | "saved";
 export interface Root {
   id: number;
   path: string;

@@ -2,6 +2,7 @@
   "savedLibrary": "Biblioteca guardada",
   "loadingLibrary": "Cargando la biblioteca completa…",
   "availability": {
+    "saved": "Guardado · manual",
     "pending": "Comprobando…",
     "online": "En línea",
     "offline": "Sin conexión",

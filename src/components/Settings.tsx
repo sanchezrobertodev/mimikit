@@ -16,7 +16,8 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useAgents } from "../agent/bridge";
 import { agentName } from "../agent/run";
-import { api, errorText } from "../api";
+import { api, errorText, type RefreshMode } from "../api";
+import { rootChecks } from "../lib/startup";
 import { useAppUpdate } from "../appUpdate";
 import { baseName } from "../lib/format";
 import { ago, bytes } from "../lib/fmt";
@@ -298,7 +299,10 @@ export function SettingsDialog() {
         {page === "appearance" && <Appearance />}
         {page === "library" && (
           <>
-            <IgnoredFolders />
+            <RefreshSettings />
+            <Section>
+              <IgnoredFolders />
+            </Section>
             <Section>
               <ImageAnalysis />
             </Section>
@@ -518,6 +522,47 @@ function Appearance() {
         <Switch label={t("settings.appearance.pixelated")} on={s.pixelated} onChange={s.setPixelated} />
       </Row>
     </>
+  );
+}
+
+function RefreshSettings() {
+  const [mode, setMode] = useState<RefreshMode>();
+  const [saving, setSaving] = useState(false);
+  const setError = useStore((s) => s.setError);
+  useEffect(() => {
+    api.refreshMode().then(setMode, setError);
+  }, [setError]);
+
+  async function change(next: RefreshMode) {
+    setSaving(true);
+    try {
+      await api.setRefreshMode(next);
+      setMode(next);
+      const before = useStore.getState().checks;
+      const roots = await api.listRoots();
+      useStore.setState((s) => rootChecks(roots, before, s.checks, s.scanning));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <fieldset disabled={!mode || saving} className="mb-4 space-y-1">
+      <legend className="mb-2 font-medium text-fg">{t("settings.refresh.title")}</legend>
+      {(["smart", "verify", "manual"] as const).map((option) => (
+        <label key={option} className={clsx("flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2",
+          option === mode ? "border-accent/60 bg-accent/5" : "border-transparent hover:bg-field")}>
+          <input type="radio" name="refresh" value={option} className="mt-1 accent-accent"
+            checked={option === mode} onChange={() => void change(option)} />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-fg">{t(`settings.refresh.${option}`)}</span>
+            <span className="text-xs text-muted">{t(`settings.refresh.${option}Hint`)}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 

@@ -1,6 +1,7 @@
 //! Keeps the `assets` table in step with the files under a root. Only ever reads the files.
 
 pub(crate) mod recovery;
+mod visited;
 
 use std::fs::Metadata;
 use std::io::Read;
@@ -268,14 +269,15 @@ impl Observed {
     }
 }
 
-/// The writer uses only the prepared evidence and the current database state.
+/// Return an unchanged ID for the walk's private set. Inserts, edits and
+/// reconnects already carry a fresh stamp, as do newer observations.
 fn upsert_file(
     conn: &Connection,
     root_id: i64,
     observed: &Observed,
     touched: &mut Vec<i64>,
     matches: &mut recovery::Matches,
-) -> Result<bool> {
+) -> Result<Option<i64>> {
     let Observed {
         rel,
         file,
@@ -290,9 +292,11 @@ fn upsert_file(
         identity,
         created_ns,
     } = file;
-    type Previous = (i64, i64, i64, i64, Option<String>);
+    type Previous = (i64, i64, i64, i64, Option<String>, Option<i64>);
     let prev = conn
-        .prepare_cached("SELECT id, seen, size, mtime, file_identity FROM assets WHERE root_id = ?1 AND rel_path = ?2")?
+        .prepare_cached(
+            "SELECT id, seen, size, mtime, file_identity, created_ns FROM assets WHERE root_id = ?1 AND rel_path = ?2",
+        )?
         .query_row(params![root_id, rel], |r| Previous::try_from(r))
         .optional()?;
     if prev.is_none()
@@ -300,21 +304,26 @@ fn upsert_file(
         && let Some(id) = recovery::reconnect(conn, root_id, rel, file, seen, proof, matches)?
     {
         touched.push(id);
-        return Ok(true);
+        return Ok(None);
     }
     // A watcher event committed since traversal began has more recent evidence.
     if prev.as_ref().is_some_and(|row| row.1 > seen) {
-        return Ok(true);
+        return Ok(None);
     }
     let inserted = prev.is_none();
-    if let Some((id, _, old_size, old_mtime, old)) = prev
+    if let Some((id, _, old_size, old_mtime, old, birth)) = prev
         && (old_size, old_mtime) == (*size, *mtime)
     {
-        if old.is_none() || old == *identity || identity.is_none() {
+        if old == *identity && birth == *created_ns {
+            return Ok(Some(id));
+        }
+        if (old.is_none() || old == *identity || identity.is_none())
+            && !matches!((birth, created_ns), (Some(a), Some(b)) if a != *b)
+        {
             // Backfill old libraries without re-decoding files or announcing a visible change.
             conn.prepare_cached("UPDATE assets SET seen = ?2, file_identity = ?3, created_ns = ?4 WHERE id = ?1")?
                 .execute(params![id, seen, identity, created_ns])?;
-            return Ok(true);
+            return Ok(None);
         }
         // An atomic replacement can preserve both size and timestamp. Discard derived data
         // whose normal size/mtime check would otherwise continue to accept the old bytes.
@@ -357,7 +366,7 @@ fn upsert_file(
         |r| r.get(0),
     )?;
     touched.push(id);
-    Ok(true)
+    Ok(None)
 }
 
 /// Read file IDs while building each batch, before taking the full scan's database lock.
@@ -421,8 +430,31 @@ pub fn scan_checked(
     root_id: i64,
     root: &Path,
     stop: &AtomicBool,
+    report: impl FnMut(&Connection, usize, &[i64]),
+) -> Result<(Option<usize>, bool)> {
+    reconcile(db, root_id, root, root, stop, report)
+}
+
+/// A dirty directory uses the same evidence as a full verification. Never
+/// interpret the absence of its siblings as evidence of a deletion.
+pub(crate) fn reconcile(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    root: &Path,
+    dir: &Path,
+    stop: &AtomicBool,
     mut report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<(Option<usize>, bool)> {
+    let prefix = if dir == root {
+        String::new()
+    } else {
+        let Some(rel) = relative(root, dir, || true) else {
+            return Ok((Some(0), false));
+        };
+        format!("{rel}/")
+    };
+    let identity = recovery::maintenance::identity(dir);
+    let mut visited = visited::Visited::default();
     // Above every stamp already stored, even ones from a clock that was ahead, so the sweep sees all of them.
     let seen = {
         let conn = db.lock().unwrap();
@@ -433,9 +465,10 @@ pub fn scan_checked(
         seen_now()
     };
     let mut count = 0;
+    let mut needs_metadata = dir == root;
     // What couldn't be read, relative to the root ("" for the root itself).
     let mut unread = Vec::new();
-    let mut files = walk(root).peekable();
+    let mut files = walk(dir).peekable();
     while !stop.load(Ordering::Acquire) && files.peek().is_some() {
         let batch: Vec<_> = files.by_ref().take(BATCH).collect();
         #[cfg(windows)]
@@ -468,11 +501,13 @@ pub fn scan_checked(
         let tx = conn.transaction()?;
         let mut matches = recovery::Matches::default();
         for file in &observed {
-            if upsert_file(&tx, root_id, file, &mut touched, &mut matches)? {
-                count += 1;
+            if let Some(id) = upsert_file(&tx, root_id, file, &mut touched, &mut matches)? {
+                visited.insert(id)?;
             }
+            count += 1;
         }
         tx.commit()?;
+        needs_metadata |= !touched.is_empty();
         report(&conn, count, &touched);
         drop(conn);
         // The mutex isn't fair: without a pause this thread re-locks at once and UI commands starve until the end.
@@ -489,7 +524,10 @@ pub fn scan_checked(
     }
     // Nor is an empty folder that had files: a mount point with its drive not mounted reads as empty. Only one with
     // nothing in it at all, though: files now all under ignored folders leave as usual.
-    if count == 0 && std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_none()) {
+    if !unread.is_empty() || identity != recovery::maintenance::identity(dir) || !dir.is_dir() {
+        return Ok((Some(count), false));
+    }
+    if dir == root && count == 0 && std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_none()) {
         let had: bool = db.lock().unwrap().query_row(
             "SELECT EXISTS (SELECT 1 FROM assets WHERE root_id = ?1)",
             [root_id],
@@ -507,22 +545,28 @@ pub fn scan_checked(
             return Ok((Some(count), false));
         }
         let tx = conn.transaction()?;
-        let stale: Vec<(i64, String)> = tx
+        let stale: Vec<i64> = tx
             .prepare_cached(
-                "SELECT id, rel_path FROM available_assets WHERE root_id=?1 AND seen<?2 AND id>?3 ORDER BY id LIMIT ?4",
+                "SELECT id FROM available_assets WHERE root_id=?1 AND seen<?2 AND id>?3
+                 AND (?5='' OR substr(rel_path,1,length(?5))=?5) ORDER BY id LIMIT ?4",
             )?
-            .query_map(params![root_id, seen, after, BATCH as i64], |r| {
-                Ok((r.get(0)?, r.get(1)?))
-            })?
+            .query_map(params![root_id, seen, after, BATCH as i64, prefix], |r| r.get(0))?
             .collect::<Result<_>>()?;
         let Some(last) = stale.last() else { break };
-        after = last.0;
+        after = *last;
         let more = stale.len() == BATCH;
-        let gone: Vec<_> = stale
-            .into_iter()
-            .filter(|(_, rel)| !unreadable(rel, &unread))
-            .map(|(id, _)| id)
-            .collect();
+        let mut gone = Vec::new();
+        for id in stale {
+            if !visited.contains(id)? {
+                gone.push(id);
+            }
+        }
+        if gone.is_empty() {
+            if !more {
+                break;
+            }
+            continue;
+        }
         for id in &gone {
             tx.prepare_cached("UPDATE assets SET missing_path=rel_path,rel_path='/missing/'||id WHERE id=?1")?
                 .execute([id])?;
@@ -534,6 +578,9 @@ pub fn scan_checked(
             break;
         }
         std::thread::sleep(std::time::Duration::from_millis(1));
+    }
+    if !needs_metadata {
+        return Ok((Some(count), !stop.load(Ordering::Acquire)));
     }
     fill_dimensions(db, root_id, root, &unread, stop, |conn, ids| report(conn, count, ids))?;
     crate::audio::fill_audio(db, root_id, root, &unread, None, stop, |conn, ids| {
@@ -859,6 +906,38 @@ pub mod tests {
             r.get(0)
         })
         .unwrap()
+    }
+
+    #[test]
+    fn dirty_subtree_matches_full_verification_without_touching_siblings() {
+        let (dir, mut conn, id) = setup();
+        let root = dir.path();
+        let folder = root.join("art");
+        fs::create_dir_all(folder.join("nested")).unwrap();
+        fs::create_dir(root.join("artwork")).unwrap();
+        for name in ["art/nested/a.txt", "art/remove.txt", "artwork/keep.txt"] {
+            fs::write(root.join(name), "before").unwrap();
+        }
+        scan(&mut conn, id, root);
+        let db = Mutex::new(conn);
+        let stop = AtomicBool::new(false);
+        let walk = |path: &Path| {
+            let before = db.lock().unwrap().total_changes();
+            let (_, complete) = reconcile(&db, id, root, path, &stop, |_, _, _| {}).unwrap();
+            assert!(complete);
+            db.lock().unwrap().total_changes() - before
+        };
+        assert_eq!(walk(root), 0);
+        fs::write(folder.join("nested/a.txt"), "after").unwrap();
+        fs::write(folder.join("nested/b.txt"), "new").unwrap();
+        fs::remove_file(folder.join("remove.txt")).unwrap();
+        assert!(walk(&folder) > 0);
+        assert_eq!(
+            rels(&db.lock().unwrap()),
+            ["art/nested/a.txt", "art/nested/b.txt", "artwork/keep.txt"]
+        );
+        assert_eq!(walk(root), 0);
+        assert_eq!(walk(&folder), 0);
     }
 
     #[test]
@@ -1599,6 +1678,48 @@ pub mod tests {
 mod bench {
     use std::path::Path;
     use std::time::{Duration, Instant};
+
+    /// Fresh database per process. File preparation and validation are outside the timed walks.
+    #[test]
+    #[ignore]
+    fn reconciliation_bench() {
+        use std::fs;
+        let fixture = tempfile::tempdir().unwrap();
+        let root = fixture.path().join("library");
+        for group in 0..20 {
+            let dir = root.join(format!("pack{group}"));
+            fs::create_dir_all(&dir).unwrap();
+            for i in 0..500 {
+                fs::write(dir.join(format!("{i}.txt")), b"original").unwrap();
+            }
+        }
+        let conn = crate::db::open(&fixture.path().join("scan.db")).unwrap();
+        conn.execute("INSERT INTO roots (path) VALUES (?1)", [root.display().to_string()])
+            .unwrap();
+        let db = std::sync::Mutex::new(conn);
+        let run = |label, expected| {
+            let before = db.lock().unwrap().total_changes();
+            let mut changed = 0;
+            let start = Instant::now();
+            let count = super::scan_root(&db, 1, &root, |_, _, ids| changed += ids.len()).unwrap();
+            let ms = start.elapsed().as_secs_f64() * 1000.;
+            let writes = db.lock().unwrap().total_changes() - before;
+            assert_eq!(count, Some(10_000));
+            assert_eq!(changed, expected);
+            println!("{label} {ms:.2} ms {writes} writes {changed} changes");
+        };
+        run("initial", 10_000);
+        run("unchanged", 0);
+        for i in 0..100 {
+            fs::write(root.join(format!("pack0/{i}.txt")), b"edited").unwrap();
+        }
+        for i in 0..10 {
+            fs::remove_file(root.join(format!("pack1/{i}.txt"))).unwrap();
+            fs::write(root.join(format!("pack2/new{i}.txt")), b"new").unwrap();
+        }
+        run("mixed", 120);
+        run("settled", 0);
+    }
 
     /// Scan a fresh database, then immediately rescan without changing the files.
     fn sample(dir: &Path) -> (usize, Duration, Duration, Duration) {

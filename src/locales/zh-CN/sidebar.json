@@ -2,6 +2,7 @@
   "savedLibrary": "已保存的资源库",
   "loadingLibrary": "正在加载完整资源库…",
   "availability": {
+    "saved": "已保存 · 手动刷新",
     "pending": "正在检查…",
     "online": "在线",
     "offline": "离线",

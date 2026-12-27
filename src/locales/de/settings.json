@@ -76,6 +76,15 @@
     "support": "Mimikit unterstützen",
     "supportHint": "Es ist kostenlos. Trinkgelder halten es am Laufen."
   },
+  "refresh": {
+    "title": "Ordner aktualisieren",
+    "smart": "Intelligente Aktualisierung",
+    "smartHint": "Ordner beim Start prüfen, Änderungen verfolgen und alle 30 Minuten prüfen.",
+    "verify": "Immer im Hintergrund prüfen",
+    "verifyHint": "Änderungen verfolgen und alle Ordner beim Start sowie alle 5 Minuten prüfen.",
+    "manual": "Manuell aktualisieren",
+    "manualHint": "Die gespeicherte Liste bleibt bis zum nächsten Scan. Dateien könnten sich geändert haben."
+  },
   "ignored": {
     "title": "Ignorierte Ordner",
     "hint": "Werden in jedem Bibliotheksordner übersprungen, wie versteckte Ordner und node_modules.",

@@ -2,6 +2,7 @@
   "savedLibrary": "Gespeicherte Bibliothek",
   "loadingLibrary": "Vollständige Bibliothek wird geladen…",
   "availability": {
+    "saved": "Gespeichert · manuell",
     "pending": "Wird geprüft…",
     "online": "Online",
     "offline": "Offline",

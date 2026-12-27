@@ -75,6 +75,15 @@
     "support": "支持 Mimikit",
     "supportHint": "Mimikit 免费使用，打赏可支持后续开发。"
   },
+  "refresh": {
+    "title": "文件夹刷新",
+    "smart": "智能刷新",
+    "smartHint": "启动时检查文件夹，监控更改，每 30 分钟验证一次。",
+    "verify": "始终在后台验证",
+    "verifyHint": "监控更改，在启动时及每隔 5 分钟检查所有文件夹。",
+    "manual": "手动刷新",
+    "manualHint": "再次扫描前保留已保存的列表。文件自上次检查以来可能已有变化。"
+  },
   "ignored": {
     "title": "忽略的文件夹",
     "hint": "在每个资源库文件夹中都会跳过，就像隐藏文件夹和 node_modules 一样。",
