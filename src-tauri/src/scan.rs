@@ -443,6 +443,18 @@ pub(crate) fn reconcile(
     root: &Path,
     dir: &Path,
     stop: &AtomicBool,
+    report: impl FnMut(&Connection, usize, &[i64]),
+) -> Result<(Option<usize>, bool)> {
+    reconcile_entries(db, root_id, root, dir, stop, walk(dir), report)
+}
+
+fn reconcile_entries(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    root: &Path,
+    dir: &Path,
+    stop: &AtomicBool,
+    entries: impl Iterator<Item = ScanEntry>,
     mut report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<(Option<usize>, bool)> {
     let prefix = if dir == root {
@@ -468,7 +480,7 @@ pub(crate) fn reconcile(
     let mut needs_metadata = dir == root;
     // What couldn't be read, relative to the root ("" for the root itself).
     let mut unread = Vec::new();
-    let mut files = walk(dir).peekable();
+    let mut files = entries.peekable();
     while !stop.load(Ordering::Acquire) && files.peek().is_some() {
         let batch: Vec<_> = files.by_ref().take(BATCH).collect();
         #[cfg(windows)]
@@ -524,7 +536,7 @@ pub(crate) fn reconcile(
     }
     // Nor is an empty folder that had files: a mount point with its drive not mounted reads as empty. Only one with
     // nothing in it at all, though: files now all under ignored folders leave as usual.
-    if !unread.is_empty() || identity != recovery::maintenance::identity(dir) || !dir.is_dir() {
+    if identity != recovery::maintenance::identity(dir) || !dir.is_dir() {
         return Ok((Some(count), false));
     }
     if dir == root && count == 0 && std::fs::read_dir(root).is_ok_and(|mut d| d.next().is_none()) {
@@ -537,49 +549,52 @@ pub(crate) fn reconcile(
             return Ok((None, false));
         }
     }
-    // Bound both the write transaction and each delta when a large folder disappeared.
-    let mut after = 0;
-    loop {
-        let mut conn = db.lock().unwrap();
-        if stop.load(Ordering::Acquire) {
-            return Ok((Some(count), false));
-        }
-        let tx = conn.transaction()?;
-        let stale: Vec<i64> = tx
-            .prepare_cached(
-                "SELECT id FROM available_assets WHERE root_id=?1 AND seen<?2 AND id>?3
-                 AND (?5='' OR substr(rel_path,1,length(?5))=?5) ORDER BY id LIMIT ?4",
-            )?
-            .query_map(params![root_id, seen, after, BATCH as i64, prefix], |r| r.get(0))?
-            .collect::<Result<_>>()?;
-        let Some(last) = stale.last() else { break };
-        after = *last;
-        let more = stale.len() == BATCH;
-        let mut gone = Vec::new();
-        for id in stale {
-            if !visited.contains(id)? {
-                gone.push(id);
+    // An unreadable child rules out sweeping, but its readable siblings still need metadata.
+    if unread.is_empty() {
+        // Bound both the write transaction and each delta when a large folder disappeared.
+        let mut after = 0;
+        loop {
+            let mut conn = db.lock().unwrap();
+            if stop.load(Ordering::Acquire) {
+                return Ok((Some(count), false));
             }
-        }
-        if gone.is_empty() {
+            let tx = conn.transaction()?;
+            let stale: Vec<i64> = tx
+                .prepare_cached(
+                    "SELECT id FROM available_assets WHERE root_id=?1 AND seen<?2 AND id>?3
+                 AND (?5='' OR substr(rel_path,1,length(?5))=?5) ORDER BY id LIMIT ?4",
+                )?
+                .query_map(params![root_id, seen, after, BATCH as i64, prefix], |r| r.get(0))?
+                .collect::<Result<_>>()?;
+            let Some(last) = stale.last() else { break };
+            after = *last;
+            let more = stale.len() == BATCH;
+            let mut gone = Vec::new();
+            for id in stale {
+                if !visited.contains(id)? {
+                    gone.push(id);
+                }
+            }
+            if gone.is_empty() {
+                if !more {
+                    break;
+                }
+                continue;
+            }
+            for id in &gone {
+                tx.prepare_cached("UPDATE assets SET missing_path=rel_path,rel_path='/missing/'||id WHERE id=?1")?
+                    .execute([id])?;
+            }
+            tx.commit()?;
+            report(&conn, count, &gone);
+            drop(conn);
             if !more {
                 break;
             }
-            continue;
+            std::thread::sleep(std::time::Duration::from_millis(1));
         }
-        for id in &gone {
-            tx.prepare_cached("UPDATE assets SET missing_path=rel_path,rel_path='/missing/'||id WHERE id=?1")?
-                .execute([id])?;
-        }
-        tx.commit()?;
-        report(&conn, count, &gone);
-        drop(conn);
-        if !more {
-            break;
-        }
-        std::thread::sleep(std::time::Duration::from_millis(1));
     }
-    if !needs_metadata {
+    if !needs_metadata && unread.is_empty() {
         return Ok((Some(count), !stop.load(Ordering::Acquire)));
     }
     fill_dimensions(db, root_id, root, &unread, stop, |conn, ids| report(conn, count, ids))?;
@@ -906,6 +921,28 @@ pub mod tests {
             r.get(0)
         })
         .unwrap()
+    }
+
+    #[test]
+    fn unreadable_child_blocks_sweep_but_not_readable_image_and_audio_metadata() {
+        let (dir, mut conn, id) = setup();
+        let root = dir.path();
+        fs::write(root.join("absent.txt"), "saved").unwrap();
+        scan(&mut conn, id, root);
+        fs::remove_file(root.join("absent.txt")).unwrap();
+        png(&root.join("sprite.png"), 16, 32);
+        crate::audio::tests::wav(&root.join("note.wav"), 8_000, 1, 16, 8_000);
+        let db = Mutex::new(conn);
+        let entries = walk(root).chain(std::iter::once(Err(root.join("unreadable"))));
+        let result = reconcile_entries(&db, id, root, root, &AtomicBool::new(false), entries, |_, _, _| {}).unwrap();
+        assert_eq!(result, (Some(2), false));
+        let rows = db::assets(&db.lock().unwrap(), None).unwrap();
+        assert!(rows.iter().any(|a| a.name == "absent.txt"));
+        assert!(
+            rows.iter()
+                .any(|a| a.name == "sprite.png" && a.width == Some(16) && a.height == Some(32))
+        );
+        assert!(rows.iter().any(|a| a.name == "note.wav" && a.duration_ms == Some(1000)));
     }
 
     #[test]
