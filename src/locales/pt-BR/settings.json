@@ -25,6 +25,8 @@
     "startViewHint": "A tela em que o Mimikit abre.",
     "startViewHome": "Início",
     "startViewLibrary": "Biblioteca",
+    "startViewResume": "Retomar",
+    "resumeHint": "Salva a última visualização, pasta, pesquisa, filtros, seleção e posição de rolagem neste dispositivo.",
     "hoverSound": "Tocar sons ao passar o cursor",
     "hoverSoundHint": "Cartões e linhas de áudio tocam enquanto o ponteiro está sobre eles. Nunca quando o sistema reduz o movimento.",
     "thumbSize": "Tamanho das miniaturas",

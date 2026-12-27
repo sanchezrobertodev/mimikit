@@ -1,6 +1,6 @@
 import type { Asset, Availability, Root } from "../types";
 
-// Hints for ordering only. No paths, metadata or selection survive a restart.
+// Ordering hints only. The optional saved workspace uses separate storage.
 const key = "mimikit.firstPage.v1";
 const limit = 96;
 

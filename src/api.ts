@@ -119,6 +119,7 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  workspaceId: () => invoke<string>("workspace_id"),
   startupPage: async (hints: number[]) => {
     const page = await timedRequest("startup.page", invoke<{
       list: AssetSnapshot; counts: Record<number, number>; thumbnails: Record<number, string>;

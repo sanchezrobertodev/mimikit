@@ -25,6 +25,8 @@
     "startViewHint": "Mimikit を開いたときに表示する画面です。",
     "startViewHome": "ホーム",
     "startViewLibrary": "ライブラリ",
+    "startViewResume": "再開",
+    "resumeHint": "前回の表示、フォルダー、検索、フィルター、選択、スクロール位置をこの端末に保存します。",
     "hoverSound": "ホバーでサウンドを再生",
     "hoverSoundHint": "ポインターを乗せている間、オーディオのカードや行を再生します。システムで動きを減らす設定にしているときは再生しません。",
     "thumbSize": "サムネイルのサイズ",
