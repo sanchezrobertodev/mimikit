@@ -26,11 +26,14 @@ const sizes: Record<"card" | "row" | "strip", { font: string; ext?: string }> = 
 export function Thumb({
   asset,
   pixelated,
+  saved,
   size = "card",
   className,
 }: {
   asset: Asset;
   pixelated?: boolean;
+  /** Startup supplies a cached path or null. Never read a source in that mode. */
+  saved?: string | null;
   size?: keyof typeof sizes;
   className?: string;
 }) {
@@ -40,18 +43,19 @@ export function Thumb({
   const [onScreen, setOnScreen] = useState(false);
   const box = useRef<HTMLDivElement>(null);
 
-  useEffect(() => (box.current ? watchOnScreen(box.current, setOnScreen) : undefined), []);
+  useEffect(() => (saved === undefined && box.current ? watchOnScreen(box.current, setOnScreen) : undefined), [saved]);
 
   useEffect(() => {
-    setSrc(asset.kind === "image" && asset.ext === "svg" ? assetUrl(asset) : null);
+    setSrc(saved !== undefined ? (saved ? convertFileSrc(saved) : null) :
+      asset.kind === "image" && asset.ext === "svg" ? assetUrl(asset) : null);
     setFamily(null);
     setFailed(false);
-  }, [asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path, saved]);
 
   // Ask only while the card is on screen (or about to be), and withdraw when it leaves: a fast scroll or a long
   // non-virtualized list (collections, duplicates, filmstrip) then costs only the thumbnails you can actually see.
   useEffect(() => {
-    if (!onScreen || (asset.kind === "image" && asset.ext === "svg")) return;
+    if (saved !== undefined || !onScreen || (asset.kind === "image" && asset.ext === "svg")) return;
     let live = true;
     let withdraw = () => {};
     if (asset.kind === "image" || asset.kind === "model" || asset.kind === "video")
@@ -63,7 +67,7 @@ export function Thumb({
       withdraw();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onScreen, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [saved, onScreen, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
   const picture = src && !failed;
   return (

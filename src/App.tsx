@@ -22,6 +22,8 @@ import { Peek } from "./components/Peek";
 import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
+import { SavedLibrary } from "./components/SavedLibrary";
+import { rememberPage } from "./lib/startup";
 import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
@@ -149,8 +151,7 @@ export default function App() {
   }, [s.checkUpdates]);
 
   useEffect(() => {
-    // Agent calls read the library, so the bridge starts once it's loaded.
-    void useStore.getState().init().then(startAgents);
+    void useStore.getState().init();
     const off = onSystemThemeChange(() => applyTheme(useStore.getState().theme, useStore.getState().accent));
     // The OS can leave or enter full screen too (macOS's green button), so the window says which it is.
     const win = getCurrentWindow();
@@ -270,7 +271,7 @@ export default function App() {
     const onKey = (e: KeyboardEvent) => {
       const st = useStore.getState();
       // A dialog handles its own keys (Escape closes it).
-      if (st.modal || modalOpen()) return;
+      if (st.opening || st.modal || modalOpen()) return;
       if ((e.metaKey || e.ctrlKey) && letter(e) === "k") {
         e.preventDefault();
         st.setPalette(!st.palette);
@@ -394,6 +395,17 @@ export default function App() {
     () => !!s.folder && s.assets.some((a) => a.rootId === s.folder!.rootId && folderOf(a.relPath) === s.folder!.path),
     [s.assets, s.folder],
   );
+
+  useEffect(() => {
+    if (!s.opening && s.view === "library" && !filtered) rememberPage(order);
+  }, [s.opening, s.view, filtered, order]);
+
+  useEffect(() => {
+    // Agent calls read the library, so the bridge starts once it's loaded.
+    if (!s.opening) void startAgents();
+  }, [s.opening]);
+
+  if (s.opening) return <SavedLibrary />;
 
   return (
     <div

@@ -23,6 +23,7 @@ import {
   Plus,
   RefreshCw,
   Square,
+  TriangleAlert,
   Settings,
   Sparkles,
   Sun,
@@ -348,6 +349,8 @@ function FolderTree() {
     const active = s.view === "library" && s.folder?.rootId === n.rootId && s.folder.path === n.path;
     const scanning = isRoot ? s.scanning[n.rootId] : undefined;
     const missing = isRoot && s.missing[n.rootId];
+    const status = scanning !== undefined ? "pending" : s.checks[n.rootId]?.status;
+    const label = status && t(`sidebar.availability.${status}`);
     const Icon = active ? FolderOpen : Folder;
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
@@ -367,7 +370,7 @@ function FolderTree() {
         </span>
         <button
           type="button"
-          title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : rootPath) : n.path}
+          title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n")) : n.path}
           onClick={() => s.go("library", { folder: { rootId: n.rootId, path: n.path } })}
           onDoubleClick={() => n.children.length && s.toggleExpanded(n.key)}
           aria-current={active ? "page" : undefined}
@@ -377,15 +380,17 @@ function FolderTree() {
             isRoot && !active && "font-medium",
           )}
         >
-          {missing ? (
+          {status === "incomplete" && isRoot ? (
+            <TriangleAlert role="img" aria-label={label} className="size-3.5 flex-none text-warn-fg" />
+          ) : missing ? (
             <FolderX role="img" aria-label={t("sidebar.folder.unreachable")} className="size-3.5 flex-none text-warn-fg" />
           ) : (
-            <Icon aria-hidden className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
+            <Icon aria-label={isRoot ? label : undefined} aria-hidden={!isRoot} className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
           )}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
           <span className={clsx("flex items-center gap-1 font-mono text-[11px] text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
             {scanning !== undefined && <LoaderCircle role="img" aria-label={t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
-            {num(scanning ?? n.count)}
+            {num(scanning || n.count)}
           </span>
         </button>
         {isRoot && (

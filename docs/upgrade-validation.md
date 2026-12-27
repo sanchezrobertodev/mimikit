@@ -4,6 +4,7 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
+| release/1.0.3 | [1.0.2](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.2) | 10 → 10 | None |
 | release/1.0.2 | [1.0.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.1) | 10 → 10 | None |
 | release/1.0.1 or legacy | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 10 | Required |
 

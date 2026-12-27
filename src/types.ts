@@ -41,11 +41,14 @@ export interface SpriteSheet {
   fps: number;
 }
 
+export type Availability = "pending" | "online" | "offline" | "incomplete";
 export interface Root {
   id: number;
   path: string;
   /** The most recent completed scan found the folder unavailable. */
   missing: boolean;
+  /** Included when reading the saved roots. A newly added root starts pending. */
+  status?: Availability;
 }
 
 /** A smart collection's saved search. Missing filter fields mean "any", so older rules keep working. */
@@ -121,6 +124,7 @@ export interface MeaningStatus {
 
 export interface ScanProgress {
   rootId: number;
+  status: Availability;
   count: number;
   done: boolean;
   /** The root folder couldn't be read (an unplugged drive, a renamed folder), so its assets were kept as they were. */

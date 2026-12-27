@@ -34,7 +34,7 @@ async function dragOut(e: DragEvent, asset: Asset, all: Asset[]) {
   const icon = (await thumbnailFor(asset)) ?? (await dragIcon);
   try {
     await api.drag(
-      items.map((a) => a.path),
+      items.map((a) => a.id),
       icon,
     );
   } catch (err) {

@@ -1,4 +1,12 @@
 {
+  "savedLibrary": "Gespeicherte Bibliothek",
+  "loadingLibrary": "Vollständige Bibliothek wird geladen…",
+  "availability": {
+    "pending": "Wird geprüft…",
+    "online": "Online",
+    "offline": "Offline",
+    "incomplete": "Scan unvollständig"
+  },
   "review": "Auswahl prüfen",
   "working": "In Arbeit…",
   "confirmCleanup": "{{n}} vergessen",

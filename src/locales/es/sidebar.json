@@ -1,4 +1,12 @@
 {
+  "savedLibrary": "Biblioteca guardada",
+  "loadingLibrary": "Cargando la biblioteca completa…",
+  "availability": {
+    "pending": "Comprobando…",
+    "online": "En línea",
+    "offline": "Sin conexión",
+    "incomplete": "Análisis incompleto"
+  },
   "review": "Revisar selección",
   "working": "Procesando…",
   "confirmCleanup": "Olvidar {{n}}",
