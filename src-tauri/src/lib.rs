@@ -1,5 +1,6 @@
 mod ai;
 mod analysis;
+pub mod archive;
 mod aseprite;
 mod audio;
 mod background;

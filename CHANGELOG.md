@@ -5,6 +5,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- A read-only ZIP reader for upcoming archive browsing. It lists entries without extracting
+  them and checks size limits and checksums while reading selected files. The browser UI is still to come.
+
 ## [1.0.3] - 2026-12-27
 
 ### Changed

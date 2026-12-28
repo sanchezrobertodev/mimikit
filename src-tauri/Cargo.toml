@@ -47,6 +47,8 @@ dirs = "7"
 symphonia = { version = "0.6", default-features = false, features = ["wav", "aiff", "pcm", "ogg", "mp3", "flac", "isomp4", "aac", "id3v2"] }
 # Aseprite cels and gzip-compressed .blend files (Blender 2.x). Already in the build through `image`.
 flate2 = "1"
+# Stream the ZIP directory in order, including duplicate names. Use flate2 for member data.
+rawzip = "0.5.3"
 # zstd-compressed .blend files (Blender 3.0+). Pure Rust, decoding only; no other crates without the default features.
 ruzstd = { version = "0.9", default-features = false, features = ["std"] }
 # Low OS priority for background passes (image analysis, duplicate hashing, audio headers).

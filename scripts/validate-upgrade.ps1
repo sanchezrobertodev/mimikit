@@ -8,8 +8,8 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
 
 # Each installation uses the real app ID. Use distinct profiles and working
 # directories even though the two rehearsals share one optimized binary.
-$direct = $env:MIMIKIT_DIRECT_101 -eq 'true'
-$name = if ($direct) { 'MimikitTest101' } else { 'MimikitTest' }
+$direct = $env:MIMIKIT_DIRECT -eq 'true'
+$name = if ($direct) { 'MimikitDirect' } else { 'MimikitTest' }
 if ($Worker) {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -55,7 +55,7 @@ try {
         TMP = $work.FullName
         MIMIKIT_RELEASE_REF = $env:MIMIKIT_RELEASE_REF
         MIMIKIT_LEGACY = $env:MIMIKIT_LEGACY
-        MIMIKIT_DIRECT_101 = $env:MIMIKIT_DIRECT_101
+        MIMIKIT_DIRECT = $env:MIMIKIT_DIRECT
     }
     $process = Start-Process -FilePath "$PSHOME/pwsh.exe" -Credential $credential -LoadUserProfile `
         -Environment $environment `
