@@ -63,6 +63,8 @@ struct Job {
 impl Job {
     fn bound_events(&mut self) {
         if self.events.len() > EVENT_LIMIT {
+            // Keeping only moves could separate a rename from an earlier
+            // removal of an unrelated file at its source path.
             self.events = vec![];
             self.scan = true;
         }
@@ -375,6 +377,33 @@ mod tests {
         let retry = q.take().unwrap();
         assert!(retry.scan && retry.events.is_empty());
         assert!(q.take().is_none());
+    }
+
+    #[test]
+    fn overflow_never_replays_a_rename_without_its_removal_history() {
+        use notify_debouncer_full::notify::{
+            Event, EventKind,
+            event::{CreateKind, ModifyKind, RemoveKind, RenameMode},
+        };
+        let mut pending = job(1);
+        pending.scan = false;
+        pending.events = vec![DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()); EVENT_LIMIT - 2];
+        for kind in [EventKind::Remove(RemoveKind::File), EventKind::Create(CreateKind::File)] {
+            pending.events.push(DebouncedEvent::new(
+                Event::new(kind).add_path("before".into()),
+                Instant::now(),
+            ));
+        }
+        let pair = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path("before".into())
+            .add_path("after".into());
+        pending.events.push(DebouncedEvent::new(pair, Instant::now()));
+        pending.bound_events();
+        assert!(pending.scan);
+        assert!(
+            pending.events.is_empty(),
+            "a rename alone would move the removed asset's metadata"
+        );
     }
 
     #[test]
