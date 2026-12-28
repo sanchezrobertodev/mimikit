@@ -22,6 +22,7 @@ mod refresh;
 mod rights;
 mod scan;
 mod startup;
+mod storage;
 mod tagging;
 mod thumbs;
 mod timings;
@@ -47,6 +48,7 @@ pub struct AppState {
     duplicates: dupes::Cache,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
+    storage: storage::Storage,
     previews_dir: PathBuf,
     drag_icon: PathBuf,
     thumb_permits: tokio::sync::Semaphore,
@@ -271,6 +273,9 @@ fn root_path(state: &AppState, path: &str, except: Option<i64>) -> Result<String
         [&state.data_dir, state.thumbs_dir.parent().unwrap_or(&state.thumbs_dir)],
     )?;
     distinct_root(&state.db.lock().unwrap(), path, except)?;
+    if state.storage.excludes(dir) {
+        return Err("Choose a folder outside Mimikit's cache.".into());
+    }
     let path = path.trim_end_matches(['/', '\\']).to_string();
     Ok(if path.ends_with(':') { format!("{path}\\") } else { path })
 }
@@ -453,7 +458,9 @@ async fn preview(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<
     let made = tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
         let _guard = preview_cache::check_generation(&state, generation)?;
-        thumbs::preview(Path::new(&a.path), &a.ext, &out)
+        let made = thumbs::preview(Path::new(&a.path), &a.ext, &out)?;
+        state.storage.protect(&made);
+        Ok::<_, String>(made)
     })
     .await
     .map_err(err)??;
@@ -489,7 +496,11 @@ async fn aseprite_frames(app: AppHandle, state: State<'_, AppState>, id: i64) ->
         let strip = match durations.len() {
             0 => return Err("Not an Aseprite file".into()),
             1 => None,
-            _ => Some(thumbs::aseprite_strip(&bytes, &out)?.display().to_string()),
+            _ => {
+                let strip = thumbs::aseprite_strip(&bytes, &out)?;
+                state.storage.protect(&strip);
+                Some(strip.display().to_string())
+            }
         };
         Ok(AsepriteFrames { durations, strip })
     })
@@ -499,7 +510,7 @@ async fn aseprite_frames(app: AppHandle, state: State<'_, AppState>, id: i64) ->
 
 /// A WAV copy of a sound the webview can't play (AIFF), converted on first request and cached with the previews.
 #[tauri::command]
-async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, String> {
+async fn playable_audio(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<String, String> {
     let a = asset(&state, id)?;
     if !kind::needs_wav(&a.ext) {
         return Err("No preview for this file type".into());
@@ -508,14 +519,18 @@ async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, S
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("wav");
-    if !out.exists() {
-        let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-        let to = out.clone();
-        tauri::async_runtime::spawn_blocking(move || audio::to_wav(Path::new(&a.path), &a.ext, &to))
-            .await
-            .map_err(err)??;
-    }
-    Ok(out.display().to_string())
+    let _permit = state.thumb_permits.acquire().await.map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = state.preview_generation.read().unwrap();
+        if !out.exists() {
+            audio::to_wav(Path::new(&a.path), &a.ext, &out)?;
+        }
+        state.storage.protect(&out);
+        Ok(out.display().to_string())
+    })
+    .await
+    .map_err(err)?
 }
 
 #[derive(Serialize)]
@@ -1269,56 +1284,6 @@ fn set_ignored_folders(state: State<'_, AppState>, names: Vec<String>) -> Result
     Ok(names)
 }
 
-/// Total size of the files directly in `dirs`.
-fn files_size(dirs: &[PathBuf]) -> u64 {
-    dirs.iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flatten()
-        .filter_map(|e| e.ok()?.metadata().ok())
-        .filter(|m| m.is_file())
-        .map(|m| m.len())
-        .sum()
-}
-
-/// Deletes the files directly in `dirs`, keeping the folders and anything inside subfolders.
-fn delete_files(dirs: &[PathBuf]) -> std::io::Result<()> {
-    for d in dirs {
-        for e in std::fs::read_dir(d)? {
-            let e = e?;
-            if e.file_type()?.is_file() {
-                match std::fs::remove_file(e.path()) {
-                    Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
-                    _ => {}
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Bytes used by the app's own thumbnail and preview caches.
-#[tauri::command]
-async fn cache_size(state: State<'_, AppState>) -> Result<u64, String> {
-    let dirs = [state.thumbs_dir.clone(), state.previews_dir.clone()];
-    tauri::async_runtime::spawn_blocking(move || files_size(&dirs))
-        .await
-        .map_err(err)
-}
-
-/// Empties the app's own thumbnail and preview caches; they are rebuilt on demand. Never touches asset files.
-#[tauri::command]
-async fn clear_thumbnail_cache(app: AppHandle) -> Result<(), String> {
-    tauri::async_runtime::spawn_blocking(move || {
-        let state = app.state::<AppState>();
-        let mut generation = state.preview_generation.write().unwrap();
-        *generation += 1;
-        delete_files(&[state.thumbs_dir.clone(), state.previews_dir.clone()])
-    })
-    .await
-    .map_err(err)?
-    .map_err(|e| format!("Couldn't clear the thumbnail cache: {e}"))
-}
-
 /// Saves a copy of the library (tags, ratings, notes, collections, sprite grids, settings) into `dest`. Returns its path.
 #[tauri::command]
 async fn backup_library(state: State<'_, AppState>, dest: String) -> Result<String, String> {
@@ -1419,7 +1384,7 @@ pub fn run() {
             if !drag_icon.exists() {
                 image::RgbaImage::from_pixel(48, 48, image::Rgba([34, 197, 94, 255])).save(&drag_icon)?;
             }
-            app.asset_protocol_scope().allow_directory(&cache, true)?;
+            app.asset_protocol_scope().allow_file(&drag_icon)?;
 
             let db_path = data.join("asset-den.db");
             let restored = match backup::apply_pending(&db_path, &data.join("restore.db"), &backups) {
@@ -1437,7 +1402,13 @@ pub fn run() {
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             let mode = refresh::Mode::load(&conn)?;
+            let storage = storage::Storage::open(cache, &data, &conn).map_err(std::io::Error::other)?;
+            let thumbs_dir = storage.base.join("thumbs");
+            let previews_dir = storage.base.join("previews");
+            app.asset_protocol_scope().allow_directory(&thumbs_dir, true)?;
+            app.asset_protocol_scope().allow_directory(&previews_dir, true)?;
             app.manage(AppState {
+                storage,
                 db: Mutex::new(conn),
                 copies: receipts::Jobs::default(),
                 thumbs_dir,
@@ -1464,6 +1435,7 @@ pub fn run() {
                 }
             });
             refresh::start(app.handle(), roots, mode);
+            storage::start(app.handle());
             // Batches sent before Mimikit closed are collected now.
             tagging::start(app.handle());
             meaning::resume(app.handle());
@@ -1559,8 +1531,12 @@ pub fn run() {
             app_updates_supported,
             ignored_folders,
             set_ignored_folders,
-            cache_size,
-            clear_thumbnail_cache,
+            storage::storage_report,
+            storage::storage_limit,
+            storage::storage_review,
+            storage::storage_apply,
+            storage::location::relocate_cache,
+            storage::compact_library,
             backup_library,
             backups_folder,
             restore_library,
@@ -1803,23 +1779,6 @@ mod tests {
         let (written, failed) = super::write_aseprite_frames(cut, 3, "cut", false, cut_dir.path()).unwrap();
         assert_eq!((written.len(), failed.len()), (3, 1), "{failed:?}");
         assert!(failed[0].contains("after frame 3 of 4"), "{failed:?}");
-    }
-
-    #[test]
-    fn clearing_the_cache_only_deletes_its_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let (thumbs, previews) = (dir.path().join("thumbs"), dir.path().join("previews"));
-        std::fs::create_dir_all(thumbs.join("sub")).unwrap();
-        std::fs::create_dir_all(&previews).unwrap();
-        std::fs::write(thumbs.join("a.png"), "1234").unwrap();
-        std::fs::write(thumbs.join("sub/keep.png"), "x").unwrap();
-        std::fs::write(previews.join("b.png"), "12").unwrap();
-        std::fs::write(dir.path().join("drag-icon.png"), "x").unwrap();
-        let dirs = [thumbs.clone(), previews.clone()];
-        assert_eq!(super::files_size(&dirs), 6);
-        super::delete_files(&dirs).unwrap();
-        assert_eq!(super::files_size(&dirs), 0);
-        assert!(thumbs.join("sub/keep.png").exists() && dir.path().join("drag-icon.png").exists());
     }
 
     #[test]

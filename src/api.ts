@@ -102,6 +102,13 @@ let pendingUpdate: Update | null = null;
 export interface PreviewLookup { path: string | null; relPath?: string; generation: number; seq: number }
 const source = (a: Asset) => ({ id: a.id, size: a.size, stamp: a.cacheStamp ?? a.mtime, path: a.path });
 
+export interface StorageReport {
+  thumbnails: number; previews: number; database: number; backups: number;
+  limit: number; path: string; custom: boolean; previous: boolean; fallback: boolean; compactable: number; reclaimed: number;
+}
+export type CleanupMode = "orphans" | "trim" | "clear";
+export interface StorageReview { count: number; bytes: number; protected: number; token: string }
+
 export const api = {
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
@@ -246,9 +253,12 @@ export const api = {
   setRefreshMode: (mode: RefreshMode) => invoke<void>("set_refresh_mode", { mode }),
   /** Saves the list and returns it cleaned; takes effect on the next rescan. */
   setIgnoredFolders: (names: string[]) => invoke<string[]>("set_ignored_folders", { names }),
-  /** Bytes used by the app's own thumbnail and preview caches. */
-  cacheSize: () => invoke<number>("cache_size"),
-  clearThumbnailCache: () => invoke<void>("clear_thumbnail_cache"),
+  storageReport: () => invoke<StorageReport>("storage_report"),
+  storageLimit: (limit: number) => invoke<StorageReport>("storage_limit", { limit }),
+  storageReview: (mode: CleanupMode) => invoke<StorageReview>("storage_review", { mode }),
+  storageApply: (mode: CleanupMode, token: string) => invoke<StorageReport>("storage_apply", { mode, token }),
+  relocateCache: (parent: string | null) => invoke<void>("relocate_cache", { parent }),
+  compactLibrary: () => invoke<StorageReport>("compact_library"),
   /** Saves a copy of the library (not the asset files) into `dest`; returns the new file's path. */
   backupLibrary: (dest: string) => invoke<string>("backup_library", { dest }),
   /** Folder of the automatic backups and the copies saved before a restore. */

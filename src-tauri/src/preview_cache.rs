@@ -95,7 +95,8 @@ pub async fn thumbnail_lookup(app: AppHandle, sources: Vec<Source>) -> Result<Ve
     }
     tauri::async_runtime::spawn_blocking(move || {
         let state = app.state::<AppState>();
-        let generation = *state.preview_generation.read().unwrap();
+        let guard = state.preview_generation.read().unwrap();
+        let generation = *guard;
         let ids = sources.iter().map(|s| s.id).collect::<Vec<_>>();
         let seq = state.seq.load(Ordering::SeqCst);
         let rows = with_db(&state, |db| db::assets(db, Some(&ids)))?;
@@ -106,6 +107,7 @@ pub async fn thumbnail_lookup(app: AppHandle, sources: Vec<Source>) -> Result<Ve
                 let a = by_id.get(&source.id).filter(|a| source.matches(a))?;
                 let out = output(&state.thumbs_dir, a);
                 let path = cached(&state, a, &out).then(|| {
+                    state.storage.protect(&out);
                     analysis::viewed(&app, a);
                     out.display().to_string()
                 });
@@ -152,6 +154,7 @@ pub async fn thumbnail(
         }
         let out = output(&state.thumbs_dir, &a);
         thumbs::thumbnail(Path::new(&a.path), &a.ext, &out)?;
+        state.storage.protect(&out);
         source.current(&state)?;
         analysis::viewed(&app, &a);
         Ok(out.display().to_string())
@@ -186,6 +189,7 @@ pub async fn save_thumbnail(
             _ => return Err("Unexpected preview kind".into()),
         };
         thumbs::save_png(&bytes, &out)?;
+        state.storage.protect(&out);
         Ok(out.display().to_string())
     })
     .await

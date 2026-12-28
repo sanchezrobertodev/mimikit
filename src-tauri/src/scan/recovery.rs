@@ -7,14 +7,14 @@ use std::path::Path;
 pub(crate) mod maintenance;
 
 #[cfg(windows)]
-fn single_link(path: &Path) -> bool {
+pub(crate) fn single_link(path: &Path) -> bool {
     std::fs::File::open(path)
         .and_then(winapi_util::file::information)
         .is_ok_and(|info| info.number_of_links() == 1)
 }
 
 #[cfg(unix)]
-fn single_link(path: &Path) -> bool {
+pub(crate) fn single_link(path: &Path) -> bool {
     use std::os::unix::fs::MetadataExt;
     path.metadata().is_ok_and(|meta| meta.nlink() == 1)
 }
