@@ -11,7 +11,7 @@ import { ColladaLoader } from "three/examples/jsm/loaders/ColladaLoader.js";
 import { TDSLoader } from "three/examples/jsm/loaders/TDSLoader.js";
 import { PLYLoader } from "three/examples/jsm/loaders/PLYLoader.js";
 import { MeshoptDecoder } from "three/examples/jsm/libs/meshopt_decoder.module.js";
-import { fileUrl } from "../api";
+import { assetUrl, fileUrl } from "../api";
 import type { Asset } from "../types";
 import { mtlCandidates } from "./mtl.ts";
 import { plyHasFaces } from "./ply.ts";
@@ -29,15 +29,32 @@ let draco: DRACOLoader | undefined;
 let ktx2: KTX2Loader | undefined;
 
 /** Loads a model. `renderer` is the one it will be drawn with: KTX2 textures are transcoded to a format its GPU takes. */
-export async function loadModel(asset: Asset, renderer: THREE.WebGLRenderer): Promise<LoadedModel> {
-  const url = fileUrl(asset.path);
+export async function loadModel(asset: Asset, renderer: THREE.WebGLRenderer, inputs?: Set<string>): Promise<LoadedModel> {
+  const url = assetUrl(asset);
+  // Observe the actual files requested by each loader, including OBJ material fallbacks.
+  // A cache miss must read current textures even when their URLs haven't changed.
+  const manager = new THREE.LoadingManager();
+  if (inputs) {
+    const base = fileUrl("");
+    const root = asset.path.replaceAll("\\", "/").slice(0, -asset.relPath.length);
+    const render = Date.now();
+    manager.setURLModifier((raw) => {
+      if (!raw.startsWith(base) || raw === url) return raw;
+      const local = new URL(raw);
+      local.hash = local.search = "";
+      const path = decodeURIComponent(local.href.slice(base.length));
+      if (path.startsWith(root)) inputs.add(path.slice(root.length));
+      local.searchParams.set("preview", String(render));
+      return local.href;
+    });
+  }
   switch (asset.ext) {
     case "glb":
     case "gltf": {
       draco ??= new DRACOLoader();
       ktx2 ??= basisWorkers(new KTX2Loader().detectSupport(renderer));
       // Files packed with gltfpack or glTF-Transform use EXT_meshopt_compression, which GLTFLoader only reads with this.
-      const g = await new GLTFLoader()
+      const g = await new GLTFLoader(manager)
         .setMeshoptDecoder(MeshoptDecoder)
         .setDRACOLoader(draco)
         .setKTX2Loader(ktx2)
@@ -45,20 +62,20 @@ export async function loadModel(asset: Asset, renderer: THREE.WebGLRenderer): Pr
       return { object: g.scene, animations: g.animations };
     }
     case "fbx": {
-      const o = await new FBXLoader().loadAsync(url);
+      const o = await new FBXLoader(manager).loadAsync(url);
       return { object: o, animations: o.animations };
     }
     case "obj": {
       const text = await (await read(asset, url)).text();
       const loader = new OBJLoader();
-      const libs = await loadMtls(mtlCandidates(asset.path, text));
+      const libs = await loadMtls(mtlCandidates(asset.path, text), manager);
       // OBJLoader only calls create(name): take each material from the first library that defines it, so every
       // library keeps resolving textures against its own folder.
       if (libs.length)
         loader.setMaterials({
           create: (name: string) => (libs.find((m) => name in m.materialsInfo) ?? libs[0]).create(name),
         } as MTLLoader.MaterialCreator);
-      const o = await withTextures((textures) => {
+      const o = await withTextures(manager, (textures) => {
         for (const m of libs) m.setManager(textures);
         return loader.parse(text);
       });
@@ -76,13 +93,13 @@ export async function loadModel(asset: Asset, renderer: THREE.WebGLRenderer): Pr
     case "dae": {
       // Textures resolve against the file's folder, which fileUrl keeps as real "/" segments.
       const text = await (await read(asset, url)).text();
-      const c = await withTextures((textures) => new ColladaLoader(textures).parse(text, THREE.LoaderUtils.extractUrlBase(url)));
+      const c = await withTextures(manager, (textures) => new ColladaLoader(textures).parse(text, THREE.LoaderUtils.extractUrlBase(url)));
       if (!c) throw new Error(`Can't read ${asset.path}`);
       return { object: c.scene, animations: c.scene.animations };
     }
     case "3ds": {
       const data = await (await read(asset, url)).arrayBuffer();
-      const o = await withTextures((textures) => new TDSLoader(textures).parse(data, THREE.LoaderUtils.extractUrlBase(url)));
+      const o = await withTextures(manager, (textures) => new TDSLoader(textures).parse(data, THREE.LoaderUtils.extractUrlBase(url)));
       return { object: o, animations: [] };
     }
     case "ply": {
@@ -133,8 +150,7 @@ async function read(asset: Asset, url: string): Promise<Response> {
 
 /** Runs `parse` with a loading manager for the textures it starts, then waits for them: thumbnails render once
  * (failed textures count as done too). */
-async function withTextures<T>(parse: (textures: THREE.LoadingManager) => T): Promise<T> {
-  const textures = new THREE.LoadingManager();
+async function withTextures<T>(textures: THREE.LoadingManager, parse: (textures: THREE.LoadingManager) => T): Promise<T> {
   const done = new Promise<void>((r) => (textures.onLoad = r));
   let started = false;
   textures.onStart = () => (started = true);
@@ -145,10 +161,10 @@ async function withTextures<T>(parse: (textures: THREE.LoadingManager) => T): Pr
 
 /** The .mtl files that load, in priority order: missing or broken ones are skipped, and with none the OBJ keeps the
  * neutral material. */
-async function loadMtls(paths: string[]): Promise<MTLLoader.MaterialCreator[]> {
+async function loadMtls(paths: string[], manager: THREE.LoadingManager): Promise<MTLLoader.MaterialCreator[]> {
   const libs = await Promise.all(
     // Textures resolve against each .mtl's folder, which fileUrl keeps as real "/" segments.
-    paths.map((p) => new MTLLoader().loadAsync(fileUrl(p)).catch(() => null)),
+    paths.map((p) => new MTLLoader(manager).loadAsync(fileUrl(p)).catch(() => null)),
   );
   return libs.filter((m): m is MTLLoader.MaterialCreator => !!m && Object.keys(m.materialsInfo).length > 0);
 }

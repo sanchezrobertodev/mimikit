@@ -55,6 +55,51 @@ beforeEach(async () => {
   await state().reload();
 });
 
+test("visible preview requests share batches, skip withdrawn cards and retire stale responses", async () => {
+  const { requestThumbnail, thumbnailFor, saveFontSample, forgetThumbnails, refreshModels } =
+    await vite.ssrLoadModule("/src/lib/thumbs.ts");
+  const original = { thumbnailLookup: api.thumbnailLookup, thumbnail: api.thumbnail, saveThumbnail: api.saveThumbnail };
+  const calls: number[][] = [];
+  const lookup = (path: string | null) => ({ path, generation: 1, seq: 5 });
+  const file = (id: number, kind = "image") => ({ id, path: "/test/" + id, kind, size: 8, mtime: 1 });
+  try {
+    api.thumbnailLookup = async (rows: { id: number }[]) => {
+      calls.push(rows.map(a => a.id));
+      return rows.map(a => lookup("cached-" + a.id));
+    };
+    api.thumbnail = api.saveThumbnail = () => assert.fail("a hit must never decode or render");
+    const model = file(3, "model");
+    const image = file(1);
+    const pending = [thumbnailFor(image), thumbnailFor(image), thumbnailFor(file(2, "video")),
+      thumbnailFor(model), saveFontSample(file(4, "font"))];
+    const cancel = requestThumbnail(file(5), () => assert.fail("withdrawn"));
+    cancel();
+    assert.deepEqual(await Promise.all(pending), ["cached-1", "cached-1", "cached-2", "cached-3", true]);
+    assert.deepEqual(calls, [[1, 2, 3, 4]]);
+    await thumbnailFor(model);
+    refreshModels();
+    await thumbnailFor(model);
+    await thumbnailFor({ ...image, cacheStamp: 7 });
+    await thumbnailFor({ ...image, path: "/moved" });
+    assert.deepEqual(calls.slice(1), [[3], [1], [1]]);
+
+    const delayed = Promise.withResolvers<unknown[]>();
+    api.thumbnailLookup = () => delayed.promise;
+    const stale = thumbnailFor(file(6));
+    await setImmediate();
+    forgetThumbnails();
+    assert.equal(await stale, null);
+    delayed.resolve([lookup("stale")]);
+    await setImmediate();
+    api.thumbnailLookup = async () => [lookup(null)];
+    api.thumbnail = async () => "rebuilt";
+    assert.equal(await thumbnailFor(file(6)), "rebuilt");
+  } finally {
+    forgetThumbnails();
+    Object.assign(api, original);
+  }
+});
+
 test("first import tip waits for a successful import and doesn't repeat on a second folder", async () => {
   api.pickFolder = async () => null;
   await state().importFolder();

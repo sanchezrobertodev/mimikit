@@ -93,7 +93,7 @@ pub(crate) fn startup_page(state: State<'_, AppState>, hints: Vec<i64>) -> Resul
             let path = state
                 .thumbs_dir
                 .join(crate::thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-            if path.is_file() {
+            if crate::preview_cache::cached(&state, a, &path) {
                 p.thumbnails.insert(a.id, path.to_string_lossy().into_owned());
             }
         }

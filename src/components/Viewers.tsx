@@ -2,7 +2,7 @@ import clsx from "clsx";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { Download, Grid3x3, LoaderCircle, Pause, Play, Repeat, StepBack, StepForward } from "lucide-react";
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
-import { api, assetUrl, errorText, fileUrl } from "../api";
+import { api, assetUrl, errorText } from "../api";
 import { holdFont } from "../lib/fonts";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -456,7 +456,7 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
   const fail = usePreviewFailure();
   useEffect(() => {
     setFamily(undefined);
-    return holdFont(asset, fileUrl(asset.path), (f) => (f ? setFamily(f) : fail(t("viewers.font.loadFailed"))));
+    return holdFont(asset, assetUrl(asset), (f) => (f ? setFamily(f) : fail(t("viewers.font.loadFailed"))));
   }, [asset, fail]);
   if (family === undefined) return <Note busy>{t("viewers.font.loading")}</Note>;
   return (

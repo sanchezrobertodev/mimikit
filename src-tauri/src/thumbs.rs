@@ -1,6 +1,6 @@
 //! Thumbnails and full-size previews, cached as PNGs in the app cache. Source files are only read.
 
-use std::io::Read;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 
 use image::{DynamicImage, RgbaImage};
@@ -18,10 +18,12 @@ pub fn cache_name(path: &str, size: i64, mtime: i64) -> String {
     let ext = path
         .rsplit_once('.')
         .map_or(String::new(), |(_, e)| e.to_ascii_lowercase());
-    let v = if crate::kind::kind_of(&ext) == "model" {
-        "|v2"
-    } else {
-        ""
+    // Preserve the original image key. Bump a renderer's suffix when its options change.
+    let v = match crate::kind::kind_of(&ext) {
+        "model" if ext != "blend" => "|model-v3-256",
+        "model" => "|v2",
+        "video" => "|frame-v1-256-10pct",
+        _ => "",
     };
     let h = blake3::hash(format!("{path}|{size}|{mtime}{v}").as_bytes());
     format!("{}.png", &h.to_hex()[..32])
@@ -32,15 +34,6 @@ pub fn cache_name(path: &str, size: i64, mtime: i64) -> String {
 pub fn sample_name(path: &str, size: i64, mtime: i64) -> String {
     let h = blake3::hash(format!("{path}|{size}|{mtime}|sample").as_bytes());
     format!("{}.png", &h.to_hex()[..32])
-}
-
-/// Cache file name for a thumbnail the frontend rendered from version `rendered` (size, mtime) of the file. Errors when
-/// the file has changed since, so a frame of the old contents is never stored under the new version's name.
-pub fn rendered_name(path: &str, current: (i64, i64), rendered: (i64, i64)) -> Result<String, String> {
-    if current != rendered {
-        return Err("The file changed while its thumbnail was rendered".into());
-    }
-    Ok(cache_name(path, current.0, current.1))
 }
 
 const UNREADABLE: &str = "Mimikit couldn't read this image.";
@@ -184,7 +177,7 @@ fn tone_map(img: DynamicImage) -> DynamicImage {
 
 /// Writes a PNG of at most `max` px on its long side to `out`, unless it's already cached.
 fn render(src: &Path, ext: &str, out: &Path, max: u32) -> Result<PathBuf, String> {
-    if out.exists() {
+    if valid_png(out) {
         return Ok(out.to_path_buf());
     }
     let img = decode(src, ext)?;
@@ -198,16 +191,17 @@ fn render(src: &Path, ext: &str, out: &Path, max: u32) -> Result<PathBuf, String
 
 /// Writes `img` as a PNG to `out`, through a temp name so a half-written file is never served.
 fn save(img: &DynamicImage, out: &Path) -> Result<PathBuf, String> {
-    let tmp = out.with_extension("tmp");
-    img.save_with_format(&tmp, image::ImageFormat::Png)
-        .map_err(|e| e.to_string())?;
-    std::fs::rename(&tmp, out).map_err(|e| e.to_string())?;
+    atomic_write(out, |file| {
+        let mut buf = std::io::BufWriter::new(file);
+        img.write_to(&mut buf, image::ImageFormat::Png).map_err(crate::err)?;
+        buf.flush().map_err(crate::err)
+    })?;
     Ok(out.to_path_buf())
 }
 
 /// Writes every frame of an Aseprite file (its bytes) side by side to `out`, unless it's already cached.
 pub fn aseprite_strip(bytes: &[u8], out: &Path) -> Result<PathBuf, String> {
-    if out.exists() {
+    if valid_png(out) {
         return Ok(out.to_path_buf());
     }
     save(&DynamicImage::ImageRgba8(crate::aseprite::strip(bytes)?), out)
@@ -223,16 +217,136 @@ pub fn preview(src: &Path, ext: &str, out: &Path) -> Result<PathBuf, String> {
 
 /// Stores a thumbnail rendered by the frontend (3D models), after checking it really is a small PNG.
 pub fn save_png(bytes: &[u8], out: &Path) -> Result<(), String> {
+    if bytes.len() > 3 * 1024 * 1024 {
+        return Err("Thumbnail is too large".into());
+    }
     let img = image::load_from_memory_with_format(bytes, image::ImageFormat::Png).map_err(|e| e.to_string())?;
     if img.width() > THUMB_SIZE * 2 || img.height() > THUMB_SIZE * 2 {
         return Err("Thumbnail is too large".into());
     }
-    std::fs::write(out, bytes).map_err(|e| e.to_string())
+    atomic_write(out, |file| file.write_all(bytes).map_err(crate::err))
+}
+
+fn atomic_write(out: &Path, write: impl FnOnce(&mut std::fs::File) -> Result<(), String>) -> Result<(), String> {
+    let mut tmp = tempfile::NamedTempFile::new_in(out.parent().ok_or("No cache directory")?).map_err(crate::err)?;
+    write(tmp.as_file_mut())?;
+    // NamedTempFile::persist returns an open handle. On Windows another worker replacing
+    // that destination can race the close. Close first, then serialize only the rename.
+    let tmp = tmp.into_temp_path();
+    #[cfg(windows)]
+    static PUBLISH: std::sync::Mutex<()> = std::sync::Mutex::new(());
+    #[cfg(windows)]
+    let _publish = PUBLISH.lock().unwrap();
+    tmp.persist(out).map_err(crate::err)?;
+    Ok(())
+}
+
+// Verify chunk boundaries and CRCs without allocating a decoded raster. In particular, a truncated
+// PNG with an intact header must be a miss. The private ancillary chunk records model inputs.
+pub fn valid_png(path: &Path) -> bool {
+    inspect_png(path).is_ok()
+}
+
+pub fn inspect_png(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    use std::io::ErrorKind::InvalidData;
+    let mut input = std::io::BufReader::new(std::fs::File::open(path)?);
+    let mut buf = [0; 8192];
+    input.read_exact(&mut buf[..8])?;
+    if &buf[..8] != b"\x89PNG\r\n\x1a\n" {
+        return Err(InvalidData.into());
+    }
+    let mut first = true;
+    let mut pixels = false;
+    let mut manifest = None;
+    loop {
+        let mut word = [0; 4];
+        input.read_exact(&mut word)?;
+        let mut len = u32::from_be_bytes(word) as usize;
+        let mut tag = [0; 4];
+        input.read_exact(&mut tag)?;
+        if first && (&tag != b"IHDR" || len != 13) {
+            return Err(InvalidData.into());
+        }
+        first = false;
+        let mut crc = crc32fast::Hasher::new();
+        crc.update(&tag);
+        if &tag == b"mkIT" {
+            if len > 128 * 1024 || manifest.is_some() {
+                return Err(InvalidData.into());
+            }
+            manifest = Some(Vec::with_capacity(len));
+        }
+        pixels |= &tag == b"IDAT" && len > 0;
+        let end = &tag == b"IEND" && len == 0 && pixels;
+        while len > 0 {
+            let n = len.min(buf.len());
+            input.read_exact(&mut buf[..n])?;
+            crc.update(&buf[..n]);
+            if &tag == b"mkIT" {
+                manifest.as_mut().unwrap().extend_from_slice(&buf[..n]);
+            }
+            len -= n;
+        }
+        input.read_exact(&mut word)?;
+        if crc.finalize() != u32::from_be_bytes(word) {
+            return Err(InvalidData.into());
+        }
+        if end {
+            return Ok(manifest);
+        }
+    }
+}
+
+pub fn with_manifest(mut png: Vec<u8>, manifest: &[u8]) -> Result<Vec<u8>, String> {
+    if png.len() < 45 || !png.ends_with(b"\0\0\0\0IEND\xaeB\x60\x82") || manifest.len() > 128 * 1024 {
+        return Err("Invalid model thumbnail".into());
+    }
+    let end = png.split_off(png.len() - 12);
+    png.extend_from_slice(&(manifest.len() as u32).to_be_bytes());
+    let start = png.len();
+    png.extend_from_slice(b"mkIT");
+    png.extend_from_slice(manifest);
+    png.extend_from_slice(&crc32fast::hash(&png[start..]).to_be_bytes());
+    png.extend(end);
+    Ok(png)
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn corrupt_entries_are_rebuilt_and_parallel_writes_are_atomic() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.png");
+        let out = dir.path().join("out.png");
+        RgbaImage::new(28, 14).save(&src).unwrap();
+        let png = std::fs::read(&src).unwrap();
+        let stamped = with_manifest(png.clone(), b"[]").unwrap();
+        save_png(&stamped, &out).unwrap();
+        assert_eq!(inspect_png(&out).unwrap().unwrap(), b"[]");
+        for broken in [&png[..png.len() - 8], b"not png"] {
+            std::fs::write(&out, broken).unwrap();
+            assert!(!valid_png(&out));
+            thumbnail(&src, "png", &out).unwrap();
+            assert!(valid_png(&out));
+        }
+        let mut corrupt = png.clone();
+        corrupt[25] ^= 1;
+        std::fs::write(&out, corrupt).unwrap();
+        assert!(!valid_png(&out));
+        std::thread::scope(|s| {
+            for _ in 0..4 {
+                s.spawn(|| {
+                    for _ in 0..10 {
+                        save_png(&png, &out).unwrap();
+                    }
+                });
+            }
+        });
+        assert_eq!(std::fs::read(&out).unwrap(), png);
+        assert_eq!(std::fs::read_dir(dir.path()).unwrap().count(), 2);
+    }
 
     #[test]
     fn thumbnails_are_cached_and_bounded() {
@@ -249,9 +363,6 @@ mod tests {
         assert_eq!(cache_name("a.png", 1, 2), unversioned("a.png"));
         assert_ne!(cache_name("a.GLB", 1, 2), unversioned("a.GLB"));
         assert!(save_png(b"not a png", &dir.path().join("x.png")).is_err());
-        assert_eq!(rendered_name("a", (1, 2), (1, 2)), Ok(cache_name("a", 1, 2)));
-        assert!(rendered_name("a", (1, 3), (1, 2)).is_err());
-        assert!(rendered_name("a", (5, 2), (1, 2)).is_err());
         assert_ne!(sample_name("a.ttf", 1, 2), cache_name("a.ttf", 1, 2));
     }
 

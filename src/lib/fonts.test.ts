@@ -1,7 +1,7 @@
 // Run with `node --experimental-strip-types src/lib/fonts.test.ts` (part of `make check`).
 import assert from "node:assert/strict";
 import type { Asset } from "../types.ts";
-import { FONT_LIMIT, holdFont } from "./fonts.ts";
+import { FONT_BYTES, FONT_LIMIT, holdFont } from "./fonts.ts";
 
 // Stand-ins for the browser's FontFace and document.fonts.
 const loaded = new Set<string>();
@@ -24,16 +24,22 @@ const panel: (string | null)[] = [];
 const release = holdFont(font(0), "u", (f) => panel.push(f));
 for (let id = 1; id <= FONT_LIMIT + 50; id++) holdFont(font(id), "u", () => {})();
 await tick();
-assert.deepEqual(panel, ["asset-font-0-1"]);
-assert.ok(loaded.has("asset-font-0-1"), "a font that's shown stays loaded");
+assert.equal(panel.length, 1);
+assert.ok(loaded.has(panel[0]!), "a font that's shown stays loaded");
 assert.equal(loaded.size, FONT_LIMIT, "the oldest fonts nobody shows are unloaded");
-assert.ok(!loaded.has("asset-font-1-1") && loaded.has(`asset-font-${FONT_LIMIT + 50}-1`));
+assert.ok(![...loaded].some(f => f.endsWith("-1-1")) && [...loaded].some(f => f.endsWith(`-${FONT_LIMIT + 50}-1`)));
 
 // Released, it can go like any other.
 release();
 for (let id = 1000; id < 1000 + FONT_LIMIT; id++) holdFont(font(id), "u", () => {})();
 await tick();
-assert.ok(!loaded.has("asset-font-0-1"));
+assert.ok(!loaded.has(panel[0]!));
+const big = { ...font(10), size: FONT_BYTES };
+const keep = holdFont(big, "a", () => {});
+holdFont(big, "b", () => {})();
+await tick();
+assert.equal(loaded.size, 1);
+keep();
 
 // A font that fails to load reports null, and nothing arrives once its card has let go.
 const bad: (string | null)[] = [];

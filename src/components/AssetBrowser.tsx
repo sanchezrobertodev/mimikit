@@ -210,6 +210,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       capture();
       setWidth(el.clientWidth);
     });
+    setWidth(el.clientWidth);
     ro.observe(el);
     const unsub = useStore.subscribe((s, prev) => s.thumbSize !== prev.thumbSize && capture());
     return () => {
@@ -302,7 +303,8 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                             a.id === activeId && activeRing,
                           )}
                         >
-                          <Thumb asset={a} pixelated={pixelated} className="h-full w-full rounded-xl" />
+                          <Thumb asset={a} visible={width > 0 && !!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
+                            pixelated={pixelated} className="h-full w-full rounded-xl" />
                           <ThumbBadges asset={a} className="top-2 right-2" />
                           <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />
                         </div>
@@ -427,7 +429,8 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   a.id === activeId && "group-focus-visible/list:inset-ring-2 group-focus-visible/list:inset-ring-fg",
                 )}
               >
-                <Thumb asset={a} size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
+                <Thumb asset={a} visible={!!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
+                  size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{a.name}</span>
                   {a.tags.slice(0, 3).map((tag) => (
