@@ -24,7 +24,7 @@ import { ago, bytes } from "../lib/fmt";
 import { locales, t } from "../lib/i18n";
 import { AI_EFFORTS, AI_MODELS, type AiPrefs, type Theme } from "../lib/prefs";
 import { ACCENTS, THEMES, accentName, themeById, themeName, type ThemeId } from "../lib/themes";
-import { forgetThumbnails } from "../lib/thumbs";
+import { Storage } from "./Storage";
 import { languageName, systemLanguage } from "../locales";
 import { useStore } from "../store";
 import { analyse, cancelAnalysis, pauseAnalysis } from "./Analysis";
@@ -326,7 +326,7 @@ export function SettingsDialog() {
           <>
             <Backups />
             <Section>
-              <ThumbnailCache />
+              <Storage />
             </Section>
           </>
         )}
@@ -789,40 +789,6 @@ function Backups() {
   );
 }
 
-function ThumbnailCache() {
-  const { setError, showToast } = useStore();
-  const [size, setSize] = useState<number | null>(null);
-  const [clearing, setClearing] = useState(false);
-  useEffect(() => {
-    api.cacheSize().then(setSize, setError);
-  }, [setError]);
-
-  const clear = async () => {
-    setClearing(true);
-    try {
-      const before = size;
-      await api.clearThumbnailCache();
-      forgetThumbnails();
-      setSize(await api.cacheSize());
-      showToast(before === null ? t("settings.cache.clearedCache") : t("settings.cache.cleared", { size: bytes(before) }));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setClearing(false);
-    }
-  };
-
-  return (
-    <Row
-      label={t("settings.cache.title")}
-      hint={<T k="settings.cache.hint" vars={{ size: size === null ? "…" : bytes(size) }} tags={[<span className="font-mono" />]} />}
-    >
-      <Button size="sm" disabled={clearing || !size} onClick={() => void clear()}>
-        {clearing ? t("settings.cache.clearing") : t("settings.cache.clear")}
-      </Button>
-    </Row>
-  );
-}
 
 /** Set by Ask in the search box when no key is stored: Settings then opens on the key field. */
 let wantKey = false;

@@ -7,6 +7,9 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Changed
 
+- **Settings → Backups and storage** shows preview, database and backup sizes. Set an optional
+  preview limit, review files before manual cleanup or copy the cache to another drive.
+  Mimikit keeps previews in use and pauses cleanup when a library folder is offline.
 - Visible cards look up saved previews together. Changing an indexed material or texture refreshes
   the model thumbnail, and Mimikit rebuilds damaged PNG previews as needed.
 - Choose **Settings → General → Start on → Resume** to reopen the last folder, search, filters,

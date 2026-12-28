@@ -89,11 +89,13 @@ pub(crate) fn startup_page(state: State<'_, AppState>, hints: Vec<i64>) -> Resul
     // Only the app-owned thumbnail cache, outside the DB lock. Never decode a
     // source or wait for a mount to serve this page.
     if let Some(ref mut p) = page {
+        let _guard = state.preview_generation.read().unwrap();
         for a in &p.list.rows {
             let path = state
                 .thumbs_dir
                 .join(crate::thumbs::cache_name(&a.path, a.size, a.cache_stamp));
             if crate::preview_cache::cached(&state, a, &path) {
+                state.storage.protect(&path);
                 p.thumbnails.insert(a.id, path.to_string_lossy().into_owned());
             }
         }
