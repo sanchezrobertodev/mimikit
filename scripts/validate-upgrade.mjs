@@ -20,7 +20,7 @@ assert.equal(process.platform, "win32");
 const { identifier, version } = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"));
 assert.equal(identifier, "dev.sanchezroberto.assetden");
 const pin = upgradeBaseline(version, process.env.MIMIKIT_RELEASE_REF,
-  process.env.MIMIKIT_LEGACY === "true", process.env.MIMIKIT_DIRECT_101 === "true");
+  process.env.MIMIKIT_LEGACY === "true", process.env.MIMIKIT_DIRECT === "true");
 const { schema, targetSchema } = pin;
 const dir = join(realpathSync(process.env.RUNNER_TEMP), "mimikit-upgrade");
 const profile = join(process.env.APPDATA, identifier);

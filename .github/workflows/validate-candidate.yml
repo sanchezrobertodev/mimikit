@@ -53,12 +53,14 @@ jobs:
           MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
           MIMIKIT_LEGACY: ${{ inputs.legacy || false }}
         run: ./scripts/validate-upgrade.ps1
-      - name: Verify a direct 1.0.1 upgrade in a second Windows profile
-        if: (github.base_ref || github.ref_name) == 'release/1.0.3' && !inputs.legacy
+      - name: Verify an upgrade skipping one release in a second Windows profile
+        if: >-
+          ((github.base_ref || github.ref_name) == 'release/1.1.0' ||
+          (github.base_ref || github.ref_name) == 'release/1.0.3') && !inputs.legacy
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
-          MIMIKIT_DIRECT_101: 'true'
+          MIMIKIT_DIRECT: 'true'
         run: ./scripts/validate-upgrade.ps1
 
   validate:
