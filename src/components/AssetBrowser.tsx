@@ -78,7 +78,8 @@ function useHandlers(assets: Asset[]) {
     },
     onDoubleClick: () => {
       select(a.id);
-      setFull(true);
+      if (a.ext === "zip") useStore.getState().browseZip(a.id);
+      else setFull(true);
     },
     onDragStart: (e: DragEvent) => void dragOut(e, a, assets),
     onMouseEnter: a.kind === "audio" ? () => hoverPlay(a) : undefined,
@@ -306,7 +307,8 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                           <Thumb asset={a} visible={width > 0 && !!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
                             pixelated={pixelated} className="h-full w-full rounded-xl" />
                           <ThumbBadges asset={a} className="top-2 right-2" />
-                          <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />
+                          {a.ext === "zip" ? <span className="absolute bottom-2 left-2 rounded-md bg-accent px-2 py-0.5 text-[11px] font-semibold text-accent-fg">ZIP</span>
+                            : <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />}
                         </div>
                         <span className="truncate font-medium">{a.name}</span>
                         <span className="-mt-[3px] truncate font-mono text-[11px] text-muted">
@@ -447,7 +449,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   {a.favorite && <Heart aria-hidden className="size-3.5 flex-none fill-current text-fav" />}
                 </span>
                 <span>
-                  <KindPill kind={a.kind} />
+                  {a.ext === "zip" ? <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">ZIP</span> : <KindPill kind={a.kind} />}
                 </span>
                 <span className="font-mono text-xs text-muted">
                   {a.width && a.height ? `${a.width}×${a.height}` : a.durationMs !== null ? duration(a.durationMs) : "—"}

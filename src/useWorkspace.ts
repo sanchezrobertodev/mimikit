@@ -93,5 +93,5 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
       window.removeEventListener("beforeunload", save);
     };
   }, [s.workspaceId, s.opening, s.resume, s.view, s.folder, s.colSel, s.query, s.kinds, s.filters,
-    s.sort, s.selected, s.activeId, s.roots, temporary, order]);
+    s.sort, s.selected, s.activeId, s.roots, s.archive, temporary, order]);
 }

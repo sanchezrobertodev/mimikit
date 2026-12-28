@@ -11,6 +11,7 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+pub(crate) mod browse;
 pub(crate) mod index;
 pub(crate) mod jobs;
 
@@ -194,6 +195,20 @@ impl Archive {
     /// Directory order preserves distinct entries with identical names.
     pub fn members(&self) -> &[Member] {
         &self.members
+    }
+
+    // Shared by the index, search deep links and the browser. This describes
+    // a directory revision, not a verified hash of every member's contents.
+    fn revision(&self, identity: Option<&str>) -> String {
+        let mut digest = blake3::Hasher::new();
+        digest.update(identity.unwrap_or_default().as_bytes());
+        for member in self.members() {
+            digest.update(&(member.name.len() as u64).to_le_bytes());
+            digest.update(member.name.as_bytes());
+            digest.update(&member.crc.to_le_bytes());
+            digest.update(&member.size.to_le_bytes());
+        }
+        digest.finalize().to_string()
     }
 
     /// Chunks are provisional until this returns success. Discard output on

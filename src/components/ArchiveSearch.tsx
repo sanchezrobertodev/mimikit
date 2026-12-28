@@ -8,11 +8,9 @@ import { useStore } from "../store";
 import { KINDS } from "../types";
 import { Button, IconButton, KindPill } from "./ui";
 
-/** The only library action here selects the physical ZIP. */
-export function ArchiveSearch({ initial, back, select }: {
+export function ArchiveSearch({ initial, back }: {
   initial: string;
   back: () => void;
-  select: (assetId: number) => void;
 }) {
   const [query, setQuery] = useState(initial);
   const [filter, setFilter] = useState("");
@@ -128,7 +126,8 @@ export function ArchiveSearch({ initial, back, select }: {
               className="group flex w-full items-center gap-3 rounded-lg px-3 py-2 text-left hover:bg-active focus-visible:bg-active"
               title={`${container} › ${hit.path}`}
               onClick={() => {
-                if (useStore.getState().assets.some((a) => a.id === hit.assetId && a.ext === "zip")) select(hit.assetId);
+                if (useStore.getState().assets.some((a) => a.id === hit.assetId && a.ext === "zip"))
+                  useStore.getState().browseZip(hit.assetId, folder, hit.revision, hit.ordinal);
                 else setRefresh((n) => n + 1);
               }}>
               <FileArchive aria-hidden className="size-5 shrink-0 text-muted" />

@@ -38,6 +38,12 @@ Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
 } });
 saveWorkspace("one", state, order, { id: 16, top: -21 });
 const saved = readWorkspace("one", assets, roots, [])!;
+const archive = { assetId: 7, revision: "b".repeat(64), folder: "Art/", offset: 48, focus: 52 };
+saveWorkspace("one", { ...state, archive }, order, null);
+assert.deepEqual(readWorkspace("one", assets, roots, [])?.archive, archive);
+saveWorkspace("one", { ...state, archive: { ...archive, revision: null } }, order, null);
+assert.equal(readWorkspace("one", assets, roots, [])?.archive, null);
+saveWorkspace("one", state, order, { id: 16, top: -21 });
 assert.deepEqual([saved.folder, saved.query, saved.filters, saved.kinds, saved.sort], [folder, "tiles", scope.filters, ["image"], sort]);
 assert.deepEqual(resolveCursor(saved.resume, order), { selected: new Set([7, 23]), activeId: 23, scroll: { id: 16, top: -21 } });
 const changed = order.filter((a) => a.id !== 16).map((a) => a.id === 23 ? { ...a, path: "/different" } : a);

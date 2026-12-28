@@ -1,4 +1,22 @@
 {
+  "browse": {
+    "title": "浏览 ZIP",
+    "open": "浏览 ZIP",
+    "back": "后退",
+    "forward": "前进",
+    "up": "上级文件夹",
+    "path": "压缩包内路径",
+    "locate": "在资源库中显示 ZIP",
+    "folder": "文件夹",
+    "loading": "正在读取 ZIP…",
+    "empty": "此文件夹为空。",
+    "range": "{{start}}–{{end}} / {{total}}",
+    "changed": "ZIP 已更改或不可用。请从资源库重新打开。",
+    "unreadable": "无法打开 ZIP。文件可能已损坏或过大。",
+    "invalid": "无法预览此图片。",
+    "large": "此图片超出预览限制。",
+    "unsupported": "支持预览 PNG、JPEG 和 WebP 文件。"
+  },
   "zip": {
     "title": "在 ZIP 中搜索",
     "back": "返回资源库搜索",
@@ -9,7 +27,7 @@
     "busy": "正在为 ZIP 建立索引 · {{done}} / {{total}} · 部分结果",
     "partial": "索引不完整，可能缺少部分结果。",
     "saved": "手动刷新模式。正在显示已保存的结果。",
-    "hint": "选择结果以在资源库中定位其 ZIP 文件。",
+    "hint": "选择结果以打开其在 ZIP 内的文件夹。",
     "offline": "已忽略离线文件夹 · {{n}}",
     "skipped": "已跳过不支持的条目 · {{n}}",
     "cancel": "取消",

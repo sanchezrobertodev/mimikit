@@ -1,4 +1,22 @@
 {
+  "browse": {
+    "title": "Explorar ZIP",
+    "open": "Explorar ZIP",
+    "back": "Atrás",
+    "forward": "Adelante",
+    "up": "Carpeta superior",
+    "path": "Ruta en el archivo",
+    "locate": "Ver ZIP en la biblioteca",
+    "folder": "Carpeta",
+    "loading": "Leyendo ZIP…",
+    "empty": "Esta carpeta está vacía.",
+    "range": "{{start}}–{{end}} de {{total}}",
+    "changed": "El ZIP cambió o no está disponible. Ábrelo de nuevo desde la biblioteca.",
+    "unreadable": "No se pudo abrir el ZIP. Puede estar dañado o ser demasiado grande.",
+    "invalid": "No se pudo mostrar la imagen.",
+    "large": "La imagen supera los límites de vista previa.",
+    "unsupported": "Hay vistas previas para PNG, JPEG y WebP."
+  },
   "zip": {
     "title": "Dentro de ZIP",
     "back": "Volver a la búsqueda de la biblioteca",
@@ -9,7 +27,7 @@
     "busy": "Indexando ZIP · {{done}} de {{total}} · Resultados parciales",
     "partial": "Índice incompleto. Pueden faltar resultados.",
     "saved": "Actualización manual. Se muestran resultados guardados.",
-    "hint": "Selecciona un resultado para localizar el ZIP en la biblioteca.",
+    "hint": "Selecciona un resultado para abrir su carpeta dentro del ZIP.",
     "offline": "Carpetas sin conexión omitidas · {{n}}",
     "skipped": "Entradas no compatibles omitidas · {{n}}",
     "cancel": "Cancelar",
