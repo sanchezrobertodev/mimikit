@@ -5,8 +5,11 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
 | release/1.0.3 | [1.0.2](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.2) | 10 → 10 | None |
+| release/1.0.3, direct upgrade | [1.0.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.1) | 10 → 10 | None |
 | release/1.0.2 | [1.0.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.1) | 10 → 10 | None |
 | release/1.0.1 or legacy | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 10 | Required |
+
+On `release/1.0.3`, the upgrade job runs twice against one optimized candidate. The second step uses a separate standard Windows account, working directory and WebView profile. Each step verifies its own published installer and compares hashes within that profile. Both must pass. Manual legacy runs retain the separate schema 9 migration check.
 
 The release branch determines the target before the version bump. Other manual refs and synthetic installer tests use the checked-out app version. Add a reviewed entry in [upgrade-baselines.mjs](../scripts/upgrade-baselines.mjs) only after verifying the previous public installer and both schemas. Unknown targets stop the test.
 

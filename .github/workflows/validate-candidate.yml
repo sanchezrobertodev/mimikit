@@ -53,6 +53,13 @@ jobs:
           MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
           MIMIKIT_LEGACY: ${{ inputs.legacy || false }}
         run: ./scripts/validate-upgrade.ps1
+      - name: Verify a direct 1.0.1 upgrade in a second Windows profile
+        if: (github.base_ref || github.ref_name) == 'release/1.0.3' && !inputs.legacy
+        env:
+          RUNNER_ENVIRONMENT: ${{ runner.environment }}
+          MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
+          MIMIKIT_DIRECT_101: 'true'
+        run: ./scripts/validate-upgrade.ps1
 
   validate:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, '[validate]')

@@ -5,6 +5,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-27
+
 ### Changed
 
 - **Settings → Backups and storage** shows preview, database and backup sizes. Set an optional

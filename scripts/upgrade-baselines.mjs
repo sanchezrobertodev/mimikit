@@ -17,13 +17,16 @@ const releases = new Map([
   }],
 ]);
 
-export function upgradeBaseline(version, branch = "", legacy = false) {
+export function upgradeBaseline(version, branch = "", legacy = false, direct101 = false) {
   // Before staging, the app still reports the previous version.
   const target = branch.startsWith("release/") ? branch.slice(8) : version;
   const entry = releases.get(target);
   assert.ok(entry, "No reviewed upgrade baseline for " + target);
   assert.ok([target, entry.version].includes(version), "Unexpected build version for " + target);
-  const from = legacy ? releases.get("1.0.1") : entry;
+  if (direct101) {
+    assert.ok(!legacy && target === "1.0.3", "Direct 1.0.1 upgrade requires a 1.0.3 target without legacy mode");
+  }
+  const from = legacy ? releases.get("1.0.1") : direct101 ? releases.get("1.0.2") : entry;
   return { ...from, targetSchema: entry.targetSchema };
 }
 
