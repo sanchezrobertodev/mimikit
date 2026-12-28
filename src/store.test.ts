@@ -261,6 +261,49 @@ test("a failed initial snapshot never presents the partial library as empty or r
   assert.equal(state().openingError, null);
 });
 
+test("resume restores a valid folder, respects an early click and clears the record on opt-out", async () => {
+  const { saveWorkspace } = await vite.ssrLoadModule("/src/lib/workspace.ts");
+  const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  const data = new Map<string, string>();
+  const previous = state();
+  try {
+    Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+      getItem: (key: string) => data.get(key), setItem: (key: string, raw: string) => data.set(key, raw),
+      removeItem: (key: string) => data.delete(key),
+    } });
+    const folder = { rootId: 1, path: "tiles" };
+    const roots = [{ id: 1, path: "/game", status: "online" }];
+    const file = { ...assets[0], rootId: 1, path: "/game/tiles/A", relPath: "tiles/A" };
+    let calls = 0;
+    Object.assign(api, {
+      workspaceId: async () => { calls++; return "one"; },
+      listRoots: async () => roots,
+      listAssets: async () => ({ assets: [file], seq: 1 }),
+      startupPage: async () => ({ assets: [file], seq: 1, counts: { 1: 1 } }),
+    });
+    saveWorkspace("one", { ...previous, view: "library", roots, folder, query: "tile",
+      selected: new Set([1]), activeId: 1 }, [file], null);
+    useStore.setState({ startView: "resume", view: "library", opening: true, activeId: null });
+    await state().reload();
+    assert.deepEqual(state().folder, folder);
+    assert.equal(state().query, "tile");
+    assert.equal(state().resume.active.id, 1);
+    useStore.setState({ opening: true, activeId: 1, query: "", folder: null, resume: null });
+    await state().reload();
+    assert.equal(state().resume, null);
+    assert.equal(state().query, "");
+    state().setStartView("home");
+    assert.equal(data.has("mimikit.workspace.v1"), false);
+    useStore.setState({ opening: true });
+    await state().reload();
+    assert.equal(calls, 2);
+  } finally {
+    useStore.setState(previous);
+    if (storage) Object.defineProperty(globalThis, "localStorage", storage);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
+
 test("first-page hints tolerate invalid, duplicated, oversized or inaccessible storage", async () => {
   const { startupIds, rememberPage } = await vite.ssrLoadModule("/src/lib/startup.ts");
   const storage = Object.getOwnPropertyDescriptor(globalThis, "localStorage");

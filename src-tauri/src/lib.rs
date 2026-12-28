@@ -1465,6 +1465,9 @@ pub fn run() {
                 r => Some(r.map(|_| ())),
             };
             let mut conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            if matches!(restored, Some(Ok(()))) {
+                startup::invalidate_workspace(&conn)?;
+            }
             dupes::journal::recover(&mut conn, matches!(restored, Some(Ok(()))))?;
             db::reclassify(&conn)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
@@ -1517,6 +1520,7 @@ pub fn run() {
             relink_root,
             list_assets,
             startup::startup_page,
+            startup::workspace_id,
             drag_sources,
             thumbnail,
             save_thumbnail,

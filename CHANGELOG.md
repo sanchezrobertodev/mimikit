@@ -7,6 +7,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Changed
 
+- Choose **Settings → General → Start on → Resume** to reopen the last folder, search, filters,
+  selection and scroll position. Repeated filtered views can reuse results until the library changes.
 - Smart refresh watches for changes and periodically verifies folders. Choose more frequent background
   checks or manual rescans in Settings → Library. Unchanged files no longer need a database write on every scan.
 - Large libraries show a selectable page of saved assets while the full catalog loads. Folder indicators

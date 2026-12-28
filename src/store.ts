@@ -9,6 +9,7 @@ import { ancestorKeys } from "./lib/folders";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import { rootChecks, startupIds, type Checks } from "./lib/startup";
+import { clearWorkspace, readWorkspace, type Cursor } from "./lib/workspace";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
@@ -27,6 +28,9 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  workspaceId: string | null;
+  resume: Cursor | null;
+  resumeScroll: { id: number; top: number } | null;
   opening: boolean;
   openingError: string | null;
   startup: Awaited<ReturnType<typeof api.startupPage>>;
@@ -84,6 +88,7 @@ interface State extends Prefs {
   analysis: AnalysisStatus;
   /** Search by meaning: its download and index. */
   meaning: MeaningStatus;
+  meaningReady: boolean;
   /** Suggest tags: batches out with Claude, and the last run whose results are in. */
   tagging: TaggingStatus;
   /** The assets the Suggest tags dialog is open for. */
@@ -417,6 +422,9 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    workspaceId: null,
+    resume: null,
+    resumeScroll: null,
     opening: true,
     openingError: null,
     startup: null,
@@ -428,7 +436,7 @@ export const useStore = create<State>((set, get, store) => {
     scanning: {},
     firstImportRoot: null,
     missing: {},
-    view: prefs.startView,
+    view: prefs.startView === "resume" ? "library" : prefs.startView,
     kinds: [],
     folder: null,
     query: "",
@@ -454,6 +462,7 @@ export const useStore = create<State>((set, get, store) => {
     similar: null,
     meaningQuery: null,
     looks: new Map(),
+    meaningReady: false,
     shown: null,
     colSel: null,
     colNaming: null,
@@ -506,9 +515,12 @@ export const useStore = create<State>((set, get, store) => {
             looksAsked = new Map();
             if (get().meaning.on) for (const p of wantedLooks()) askLook(p).catch(() => {});
           }, 2000);
-        set({ meaning });
+        set({ meaning, meaningReady: true });
       });
-      api.meaningStatus().then((meaning) => set({ meaning }), get().setError);
+      api.meaningStatus().then(
+        (meaning) => { if (!get().meaningReady) set({ meaning, meaningReady: true }); },
+        (error) => { set({ meaningReady: true }); get().setError(error); },
+      );
       await api.onMeaningPreview((p) => {
         // The backend's version of the file wins, in case the list here hasn't caught up; the drawing only reads these fields.
         const a = { ...get().assets.find((x) => x.id === p.id), ...p } as Asset;
@@ -561,7 +573,10 @@ export const useStore = create<State>((set, get, store) => {
         if (page && get().opening) {
           set((s) => ({ roots, startup: page, ...rootChecks(roots, previous, s.checks, s.scanning) }));
         }
-        const [snapshot, collections, notes, tagGroups] = await Promise.all([api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
+        const [snapshot, collections, notes, tagGroups, workspaceId] = await Promise.all([
+          api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups(),
+          initial && get().startView === "resume" ? api.workspaceId().catch(() => null) : null,
+        ]);
         // Don't hand off to a snapshot already known to have missed a change.
         const list = initial && !deltasAfter(snapshot.seq, incoming) ? await api.listAssets() : snapshot;
         if (page && list.seq < page.seq) throw Error("Library revision moved backwards");
@@ -580,6 +595,9 @@ export const useStore = create<State>((set, get, store) => {
           }
           return ids.has(id);
         };
+        // A deliberate click on the saved page takes precedence over last session.
+        const restored = workspaceId && get().activeId === null
+          ? readWorkspace(workspaceId, list.assets, roots, collections) : null;
         set((s) => ({
           roots,
           opening: false,
@@ -596,6 +614,9 @@ export const useStore = create<State>((set, get, store) => {
           colSel: collections.some((c) => c.id === s.colSel) ? s.colSel : (collections[0]?.id ?? null),
           ...keepOnly(s, has),
           notes,
+          ...(initial ? { workspaceId } : {}),
+          ...restored,
+          ...folderState(restored?.folder),
         }));
       } catch (e) {
         // Keeping a gap would retry the failing load at once, forever. The next delta finds the gap (or no load) and retries.
@@ -748,8 +769,12 @@ export const useStore = create<State>((set, get, store) => {
       persist();
     },
     setStartView: (startView) => {
-      set({ startView });
+      set({ startView, workspaceId: null, resume: null, resumeScroll: null });
       persist();
+      if (startView !== "resume") clearWorkspace();
+      else void api.workspaceId().then((workspaceId) => {
+        if (get().startView === "resume") set({ workspaceId });
+      }, get().setError);
     },
     setCheckUpdates: (checkUpdates) => {
       set({ checkUpdates });

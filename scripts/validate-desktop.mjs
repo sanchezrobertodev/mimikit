@@ -52,6 +52,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure(id > 0, "missing model ID");
 
   if (previous) {
+    ensure((await invoke("workspace_id")) !== previous.workspace, "restored library reused a workspace identity");
     const root = (await invoke("list_roots"))[0];
     ensure(root.missing, "source still available");
     ensure((await invoke("list_notes"))[id] === "before backup", "note did not restore");
@@ -215,6 +216,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
   await invoke("set_note", { id, note: "before backup" });
+  const workspace = await invoke("workspace_id");
   const backup = await invoke("backup_library", { dest: dir });
   await invoke("set_note", { id, note: "after backup" });
   ensure((await invoke("list_notes"))[id] === "after backup", "note did not change");
@@ -229,7 +231,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure((await active).canceled, "copy finished before cancellation");
   const retry = await copy();
   ensure(retry.copied === 1 && !retry.failed.length, "retry with the same preview failed");
-  return { ids, backup, backups: await invoke("backups_folder") };
+  return { ids, backup, workspace, backups: await invoke("backups_folder") };
 }
 
 const html = readFileSync("dist/index.html", "utf8");

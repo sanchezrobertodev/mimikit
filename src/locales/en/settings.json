@@ -25,6 +25,8 @@
     "startViewHint": "The view Mimikit opens on.",
     "startViewHome": "Home",
     "startViewLibrary": "Library",
+    "startViewResume": "Resume",
+    "resumeHint": "Save the last view, folder, search, filters, selection and scroll position on this device.",
     "hoverSound": "Play sounds on hover",
     "hoverSoundHint": "Audio cards and rows play while the pointer rests on them. Never when the system reduces motion.",
     "thumbSize": "Thumbnail size",

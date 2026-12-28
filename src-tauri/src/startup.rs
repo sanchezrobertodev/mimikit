@@ -1,4 +1,4 @@
-//! A bounded, read-only view of the last saved library. Only IDs cross sessions.
+//! A bounded, read-only view of the last saved library. Only IDs determine ordering.
 //! Re-read the rows from this connection, even after restoring a different backup.
 use crate::{AppState, AssetList, db, timings};
 use rusqlite::Connection;
@@ -9,6 +9,28 @@ use tauri::State;
 
 const PAGE: usize = 96;
 const LARGE: i64 = 10_000;
+
+// Only an opt-in session needs an identity. Restoring even an older copy of
+// this library must invalidate the WebView's cursor before IDs can be reused.
+pub(crate) fn invalidate_workspace(conn: &Connection) -> rusqlite::Result<()> {
+    conn.execute("DELETE FROM settings WHERE key='workspace_id'", [])?;
+    Ok(())
+}
+
+fn identity(conn: &Connection) -> rusqlite::Result<String> {
+    conn.execute(
+        "INSERT OR IGNORE INTO settings(key,value) VALUES ('workspace_id', lower(hex(randomblob(16))))",
+        [],
+    )?;
+    conn.query_row("SELECT value FROM settings WHERE key='workspace_id'", [], |row| {
+        row.get(0)
+    })
+}
+
+#[tauri::command(async)]
+pub(crate) fn workspace_id(state: State<'_, AppState>) -> Result<String, String> {
+    crate::with_db(&state, identity)
+}
 
 #[derive(Serialize)]
 pub(crate) struct StartupPage {
@@ -82,6 +104,18 @@ pub(crate) fn startup_page(state: State<'_, AppState>, hints: Vec<i64>) -> Resul
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn a_workspace_belongs_to_one_library_until_restore() {
+        let dir = tempfile::tempdir().unwrap();
+        let path = dir.path().join("library.db");
+        let id = identity(&db::open(&path).unwrap()).unwrap();
+        let reopened = db::open(&path).unwrap();
+        assert_eq!(id, identity(&reopened).unwrap());
+        assert_ne!(id, identity(&db::open_memory()).unwrap());
+        invalidate_workspace(&reopened).unwrap();
+        assert_ne!(id, identity(&reopened).unwrap());
+    }
 
     #[test]
     fn page_uses_only_current_visible_records_and_an_authoritative_revision() {

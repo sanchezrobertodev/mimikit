@@ -165,15 +165,18 @@ function GroupHead({ group }: { group: Group }) {
  * search by meaning or Find related starts at its closest match instead: the list's scroll position would otherwise
  * land on its weakest ones, and Find related leaves out the active image.
  */
-function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scrollTo: (line: number) => void, ready = true) {
+function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scrollTo: (line: number, top?: number) => void, ready = true) {
   const activeId = useStore((s) => s.activeId);
+  const restoring = useStore((s) => s.resume !== null);
   const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
-    if (!ready) return;
-    const i = order.findIndex((a) => a.id === activeId);
-    if (i >= 0) scrollTo(lineOf(i));
+    if (!ready || restoring) return;
+    const anchor = useStore.getState().resumeScroll;
+    if (anchor) useStore.setState({ resumeScroll: null });
+    const i = order.findIndex((a) => a.id === (anchor?.id ?? activeId));
+    if (i >= 0) scrollTo(lineOf(i), anchor?.top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, ready]);
+  }, [activeId, ready, restoring]);
   useEffect(() => {
     if (ready && ranked !== undefined) scrollTo(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -251,7 +254,14 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       const id = order[i].id;
       return items.findIndex((l) => l.type === "items" && l.items.some((a) => a.id === id));
     },
-    (line) => line >= 0 && v.scrollToIndex(line, { align: "auto" }),
+    (line, top) => {
+      if (line < 0) return;
+      if (top === undefined) v.scrollToIndex(line, { align: "auto" });
+      else {
+        v.getTotalSize();
+        v.scrollToOffset(v.measurementsCache[line].start - top);
+      }
+    },
     // Until the first measure the grid has one column of zero width, so a line number would land elsewhere.
     width > 0,
   );
@@ -360,7 +370,14 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   useActiveScroll(
     order,
     (i) => items.findIndex((l) => l.type === "items" && l.items[0].id === order[i].id),
-    (line) => line >= 0 && v.scrollToIndex(line, { align: "auto" }),
+    (line, top) => {
+      if (line < 0) return;
+      if (top === undefined) v.scrollToIndex(line, { align: "auto" });
+      else {
+        v.getTotalSize();
+        v.scrollToOffset(v.measurementsCache[line].start - top);
+      }
+    },
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
 

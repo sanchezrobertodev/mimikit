@@ -24,14 +24,16 @@ import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
 import { SavedLibrary } from "./components/SavedLibrary";
 import { rememberPage } from "./lib/startup";
+import { useWorkspace } from "./useWorkspace";
 import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers, visibleAssets } from "./lib/filter";
-import { parentOf } from "./lib/folders";
+import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
+import { ViewCache } from "./lib/viewCache";
+import { parentOf, pathTo, treeFor } from "./lib/folders";
 import { list } from "./lib/fmt";
-import { baseName, folderOf, rootLabel } from "./lib/format";
+import { baseName, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
 import { resolveSelection } from "./lib/selection";
 import { t } from "./lib/i18n";
@@ -209,16 +211,17 @@ export default function App() {
   const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
   const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
   const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups };
+  const views = useMemo(() => new ViewCache(), [s.language, s.roots, s.sort]);
   const visible = useMemo(
-    () => showResults ? visibleAssets(s.assets, scope, navigable ? s.sort : null) : [],
+    () => showResults ? views.read(s.assets, scope, navigable ? s.sort : null) : [],
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
+    [views, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
-    () => showResults ? visibleAssets(s.assets, { ...scope, kinds: [] }, null) : [],
+    () => !showResults ? [] : !s.kinds.length ? visible : views.read(s.assets, { ...scope, kinds: [] }, null),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [s.assets, s.view, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
+    [views, visible, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
@@ -236,6 +239,7 @@ export default function App() {
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
   const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
+  useWorkspace(s, order);
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
   const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];
@@ -392,8 +396,12 @@ export default function App() {
   const filtered = s.query || s.kinds.length > 0 || s.folder !== null || activeFilterCount(s.filters) > 0 || !!similar || !!within || !!meaning;
   // Whether the open folder holds any files itself, before any filter; decides which empty state fits.
   const hasDirectFiles = useMemo(
-    () => !!s.folder && s.assets.some((a) => a.rootId === s.folder!.rootId && folderOf(a.relPath) === s.folder!.path),
-    [s.assets, s.folder],
+    () => {
+      if (!s.folder) return false;
+      const node = pathTo(treeFor(s.assets, s.roots), s.folder).at(-1);
+      return node?.path === s.folder.path && node.direct > 0;
+    },
+    [s.assets, s.roots, s.folder, s.language],
   );
 
   useEffect(() => {

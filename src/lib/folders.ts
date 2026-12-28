@@ -1,5 +1,6 @@
 import type { Asset, FolderFilter, Root } from "../types";
 import { baseName, folderOf, rootLabel } from "./format.ts";
+import { locale } from "./i18n.ts";
 
 /** A folder in the library, with totals that include everything below it. */
 export interface FolderNode {
@@ -10,22 +11,22 @@ export interface FolderNode {
   path: string;
   name: string;
   count: number;
+  direct: number;
   bytes: number;
   children: FolderNode[];
 }
 
 export const folderKey = (rootId: number, path: string) => `${rootId}:${path}`;
 
-const collator = new Intl.Collator(undefined, { numeric: true, sensitivity: "base" });
-
-/** One tree per root, built from the indexed files (folders without assets don't appear). */
+/** Include empty roots. Only indexed files contribute subfolders. */
 export function buildTree(assets: Asset[], roots: Root[]): FolderNode[] {
+  const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
   const nodes = new Map<string, FolderNode>();
   const node = (rootId: number, path: string, name: string) => {
     const key = folderKey(rootId, path);
     let n = nodes.get(key);
     if (!n) {
-      n = { key, rootId, path, name, count: 0, bytes: 0, children: [] };
+      n = { key, rootId, path, name, count: 0, direct: 0, bytes: 0, children: [] };
       nodes.set(key, n);
       if (path) {
         const parent = folderOf(path);
@@ -36,11 +37,13 @@ export function buildTree(assets: Asset[], roots: Root[]): FolderNode[] {
   };
   const tops = roots.map((r) => node(r.id, "", rootLabel(roots, r.id)));
   for (const a of assets) {
-    let path = folderOf(a.relPath);
+    const parent = folderOf(a.relPath);
+    let path = parent;
     // Count the file in its folder and every folder above it.
     for (;;) {
       const n = node(a.rootId, path, baseName(path));
       n.count++;
+      if (path === parent) n.direct++;
       n.bytes += a.size;
       if (!path) break;
       path = folderOf(path);
@@ -84,10 +87,11 @@ export function parentOf(f: FolderFilter): FolderFilter {
   return { rootId: f.rootId, path: folderOf(f.path) };
 }
 
-let cache: { assets: Asset[]; roots: Root[]; tree: FolderNode[] } | null = null;
+let cache: { assets: WeakRef<Asset[]>; roots: Root[]; language: string; tree: FolderNode[] } | null = null;
 
 /** The tree for the current library, rebuilt only when assets or roots change (the sidebar and header share it). */
 export function treeFor(assets: Asset[], roots: Root[]): FolderNode[] {
-  if (!cache || cache.assets !== assets || cache.roots !== roots) cache = { assets, roots, tree: buildTree(assets, roots) };
+  if (!cache || cache.assets.deref() !== assets || cache.roots !== roots || cache.language !== locale())
+    cache = { assets: new WeakRef(assets), roots, language: locale(), tree: buildTree(assets, roots) };
   return cache.tree;
 }

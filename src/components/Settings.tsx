@@ -345,7 +345,7 @@ function General() {
       <Row label={t("settings.appearance.language")} hint={t("settings.appearance.languageHint")}>
         <LanguagePicker />
       </Row>
-      <Row label={t("settings.appearance.startView")} hint={t("settings.appearance.startViewHint")}>
+      <Row label={t("settings.appearance.startView")} hint={t(s.startView === "resume" ? "settings.appearance.resumeHint" : "settings.appearance.startViewHint")}>
         <Segmented
           label={t("settings.appearance.startView")}
           value={s.startView}
@@ -353,6 +353,7 @@ function General() {
           options={[
             { value: "home", label: t("settings.appearance.startViewHome") },
             { value: "library", label: t("settings.appearance.startViewLibrary") },
+            { value: "resume", label: t("settings.appearance.startViewResume") },
           ]}
         />
       </Row>
