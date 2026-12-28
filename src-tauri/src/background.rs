@@ -63,7 +63,12 @@ struct Job {
 impl Job {
     fn bound_events(&mut self) {
         if self.events.len() > EVENT_LIMIT {
-            self.events = vec![];
+            // The walk replaces ordinary events, but only the watcher knows
+            // both names of a move. Keep those pairs within the same bound.
+            self.events.retain(watch::paired_rename);
+            if self.events.len() > EVENT_LIMIT {
+                self.events = vec![];
+            }
             self.scan = true;
         }
     }
@@ -375,6 +380,25 @@ mod tests {
         let retry = q.take().unwrap();
         assert!(retry.scan && retry.events.is_empty());
         assert!(q.take().is_none());
+    }
+
+    #[test]
+    fn overflow_preserves_a_paired_rename_among_ordinary_events() {
+        use notify_debouncer_full::notify::{
+            Event, EventKind,
+            event::{ModifyKind, RenameMode},
+        };
+        let mut pending = job(1);
+        pending.scan = false;
+        pending.events = vec![DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()); EVENT_LIMIT];
+        let pair = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path("before".into())
+            .add_path("after".into());
+        pending.events.push(DebouncedEvent::new(pair, Instant::now()));
+        pending.bound_events();
+        assert!(pending.scan);
+        assert_eq!(pending.events.len(), 1);
+        assert!(watch::paired_rename(&pending.events[0]));
     }
 
     #[test]
