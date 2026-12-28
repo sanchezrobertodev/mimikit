@@ -5,15 +5,21 @@
 import type { Asset } from "../types";
 
 export const FONT_LIMIT = 200;
-const fonts = new Map<string, { face: Promise<FontFace | null>; users: number }>();
+export const FONT_BYTES = 16 * 1024 * 1024;
+let bytes = 0, serial = 0;
+const fonts = new Map<string, { family: string; bytes: number; face: Promise<FontFace | null>; users: number }>();
 
 /**
  * Loads the font file as a FontFace and passes its family name to `onReady` (null if it fails to load). Returns a
  * function to call when the font isn't shown anymore.
  */
 export function holdFont(a: Asset, url: string, onReady: (family: string | null) => void): () => void {
-  const family = `asset-font-${a.id}-${a.cacheStamp ?? a.mtime}`;
-  const entry = fonts.get(family) ?? {
+  const key = JSON.stringify([url, a.id, a.cacheStamp ?? a.mtime, a.size]);
+  const cached = fonts.get(key);
+  const family = cached?.family ?? `asset-font-${++serial}-${a.id}-${a.cacheStamp ?? a.mtime}`;
+  const entry = cached ?? {
+    family,
+    bytes: a.size || 0,
     users: 0,
     face: new FontFace(family, `url("${url}")`)
       .load()
@@ -23,22 +29,28 @@ export function holdFont(a: Asset, url: string, onReady: (family: string | null)
       })
       .catch(() => {
         // Not cached, so a later try (say, after its folder is relinked) loads it again.
-        fonts.delete(family);
+        if (fonts.get(key) === entry) {
+          fonts.delete(key);
+          bytes -= entry.bytes;
+        }
         return null;
       }),
   };
-  fonts.delete(family); // set again, as the most recent
-  fonts.set(family, entry);
+  if (!cached) bytes += entry.bytes;
+  fonts.delete(key); // set again, as the most recent
+  fonts.set(key, entry);
   entry.users++;
   let live = true;
   void entry.face.then((f) => live && onReady(f && family));
   return () => {
+    if (!live) return;
     live = false;
     entry.users--;
     for (const [k, e] of fonts) {
-      if (fonts.size <= FONT_LIMIT) break;
+      if (fonts.size <= FONT_LIMIT && bytes <= FONT_BYTES) break;
       if (e.users) continue;
       fonts.delete(k);
+      bytes -= e.bytes;
       void e.face.then((f) => f && document.fonts.delete(f));
     }
   };

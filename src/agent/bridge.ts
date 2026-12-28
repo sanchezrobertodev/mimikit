@@ -6,7 +6,7 @@ import { convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow, UserAttentionType } from "@tauri-apps/api/window";
 import { create } from "zustand";
-import { api, assetUrl, fileUrl } from "../api";
+import { api, assetUrl } from "../api";
 import { holdFont } from "../lib/fonts";
 import { t } from "../lib/i18n";
 import { thumbnailFor } from "../lib/thumbs";
@@ -394,7 +394,7 @@ async function source(a: Asset, big: boolean): Promise<HTMLImageElement | null> 
 /** A font's family name once it's loaded, and the function that lets it go. */
 function font(a: Asset): Promise<{ family: string | null; release: () => void }> {
   return new Promise((resolve) => {
-    const release = holdFont(a, fileUrl(a.path), (family) => resolve({ family, release: () => release() }));
+    const release = holdFont(a, assetUrl(a), (family) => resolve({ family, release: () => release() }));
   });
 }
 

@@ -7,6 +7,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Changed
 
+- Visible cards look up saved previews together. Changing an indexed material or texture refreshes
+  the model thumbnail, and Mimikit rebuilds damaged PNG previews as needed.
 - Choose **Settings → General → Start on → Resume** to reopen the last folder, search, filters,
   selection and scroll position. Repeated filtered views can reuse results until the library changes.
 - Smart refresh watches for changes and periodically verifies folders. Choose more frequent background

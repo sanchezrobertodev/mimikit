@@ -15,6 +15,7 @@ mod meaning;
 mod packs;
 #[cfg(test)]
 mod performance;
+mod preview_cache;
 mod projects;
 mod receipts;
 mod refresh;
@@ -49,6 +50,7 @@ pub struct AppState {
     previews_dir: PathBuf,
     drag_icon: PathBuf,
     thumb_permits: tokio::sync::Semaphore,
+    preview_generation: std::sync::RwLock<u64>,
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
     background: Mutex<background::Queue>,
@@ -436,58 +438,9 @@ fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
     .map_err(err)
 }
 
-/// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
-/// or renders and saves one itself for 3D models). An image shown this way gets analysed from its thumbnail too.
-#[tauri::command]
-async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
-    let worker = app.clone();
-    let (a, out, cached) = tauri::async_runtime::spawn_blocking(move || {
-        let state = worker.state::<AppState>();
-        let a = asset(&state, id)?;
-        let out = state
-            .thumbs_dir
-            .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-        let cached = out.exists();
-        Ok::<_, String>((a, out, cached))
-    })
-    .await
-    .map_err(err)??;
-    if !cached {
-        if !kind::drawable(&a.ext) {
-            return Ok(None);
-        }
-        let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-        let (path, ext, out) = (a.path.clone(), a.ext.clone(), out.clone());
-        tauri::async_runtime::spawn_blocking(move || thumbs::thumbnail(Path::new(&path), &ext, &out))
-            .await
-            .map_err(err)??;
-    }
-    analysis::viewed(&app, &a);
-    Ok(Some(out.display().to_string()))
-}
-
-/// Stores a thumbnail the frontend rendered from the file version `size`/`mtime`; refused if the file changed since.
-#[tauri::command(async)]
-fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<String, String> {
-    let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?);
-    thumbs::save_png(&png, &out)?;
-    Ok(out.display().to_string())
-}
-
-/// Stores a font's sample line the frontend drew from the file version `size`/`mtime`, for Suggest tags to send.
-#[tauri::command(async)]
-fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<(), String> {
-    let a = asset(&state, id)?;
-    thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
-    thumbs::save_png(&png, &state.thumbs_dir.join(thumbs::sample_name(&a.path, size, mtime)))
-}
-
 /// Full-size PNG for image formats the webview can't display (TGA, PSD, TIFF, Aseprite), and of a .blend's preview.
 #[tauri::command]
-async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> {
+async fn preview(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<String, String> {
     let a = asset(&state, id)?;
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
@@ -495,13 +448,15 @@ async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> 
     let out = state
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-    if out.exists() {
-        return Ok(out.display().to_string());
-    }
+    let generation = *state.preview_generation.read().unwrap();
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-    let made = tauri::async_runtime::spawn_blocking(move || thumbs::preview(Path::new(&a.path), &a.ext, &out))
-        .await
-        .map_err(err)??;
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = preview_cache::check_generation(&state, generation)?;
+        thumbs::preview(Path::new(&a.path), &a.ext, &out)
+    })
+    .await
+    .map_err(err)??;
     Ok(made.display().to_string())
 }
 
@@ -515,7 +470,7 @@ struct AsepriteFrames {
 
 /// The frames of an Aseprite file, for Animate.
 #[tauri::command]
-async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
+async fn aseprite_frames(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
     let a = asset(&state, id)?;
     if !matches!(a.ext.as_str(), "ase" | "aseprite") {
         return Err("Not an Aseprite file".into());
@@ -524,8 +479,11 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("strip.png");
+    let generation = *state.preview_generation.read().unwrap();
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = preview_cache::check_generation(&state, generation)?;
         let bytes = std::fs::read(&a.path).map_err(err)?;
         let durations = aseprite::durations(&bytes);
         let strip = match durations.len() {
@@ -1349,12 +1307,16 @@ async fn cache_size(state: State<'_, AppState>) -> Result<u64, String> {
 
 /// Empties the app's own thumbnail and preview caches; they are rebuilt on demand. Never touches asset files.
 #[tauri::command]
-async fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<(), String> {
-    let dirs = [state.thumbs_dir.clone(), state.previews_dir.clone()];
-    tauri::async_runtime::spawn_blocking(move || delete_files(&dirs))
-        .await
-        .map_err(err)?
-        .map_err(|e| format!("Couldn't clear the thumbnail cache: {e}"))
+async fn clear_thumbnail_cache(app: AppHandle) -> Result<(), String> {
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let mut generation = state.preview_generation.write().unwrap();
+        *generation += 1;
+        delete_files(&[state.thumbs_dir.clone(), state.previews_dir.clone()])
+    })
+    .await
+    .map_err(err)?
+    .map_err(|e| format!("Couldn't clear the thumbnail cache: {e}"))
 }
 
 /// Saves a copy of the library (tags, ratings, notes, collections, sprite grids, settings) into `dest`. Returns its path.
@@ -1480,6 +1442,7 @@ pub fn run() {
                 copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
+                preview_generation: std::sync::RwLock::new(0),
                 drag_icon,
                 // One decode per core (2 to 8): the frontend only sends what's on screen, so use the CPU for it.
                 thumb_permits: tokio::sync::Semaphore::new(
@@ -1522,9 +1485,9 @@ pub fn run() {
             startup::startup_page,
             startup::workspace_id,
             drag_sources,
-            thumbnail,
-            save_thumbnail,
-            save_font_sample,
+            preview_cache::thumbnail_lookup,
+            preview_cache::thumbnail,
+            preview_cache::save_thumbnail,
             preview,
             playable_audio,
             aseprite_frames,
