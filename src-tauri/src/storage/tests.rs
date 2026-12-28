@@ -51,6 +51,19 @@ impl Fixture {
 }
 
 #[test]
+fn selective_eviction_keeps_queued_thumbnail_lookups_valid() {
+    let f = Fixture::new();
+    let s = f.storage();
+    let mut generation = 42;
+    let queued = generation;
+    for (i, mode) in [Mode::Trim, Mode::Orphans, Mode::Clear].into_iter().enumerate() {
+        let entry = Entry::read(&f.put(i as u32), true).unwrap();
+        assert_eq!(remove_batch(&s, &[entry], mode, &mut generation), 16);
+        assert_eq!(queued == generation, mode != Mode::Clear);
+    }
+}
+
+#[test]
 fn newest_and_in_use_entries_survive_an_oldest_first_trim() {
     let f = Fixture::new();
     let s = f.storage();

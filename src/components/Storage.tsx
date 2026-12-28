@@ -58,7 +58,7 @@ export function Storage() {
     if (!action) return;
     if (action.kind === "move") return api.relocateCache(action.parent);
     const result = action.kind === "compact" ? await api.compactLibrary() : await api.storageApply(action.mode, action.review.token);
-    if (action.kind === "cleanup") forgetThumbnails();
+    if (action.kind === "cleanup" && action.mode === "clear") forgetThumbnails();
     setData(result);
     setAction(undefined);
     setMessage(t("settings.cache.freed", { size: bytes(result.reclaimed) }));

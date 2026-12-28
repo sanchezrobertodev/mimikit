@@ -438,6 +438,15 @@ fn remove(s: &Storage, files: &[Entry]) -> u64 {
     bytes
 }
 
+fn remove_batch(s: &Storage, files: &[Entry], mode: Mode, generation: &mut u64) -> u64 {
+    // Selective cleanup skips every path already served. A queued miss may still
+    // finish after eviction. Only an explicit clear cancels outstanding renders.
+    if mode == Mode::Clear {
+        *generation += 1;
+    }
+    remove(s, files)
+}
+
 fn apply(state: &AppState, mode: Mode, confirmed: Option<&str>) -> Result<u64, String> {
     let seq = state.seq.load(Ordering::SeqCst);
     let candidate = prepare(state, mode)?;
@@ -460,8 +469,7 @@ fn apply(state: &AppState, mode: Mode, confirmed: Option<&str>) -> Result<u64, S
             }
             break;
         }
-        *generation += 1;
-        reclaimed += remove(&state.storage, batch);
+        reclaimed += remove_batch(&state.storage, batch, mode, &mut generation);
     }
     Ok(reclaimed)
 }
