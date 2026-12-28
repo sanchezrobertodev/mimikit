@@ -5,6 +5,22 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.0.3] - 2026-12-27
+
+### Changed
+
+- **Settings → Backups and storage** shows preview, database and backup sizes. Set an optional
+  preview limit, review files before manual cleanup or copy the cache to another drive.
+  Mimikit keeps previews in use and pauses cleanup when a library folder is offline.
+- Visible cards look up saved previews together. Changing an indexed material or texture refreshes
+  the model thumbnail, and Mimikit rebuilds damaged PNG previews as needed.
+- Choose **Settings → General → Start on → Resume** to reopen the last folder, search, filters,
+  selection and scroll position. Repeated filtered views can reuse results until the library changes.
+- Smart refresh watches for changes and periodically verifies folders. Choose more frequent background
+  checks or manual rescans in Settings → Library. Unchanged files no longer need a database write on every scan.
+- Large libraries show a selectable page of saved assets while the full catalog loads. Folder indicators
+  distinguish pending checks, online and offline folders, and incomplete scans.
+
 ## [1.0.2] - 2026-12-26
 
 ### Added

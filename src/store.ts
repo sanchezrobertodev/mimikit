@@ -8,11 +8,14 @@ import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./li
 import { ancestorKeys } from "./lib/folders";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
+import { rootChecks, startupIds, type Checks } from "./lib/startup";
+import { clearWorkspace, readWorkspace, type Cursor } from "./lib/workspace";
+import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
 import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
-import { forgetThumbnails, saveFontSample, thumbnailFor } from "./lib/thumbs";
+import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
 
 export interface Toast {
@@ -25,6 +28,13 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  workspaceId: string | null;
+  resume: Cursor | null;
+  resumeScroll: { id: number; top: number } | null;
+  opening: boolean;
+  openingError: string | null;
+  startup: Awaited<ReturnType<typeof api.startupPage>>;
+  checks: Checks;
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
@@ -78,6 +88,7 @@ interface State extends Prefs {
   analysis: AnalysisStatus;
   /** Search by meaning: its download and index. */
   meaning: MeaningStatus;
+  meaningReady: boolean;
   /** Suggest tags: batches out with Claude, and the last run whose results are in. */
   tagging: TaggingStatus;
   /** The assets the Suggest tags dialog is open for. */
@@ -377,6 +388,7 @@ export const useStore = create<State>((set, get, store) => {
     incoming = [];
     if (!next.length) return false;
     seq = next[next.length - 1].seq;
+    refreshModels();
     set((s) => {
       const { assets, gone, changed } = applyDeltas(s.assets, next);
       const out: Partial<State> = gone.size ? { assets, ...keepOnly(s, (id) => !gone.has(id)) } : { assets };
@@ -411,6 +423,13 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    workspaceId: null,
+    resume: null,
+    resumeScroll: null,
+    opening: true,
+    openingError: null,
+    startup: null,
+    checks: {},
     roots: [],
     assets: [],
     collections: [],
@@ -418,7 +437,7 @@ export const useStore = create<State>((set, get, store) => {
     scanning: {},
     firstImportRoot: null,
     missing: {},
-    view: prefs.startView,
+    view: prefs.startView === "resume" ? "library" : prefs.startView,
     kinds: [],
     folder: null,
     query: "",
@@ -444,6 +463,7 @@ export const useStore = create<State>((set, get, store) => {
     similar: null,
     meaningQuery: null,
     looks: new Map(),
+    meaningReady: false,
     shown: null,
     colSel: null,
     colNaming: null,
@@ -459,9 +479,11 @@ export const useStore = create<State>((set, get, store) => {
       await api.onScanProgress((p) =>
         set((s) => {
           const scanning = { ...s.scanning };
-          if (!p.done) return { scanning: { ...scanning, [p.rootId]: p.count } };
-          delete scanning[p.rootId];
-          return { scanning, missing: { ...s.missing, [p.rootId]: p.missing } };
+          if (!p.done || p.status === "pending") scanning[p.rootId] = p.count;
+          else delete scanning[p.rootId];
+          if (!p.done && s.checks[p.rootId]?.status === "pending") return { scanning };
+          return { scanning, checks: { ...s.checks, [p.rootId]: { status: p.status } },
+            missing: { ...s.missing, [p.rootId]: p.missing } };
         }),
       );
       await api.onImageFeatures((colors) => {
@@ -494,12 +516,15 @@ export const useStore = create<State>((set, get, store) => {
             looksAsked = new Map();
             if (get().meaning.on) for (const p of wantedLooks()) askLook(p).catch(() => {});
           }, 2000);
-        set({ meaning });
+        set({ meaning, meaningReady: true });
       });
-      api.meaningStatus().then((meaning) => set({ meaning }), get().setError);
+      api.meaningStatus().then(
+        (meaning) => { if (!get().meaningReady) set({ meaning, meaningReady: true }); },
+        (error) => { set({ meaningReady: true }); get().setError(error); },
+      );
       await api.onMeaningPreview((p) => {
         // The backend's version of the file wins, in case the list here hasn't caught up; the drawing only reads these fields.
-        const a = { ...get().assets.find((x) => x.id === p.id), ...p } as Asset;
+        const a = { ...get().assets.find((x) => x.id === p.id), ...p, cacheStamp: p.mtime } as Asset;
         void (a.kind === "font" ? saveFontSample(a) : thumbnailFor(a)).finally(() => api.meaningDrawn(a.id).catch(() => {}));
       });
       api.meaningWindow().catch(get().setError);
@@ -539,44 +564,74 @@ export const useStore = create<State>((set, get, store) => {
 
     reload: async () => {
       loading++;
-      const previous = get().missing;
+      const initial = get().opening;
+      const previous = get().checks;
       try {
-        const [roots, list, collections, notes, tagGroups] = await Promise.all([api.listRoots(), api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups()]);
+        // Keep the partial page separate. Searches, totals and agents only ever see
+        // a complete snapshot. Deltas stay queued until that snapshot takes over.
+        const [roots, page] = await Promise.all([api.listRoots(), get().opening
+          ? api.startupPage(startupIds()).catch(() => null) : null]);
+        if (page && get().opening) {
+          set((s) => ({ roots, startup: page, ...rootChecks(roots, previous, s.checks, s.scanning) }));
+        }
+        const [snapshot, collections, notes, tagGroups, workspaceId] = await Promise.all([
+          api.listAssets(), api.listCollections(), api.listNotes(), api.tagGroups(),
+          initial && get().startView === "resume" ? api.workspaceId().catch(() => null) : null,
+        ]);
+        // Don't hand off to a snapshot already known to have missed a change.
+        const list = initial && !deltasAfter(snapshot.seq, incoming) ? await api.listAssets() : snapshot;
+        if (page && list.seq < page.seq) throw Error("Library revision moved backwards");
         seq = list.seq;
-        // Initial load has no selection or caches to reconcile. Only index
-        // IDs when keepOnly actually needs to check one on a later reload.
+        if (!initial) refreshModels();
+        loadFailed = false;
+        // The preview can have one selection. Don't build a full ID index for it.
         let ids: Set<number> | undefined;
         const has = (id: number) => {
+          if (page) {
+            const saved = page.assets.find((a) => a.id === id);
+            return !!saved && list.assets.some((a) => a.id === id && a.path === saved.path && a.rootId === saved.rootId);
+          }
           if (!ids) {
             ids = new Set<number>();
             for (const asset of list.assets) ids.add(asset.id);
           }
           return ids.has(id);
         };
+        // A deliberate click on the saved page takes precedence over last session.
+        const restored = workspaceId && get().activeId === null
+          ? readWorkspace(workspaceId, list.assets, roots, collections) : null;
         set((s) => ({
           roots,
+          opening: false,
+          openingError: null,
+          startup: null,
           // A startup scan may have finished before onAssetsChanged was registered.
           missingVersion: s.missingVersion + 1,
           // A backup restore can bring other folders back.
           recentFolders: s.recentFolders.filter((f) => roots.some((r) => r.id === f.rootId)),
-          missing: Object.fromEntries(roots.map((r) => [r.id, s.missing[r.id] !== previous[r.id] ? s.missing[r.id] : r.missing])),
+          ...rootChecks(roots, previous, s.checks, s.scanning),
           assets: list.assets,
           collections,
           tagGroups,
           colSel: collections.some((c) => c.id === s.colSel) ? s.colSel : (collections[0]?.id ?? null),
           ...keepOnly(s, has),
           notes,
+          ...(initial ? { workspaceId } : {}),
+          ...restored,
+          ...folderState(restored?.folder),
         }));
       } catch (e) {
         // Keeping a gap would retry the failing load at once, forever. The next delta finds the gap (or no load) and retries.
         incoming = [];
         loadFailed = true;
-        get().setError(e);
+        if (get().opening) set({ startup: null, openingError: errorText(e), selected: new Set(), activeId: null });
+        else get().setError(e);
       } finally {
         loading--;
       }
       // Deltas that arrived during the load, minus the ones it already had.
       applyIncoming();
+      if (initial && seq >= 0 && !loadFailed) startTiming("startup.ready", 0)?.(true);
     },
 
     importFolder: async () => {
@@ -716,8 +771,12 @@ export const useStore = create<State>((set, get, store) => {
       persist();
     },
     setStartView: (startView) => {
-      set({ startView });
+      set({ startView, workspaceId: null, resume: null, resumeScroll: null });
       persist();
+      if (startView !== "resume") clearWorkspace();
+      else void api.workspaceId().then((workspaceId) => {
+        if (get().startView === "resume") set({ workspaceId });
+      }, get().setError);
     },
     setCheckUpdates: (checkUpdates) => {
       set({ checkUpdates });
@@ -878,7 +937,7 @@ export const useStore = create<State>((set, get, store) => {
             return { selected: new Set(order.slice(lo, hi + 1)) };
           }
         }
-        return { selected: new Set([id]), activeId: id };
+        return { selected: new Set([id]), activeId: id, view: s.startup ? "library" : s.view };
       }),
     setSelected: (ids) => set({ selected: new Set(ids) }),
     setPeek: (peek) => set((s) => ({ peek: peek && s.activeId !== null, full: peek && s.full })),

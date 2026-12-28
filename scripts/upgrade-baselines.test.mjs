@@ -7,10 +7,18 @@ assert.deepEqual([staged.version, staged.schema, staged.targetSchema], ["1.0.1",
 const legacy = upgradeBaseline("1.0.2", "release/1.0.2", true);
 assert.deepEqual(legacy, upgradeBaseline("1.0.1"));
 assert.deepEqual([legacy.version, legacy.schema, legacy.targetSchema], ["1.0.0", 9, 10]);
-assert.throws(() => upgradeBaseline("1.0.2", "release/1.0.3"), /No reviewed/);
-assert.throws(() => upgradeBaseline("1.0.3"), /No reviewed/);
+const next = upgradeBaseline("1.0.3");
+assert.deepEqual(upgradeBaseline("1.0.2", "release/1.0.3"), next);
+assert.deepEqual([next.version, next.schema, next.targetSchema], ["1.0.2", 10, 10]);
+assert.deepEqual(upgradeBaseline("1.0.3", "release/1.0.3", true), legacy);
+assert.deepEqual(upgradeBaseline("1.0.3", "release/1.0.3", false, true), staged);
+assert.deepEqual(upgradeBaseline("1.0.2", "release/1.0.3", false, true), staged);
+assert.throws(() => upgradeBaseline("1.0.3", "release/1.0.3", true, true), /without legacy/);
+assert.throws(() => upgradeBaseline("1.0.2", "release/1.0.2", false, true), /1\.0\.3 target/);
+assert.throws(() => upgradeBaseline("1.0.3", "release/1.0.4"), /No reviewed/);
+assert.throws(() => upgradeBaseline("1.0.4"), /No reviewed/);
 assert.throws(() => upgradeBaseline("1.0.0", "release/1.0.2"), /Unexpected build/);
-for (const pin of [legacy, staged]) {
+for (const pin of [legacy, staged, next]) {
   assert.match(pin.sha256, /^[0-9a-f]{64}$/);
   assert.throws(() => verifyInstaller(Buffer.from("corrupt"), pin), /SHA-256 mismatch/);
 }

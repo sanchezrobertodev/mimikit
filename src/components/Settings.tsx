@@ -16,14 +16,15 @@ import {
 import { useEffect, useRef, useState, type CSSProperties, type KeyboardEvent, type ReactNode } from "react";
 import { useAgents } from "../agent/bridge";
 import { agentName } from "../agent/run";
-import { api, errorText } from "../api";
+import { api, errorText, type RefreshMode } from "../api";
+import { rootChecks } from "../lib/startup";
 import { useAppUpdate } from "../appUpdate";
 import { baseName } from "../lib/format";
 import { ago, bytes } from "../lib/fmt";
 import { locales, t } from "../lib/i18n";
 import { AI_EFFORTS, AI_MODELS, type AiPrefs, type Theme } from "../lib/prefs";
 import { ACCENTS, THEMES, accentName, themeById, themeName, type ThemeId } from "../lib/themes";
-import { forgetThumbnails } from "../lib/thumbs";
+import { Storage } from "./Storage";
 import { languageName, systemLanguage } from "../locales";
 import { useStore } from "../store";
 import { analyse, cancelAnalysis, pauseAnalysis } from "./Analysis";
@@ -298,7 +299,10 @@ export function SettingsDialog() {
         {page === "appearance" && <Appearance />}
         {page === "library" && (
           <>
-            <IgnoredFolders />
+            <RefreshSettings />
+            <Section>
+              <IgnoredFolders />
+            </Section>
             <Section>
               <ImageAnalysis />
             </Section>
@@ -322,7 +326,7 @@ export function SettingsDialog() {
           <>
             <Backups />
             <Section>
-              <ThumbnailCache />
+              <Storage />
             </Section>
           </>
         )}
@@ -341,7 +345,7 @@ function General() {
       <Row label={t("settings.appearance.language")} hint={t("settings.appearance.languageHint")}>
         <LanguagePicker />
       </Row>
-      <Row label={t("settings.appearance.startView")} hint={t("settings.appearance.startViewHint")}>
+      <Row label={t("settings.appearance.startView")} hint={t(s.startView === "resume" ? "settings.appearance.resumeHint" : "settings.appearance.startViewHint")}>
         <Segmented
           label={t("settings.appearance.startView")}
           value={s.startView}
@@ -349,6 +353,7 @@ function General() {
           options={[
             { value: "home", label: t("settings.appearance.startViewHome") },
             { value: "library", label: t("settings.appearance.startViewLibrary") },
+            { value: "resume", label: t("settings.appearance.startViewResume") },
           ]}
         />
       </Row>
@@ -518,6 +523,47 @@ function Appearance() {
         <Switch label={t("settings.appearance.pixelated")} on={s.pixelated} onChange={s.setPixelated} />
       </Row>
     </>
+  );
+}
+
+function RefreshSettings() {
+  const [mode, setMode] = useState<RefreshMode>();
+  const [saving, setSaving] = useState(false);
+  const setError = useStore((s) => s.setError);
+  useEffect(() => {
+    api.refreshMode().then(setMode, setError);
+  }, [setError]);
+
+  async function change(next: RefreshMode) {
+    setSaving(true);
+    try {
+      await api.setRefreshMode(next);
+      setMode(next);
+      const before = useStore.getState().checks;
+      const roots = await api.listRoots();
+      useStore.setState((s) => rootChecks(roots, before, s.checks, s.scanning));
+    } catch (e) {
+      setError(e);
+    } finally {
+      setSaving(false);
+    }
+  }
+
+  return (
+    <fieldset disabled={!mode || saving} className="mb-4 space-y-1">
+      <legend className="mb-2 font-medium text-fg">{t("settings.refresh.title")}</legend>
+      {(["smart", "verify", "manual"] as const).map((option) => (
+        <label key={option} className={clsx("flex cursor-pointer items-start gap-3 rounded-lg border px-3 py-2",
+          option === mode ? "border-accent/60 bg-accent/5" : "border-transparent hover:bg-field")}>
+          <input type="radio" name="refresh" value={option} className="mt-1 accent-accent"
+            checked={option === mode} onChange={() => void change(option)} />
+          <span className="flex flex-col gap-0.5">
+            <span className="text-fg">{t(`settings.refresh.${option}`)}</span>
+            <span className="text-xs text-muted">{t(`settings.refresh.${option}Hint`)}</span>
+          </span>
+        </label>
+      ))}
+    </fieldset>
   );
 }
 
@@ -743,40 +789,6 @@ function Backups() {
   );
 }
 
-function ThumbnailCache() {
-  const { setError, showToast } = useStore();
-  const [size, setSize] = useState<number | null>(null);
-  const [clearing, setClearing] = useState(false);
-  useEffect(() => {
-    api.cacheSize().then(setSize, setError);
-  }, [setError]);
-
-  const clear = async () => {
-    setClearing(true);
-    try {
-      const before = size;
-      await api.clearThumbnailCache();
-      forgetThumbnails();
-      setSize(await api.cacheSize());
-      showToast(before === null ? t("settings.cache.clearedCache") : t("settings.cache.cleared", { size: bytes(before) }));
-    } catch (e) {
-      setError(e);
-    } finally {
-      setClearing(false);
-    }
-  };
-
-  return (
-    <Row
-      label={t("settings.cache.title")}
-      hint={<T k="settings.cache.hint" vars={{ size: size === null ? "…" : bytes(size) }} tags={[<span className="font-mono" />]} />}
-    >
-      <Button size="sm" disabled={clearing || !size} onClick={() => void clear()}>
-        {clearing ? t("settings.cache.clearing") : t("settings.cache.clear")}
-      </Button>
-    </Row>
-  );
-}
 
 /** Set by Ask in the search box when no key is stored: Settings then opens on the key field. */
 let wantKey = false;

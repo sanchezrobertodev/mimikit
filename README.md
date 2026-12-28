@@ -69,6 +69,12 @@ The three steps work offline. The sample and feedback buttons open GitHub in you
   files. Import one or more folders: assets appear while a folder is still scanning, and a live watcher picks up added,
   renamed and deleted files (renames keep their tags). Engine sidecars (`.meta`, `.import`, `.uid`), hidden folders and
   `node_modules` are skipped, plus any folder names you add in **Settings → Library**.
+- **Folder refresh** in **Settings → Library** lets you choose how often Mimikit checks for changes. Smart refresh
+  watches folders and verifies them at startup and every 30 minutes. Always verify checks every 5 minutes instead.
+  Manual refresh keeps the saved list until you rescan. Use **Rescan now** to check all folders in any mode.
+- **Resume** under **Settings → General → Start on** remembers your last view, folder, search, filters,
+  sort, scroll position and up to 128 selected assets on this device. Switch back to Home or Library
+  to clear the saved workspace. [See how restoration works](docs/session-restore/README.md).
 - **Previews in place**, in the side panel (<kbd>Space</kbd>) or full screen (<kbd>Enter</kbd>):
   - images: zoom and pan, pixel-art scaling, transparency checkerboard (PNG, JPG, GIF, WebP, BMP, SVG, and
     TGA/PSD/TIFF/DDS/EXR/HDR/QOI/Aseprite via a decoded preview, with EXR, HDR and float DDS tone mapped), and
@@ -108,6 +114,15 @@ The three steps work offline. The sample and feedback buttons open GitHub in you
   If an upgrade fails, keep that file and the original database. Free space or fix folder permissions and retry.
   To go back, restore the pre-upgrade copy in the previous compatible version using **Backups and storage**.
   Changes made after that copy are absent from it. Backups contain library metadata, so keep your source files separately.
+- **Preview storage** is under **Settings → Backups and storage**. Leave **No limit** selected for manual
+  cleanup only, or choose a limit for automatic cleanup starting with the least recently used previews.
+  **Review unused files** finds previews that no longer match a library item. Check the file count and
+  size before choosing **Remove previews**. Previews used in this session and previews for missing items
+  stay on disk, so usage can remain above the limit. Reconnect offline folders and rescan to resume cleanup.
+  **Move cache** copies and verifies previews in a new folder, then restarts. The old copy stays on disk
+  for **Switch back**. Choose a folder separate from both cache locations and library folders.
+  Moving the cache leaves your library database, backups and original files in place.
+  **Compact library** appears when enough database space is unused. It verifies a backup before rebuilding.
 
 ### Clean up
 
@@ -247,7 +262,7 @@ identical. "Copy to folder…" only ever creates new files.
 |---|---|
 | Index, tags, favorites, ratings, notes, collections, packs, license records, project history, ignored folder names, image analysis, suggested tags and the batches out with Claude | `asset-den.db` (SQLite) in the app data folder |
 | Automatic backups, and the library saved before each restore | `backups/` in the app data folder (**Settings → Backups and storage → Show folder**) |
-| Thumbnails, decoded previews and the font samples Suggest tags sends | `thumbs/` and `previews/` in the app cache folder (safe to delete, or **Settings → Clear thumbnail cache**) |
+| Thumbnails, decoded previews and the font samples Suggest tags sends | `thumbs/` and `previews/` in the selected cache folder under **Settings → Backups and storage** |
 | UI preferences, and the AI agents switch and allowed apps | browser storage in the app's webview |
 | Port and token of the AI agents bridge, while it's on | `agent-bridge.json` in the app data folder |
 | Search by meaning: the model and ONNX Runtime, downloaded when you turn it on | `models/` in the app data folder (**Settings → Library → Delete model and index**) |

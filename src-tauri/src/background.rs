@@ -1,5 +1,6 @@
 //! One queue for watcher setup, catch-up scans and subsequent watcher deliveries.
 //! The queue lock never covers filesystem access or database work.
+use crate::refresh::Mode;
 use crate::{AppState, db::Root, maintenance, timings, watch};
 use notify_debouncer_full::{DebouncedEvent, file_id::FileId};
 use std::collections::{HashMap, HashSet, VecDeque};
@@ -8,10 +9,34 @@ use std::sync::{
     Arc,
     atomic::{AtomicBool, Ordering},
 };
+use std::time::Instant;
 use tauri::{AppHandle, Emitter, Manager};
 
 const WORKERS: usize = 2;
+const EVENT_LIMIT: usize = 2048;
 type Stop = Arc<AtomicBool>;
+
+#[derive(Clone, Copy, Debug, Default, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum Availability {
+    #[default]
+    Pending,
+    Online,
+    Offline,
+    Incomplete,
+    Saved,
+}
+
+impl Availability {
+    pub fn completed(scanned: Option<usize>, verified: bool, stopped: bool) -> Self {
+        match (scanned, verified, stopped) {
+            (_, _, true) => Self::Incomplete,
+            (None, _, _) => Self::Offline,
+            (_, true, _) => Self::Online,
+            _ => Self::Incomplete,
+        }
+    }
+}
 
 fn volume(id: Option<FileId>) -> u64 {
     match id {
@@ -36,6 +61,15 @@ struct Job {
 }
 
 impl Job {
+    fn bound_events(&mut self) {
+        if self.events.len() > EVENT_LIMIT {
+            // Keeping only moves could separate a rename from an earlier
+            // removal of an unrelated file at its source path.
+            self.events = vec![];
+            self.scan = true;
+        }
+    }
+
     fn new(root: Root, explicit: bool, scan: bool, events: Vec<DebouncedEvent>) -> Self {
         Self {
             root,
@@ -50,15 +84,40 @@ impl Job {
 
 #[derive(Default)]
 pub(crate) struct Queue {
+    pub mode: Mode,
+    checked: HashMap<i64, Instant>,
     pending: VecDeque<Job>,
     active: HashMap<i64, Stop>,
     volumes: HashSet<u64>,
     pub visible: Option<i64>,
-    pub offline: HashSet<i64>,
+    pub availability: HashMap<i64, Availability>,
     dirty: bool,
 }
 
 impl Queue {
+    pub fn new(mode: Mode) -> Self {
+        Self {
+            mode,
+            ..Self::default()
+        }
+    }
+
+    pub fn status(&self, id: i64) -> Availability {
+        match self.availability.get(&id).copied() {
+            None | Some(Availability::Online) if self.mode == Mode::Manual => Availability::Saved,
+            status => status.unwrap_or_default(),
+        }
+    }
+
+    pub fn due(&self, id: i64) -> bool {
+        !self.active.contains_key(&id)
+            && !self.pending.iter().any(|job| job.root.id == id)
+            && self
+                .mode
+                .interval()
+                .is_some_and(|interval| self.checked.get(&id).is_none_or(|t| t.elapsed() >= interval))
+    }
+
     pub fn defer_duplicates(&mut self) -> bool {
         let busy = !self.active.is_empty() || !self.pending.is_empty();
         self.dirty |= busy;
@@ -66,8 +125,16 @@ impl Queue {
     }
 
     fn push(&mut self, mut job: Job) {
+        job.bound_events();
+        if job.scan {
+            self.availability.insert(job.root.id, Availability::Pending);
+        }
         if let Some(next) = self.pending.iter_mut().find(|p| p.root.id == job.root.id) {
             next.events.append(&mut job.events);
+            next.bound_events();
+            if next.scan {
+                self.availability.insert(next.root.id, Availability::Pending);
+            }
             next.scan |= job.scan;
             next.explicit |= job.explicit;
             if job.scan {
@@ -113,6 +180,10 @@ impl Queue {
         if let Some(i) = self.pending.iter().position(|j| j.root.id == job.root.id) {
             let mut newer = self.pending.remove(i).unwrap();
             job.events.append(&mut newer.events);
+            job.bound_events();
+            if job.scan {
+                self.availability.insert(job.root.id, Availability::Pending);
+            }
             if newer.scan {
                 job.stop = newer.stop;
             }
@@ -124,6 +195,9 @@ impl Queue {
     }
 
     fn finish(&mut self, job: &Job, changed: bool) -> (bool, bool) {
+        if job.scan {
+            self.checked.insert(job.root.id, Instant::now());
+        }
         self.active.remove(&job.root.id);
         self.volumes.remove(&job.volume.unwrap());
         self.dirty |= changed;
@@ -143,8 +217,22 @@ impl Queue {
 
     pub fn remove(&mut self, id: i64) {
         self.cancel(id);
-        self.offline.remove(&id);
+        self.checked.remove(&id);
+        self.availability.remove(&id);
         self.pending.retain(|j| j.root.id != id);
+    }
+
+    pub fn record(&mut self, id: i64, result: Availability) -> Availability {
+        let status = if self.pending.iter().any(|j| j.root.id == id && j.scan) {
+            Availability::Pending
+        } else {
+            result
+        };
+        // Removing a root cancels its worker. Its late completion must not restore it.
+        if let Some(current) = self.availability.get_mut(&id) {
+            *current = status;
+        }
+        self.status(id)
     }
 }
 
@@ -152,6 +240,17 @@ pub fn enqueue(app: &AppHandle, root: Root, explicit: bool, scan: bool, events: 
     let state = app.state::<AppState>();
     {
         let mut queue = state.background.lock().unwrap();
+        if !explicit && queue.mode == Mode::Manual {
+            return;
+        }
+        if !events.is_empty() {
+            let backlog = queue
+                .pending
+                .iter()
+                .find(|p| p.root.id == root.id)
+                .map_or(0, |j| j.events.len());
+            timings::start().finish("watch.backlog", backlog + events.len());
+        }
         state.scanning.lock().unwrap().insert(root.id);
         queue.push(Job::new(root, explicit, scan, events));
     }
@@ -190,14 +289,28 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
     let current = || crate::with_db(state, |c| crate::db::root(c, id)).is_ok_and(|r| r.path == job.root.path);
     let mut changed = Vec::new();
     if current() {
-        if job.scan && !state.watchers.lock().unwrap().contains_key(&id) {
+        let manual = state.background.lock().unwrap().mode == Mode::Manual;
+        if manual {
+            job.events.clear();
+            if !job.explicit && job.scan {
+                job.stop.store(true, Ordering::Release);
+            }
+        }
+        if job.scan && !manual && !state.watchers.lock().unwrap().contains_key(&id) {
             let timer = timings::start();
             crate::activate_root(app, &job.root);
             timer.finish("watch.start", 1);
         }
         if !job.events.is_empty() {
-            match watch::process(app, &job.root, std::mem::take(&mut job.events)) {
-                Ok(ids) => changed = ids,
+            match watch::process(
+                app,
+                &job.root,
+                std::mem::take(&mut job.events),
+                &mut changed,
+                &job.stop,
+                job.scan,
+            ) {
+                Ok(complete) => job.scan |= !complete,
                 Err(e) => {
                     eprintln!("watch: {e}");
                     job.scan = true;
@@ -242,6 +355,94 @@ mod tests {
             true,
             vec![],
         )
+    }
+
+    #[test]
+    fn a_burst_during_a_walk_waits_and_overflow_becomes_one_full_check() {
+        use notify_debouncer_full::notify::{Event, EventKind};
+        let mut q = Queue::default();
+        q.push(job(1));
+        let active = q.take().unwrap();
+        let active = q.claim(active, 1).unwrap();
+        for _ in 0..=EVENT_LIMIT {
+            let mut next = job(1);
+            next.scan = false;
+            next.events
+                .push(DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()));
+            q.push(next);
+        }
+        assert_eq!(q.pending.len(), 1);
+        assert!(q.take().is_none());
+        q.finish(&active, false);
+        let retry = q.take().unwrap();
+        assert!(retry.scan && retry.events.is_empty());
+        assert!(q.take().is_none());
+    }
+
+    #[test]
+    fn overflow_never_replays_a_rename_without_its_removal_history() {
+        use notify_debouncer_full::notify::{
+            Event, EventKind,
+            event::{CreateKind, ModifyKind, RemoveKind, RenameMode},
+        };
+        let mut pending = job(1);
+        pending.scan = false;
+        pending.events = vec![DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()); EVENT_LIMIT - 2];
+        for kind in [EventKind::Remove(RemoveKind::File), EventKind::Create(CreateKind::File)] {
+            pending.events.push(DebouncedEvent::new(
+                Event::new(kind).add_path("before".into()),
+                Instant::now(),
+            ));
+        }
+        let pair = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path("before".into())
+            .add_path("after".into());
+        pending.events.push(DebouncedEvent::new(pair, Instant::now()));
+        pending.bound_events();
+        assert!(pending.scan);
+        assert!(
+            pending.events.is_empty(),
+            "a rename alone would move the removed asset's metadata"
+        );
+    }
+
+    #[test]
+    fn manual_skips_automatic_checks_but_accepts_an_explicit_scan() {
+        let mut q = Queue::new(Mode::Manual);
+        assert_eq!(q.status(1), Availability::Saved);
+        assert!(!q.due(1));
+        let mut explicit = job(1);
+        explicit.explicit = true;
+        q.push(explicit);
+        let j = q.take().unwrap();
+        let j = q.claim(j, 1).unwrap();
+        q.record(1, Availability::Online);
+        q.finish(&j, false);
+        assert_eq!(q.status(1), Availability::Saved);
+        q.checked
+            .insert(1, Instant::now() - std::time::Duration::from_secs(301));
+        q.mode = Mode::Smart;
+        assert!(!q.due(1));
+        q.mode = Mode::Verify;
+        assert!(q.due(1));
+    }
+
+    #[test]
+    fn a_saved_root_is_unverified_until_a_complete_walk() {
+        use Availability::*;
+        let mut q = Queue::default();
+        q.push(job(1));
+        assert_eq!(q.availability[&1], Pending);
+        let _active = q.take().unwrap();
+        assert_eq!(q.record(1, Availability::completed(None, false, false)), Offline);
+        assert_eq!(Availability::completed(Some(3), false, false), Incomplete);
+        assert_eq!(Availability::completed(Some(3), true, true), Incomplete);
+        assert_eq!(q.record(1, Availability::completed(Some(0), true, false)), Online);
+        q.push(job(1));
+        assert_eq!(q.record(1, Online), Pending);
+        q.remove(1);
+        q.record(1, Incomplete);
+        assert!(!q.availability.contains_key(&1));
     }
 
     #[test]

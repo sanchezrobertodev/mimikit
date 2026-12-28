@@ -34,7 +34,7 @@ async function dragOut(e: DragEvent, asset: Asset, all: Asset[]) {
   const icon = (await thumbnailFor(asset)) ?? (await dragIcon);
   try {
     await api.drag(
-      items.map((a) => a.path),
+      items.map((a) => a.id),
       icon,
     );
   } catch (err) {
@@ -165,15 +165,18 @@ function GroupHead({ group }: { group: Group }) {
  * search by meaning or Find related starts at its closest match instead: the list's scroll position would otherwise
  * land on its weakest ones, and Find related leaves out the active image.
  */
-function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scrollTo: (line: number) => void, ready = true) {
+function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scrollTo: (line: number, top?: number) => void, ready = true) {
   const activeId = useStore((s) => s.activeId);
+  const restoring = useStore((s) => s.resume !== null);
   const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
-    if (!ready) return;
-    const i = order.findIndex((a) => a.id === activeId);
-    if (i >= 0) scrollTo(lineOf(i));
+    if (!ready || restoring) return;
+    const anchor = useStore.getState().resumeScroll;
+    if (anchor) useStore.setState({ resumeScroll: null });
+    const i = order.findIndex((a) => a.id === (anchor?.id ?? activeId));
+    if (i >= 0) scrollTo(lineOf(i), anchor?.top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, ready]);
+  }, [activeId, ready, restoring]);
   useEffect(() => {
     if (ready && ranked !== undefined) scrollTo(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -207,6 +210,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       capture();
       setWidth(el.clientWidth);
     });
+    setWidth(el.clientWidth);
     ro.observe(el);
     const unsub = useStore.subscribe((s, prev) => s.thumbSize !== prev.thumbSize && capture());
     return () => {
@@ -251,7 +255,14 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       const id = order[i].id;
       return items.findIndex((l) => l.type === "items" && l.items.some((a) => a.id === id));
     },
-    (line) => line >= 0 && v.scrollToIndex(line, { align: "auto" }),
+    (line, top) => {
+      if (line < 0) return;
+      if (top === undefined) v.scrollToIndex(line, { align: "auto" });
+      else {
+        v.getTotalSize();
+        v.scrollToOffset(v.measurementsCache[line].start - top);
+      }
+    },
     // Until the first measure the grid has one column of zero width, so a line number would land elsewhere.
     width > 0,
   );
@@ -292,7 +303,8 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                             a.id === activeId && activeRing,
                           )}
                         >
-                          <Thumb asset={a} pixelated={pixelated} className="h-full w-full rounded-xl" />
+                          <Thumb asset={a} visible={width > 0 && !!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
+                            pixelated={pixelated} className="h-full w-full rounded-xl" />
                           <ThumbBadges asset={a} className="top-2 right-2" />
                           <KindPill kind={a.kind} className="absolute bottom-2 left-2 px-[7px] py-0.5 text-[11px]" />
                         </div>
@@ -360,7 +372,14 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   useActiveScroll(
     order,
     (i) => items.findIndex((l) => l.type === "items" && l.items[0].id === order[i].id),
-    (line) => line >= 0 && v.scrollToIndex(line, { align: "auto" }),
+    (line, top) => {
+      if (line < 0) return;
+      if (top === undefined) v.scrollToIndex(line, { align: "auto" });
+      else {
+        v.getTotalSize();
+        v.scrollToOffset(v.measurementsCache[line].start - top);
+      }
+    },
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
 
@@ -410,7 +429,8 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   a.id === activeId && "group-focus-visible/list:inset-ring-2 group-focus-visible/list:inset-ring-fg",
                 )}
               >
-                <Thumb asset={a} size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
+                <Thumb asset={a} visible={!!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
+                  size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
                 <span className="flex min-w-0 items-center gap-2">
                   <span className="truncate font-medium">{a.name}</span>
                   {a.tags.slice(0, 3).map((tag) => (

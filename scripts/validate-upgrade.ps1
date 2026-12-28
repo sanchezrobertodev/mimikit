@@ -6,7 +6,10 @@ if ($env:GITHUB_ACTIONS -ne 'true' -or $env:RUNNER_ENVIRONMENT -ne 'github-hoste
     throw 'The upgrade rehearsal requires a disposable GitHub-hosted Windows runner.'
 }
 
-$name = 'MimikitTest'
+# Each installation uses the real app ID. Use distinct profiles and working
+# directories even though the two rehearsals share one optimized binary.
+$direct = $env:MIMIKIT_DIRECT_101 -eq 'true'
+$name = if ($direct) { 'MimikitTest101' } else { 'MimikitTest' }
 if ($Worker) {
     $identity = [Security.Principal.WindowsIdentity]::GetCurrent()
     $principal = [Security.Principal.WindowsPrincipal]::new($identity)
@@ -23,7 +26,7 @@ if ($Worker) {
     exit $LASTEXITCODE
 }
 
-$work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP 'upgrade-job')
+$work = New-Item -ItemType Directory -Path (Join-Path $env:RUNNER_TEMP "upgrade-$name")
 $password = ConvertTo-SecureString ("Aa1!" + [guid]::NewGuid().ToString('N')) -AsPlainText -Force
 $user = New-LocalUser -Name $name -Password $password
 try {
@@ -52,6 +55,7 @@ try {
         TMP = $work.FullName
         MIMIKIT_RELEASE_REF = $env:MIMIKIT_RELEASE_REF
         MIMIKIT_LEGACY = $env:MIMIKIT_LEGACY
+        MIMIKIT_DIRECT_101 = $env:MIMIKIT_DIRECT_101
     }
     $process = Start-Process -FilePath "$PSHOME/pwsh.exe" -Credential $credential -LoadUserProfile `
         -Environment $environment `

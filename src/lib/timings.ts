@@ -8,7 +8,7 @@ const enabled = (() => {
   }
 })();
 
-type Event = "snapshot.request" | "snapshot.unpack" | "missing.count" | "missing.request" | "duplicates.request"
+type Event = "startup.page" | "startup.ready" | "snapshot.request" | "snapshot.unpack" | "missing.count" | "missing.request" | "duplicates.request"
   | "update.manual" | "update.background" | "update.request" | "grid.first" | "grid.selection";
 
 export function startTiming(name: Event, start?: number) {

@@ -50,17 +50,73 @@ pub fn apply(
     Ok(ids)
 }
 
-pub fn process(app: &AppHandle, root: &Root, events: Vec<DebouncedEvent>) -> SqlResult<Vec<i64>> {
+// Keep the outermost dirty paths. Rename pairs must still be applied in
+// delivery order so moves retain IDs, tags and collection membership.
+fn dirty_directory(dirs: &mut Vec<PathBuf>, dir: PathBuf) {
+    if dirs.iter().any(|p| dir.starts_with(p)) {
+        return;
+    }
+    dirs.retain(|p| !p.starts_with(&dir));
+    dirs.push(dir);
+}
+
+/// False requests a complete walk on the same worker. The caller keeps
+/// already committed IDs even if a later batch fails.
+pub fn process(
+    app: &AppHandle,
+    root: &Root,
+    events: Vec<DebouncedEvent>,
+    touched: &mut Vec<i64>,
+    stop: &std::sync::atomic::AtomicBool,
+    full_walk: bool,
+) -> SqlResult<bool> {
     let state = app.state::<AppState>();
     let path = std::path::Path::new(&root.path);
-    let mut touched = Vec::new();
+    if !std::fs::read_dir(path).is_ok_and(|mut entries| matches!(entries.next(), Some(Ok(_)))) {
+        return Ok(false);
+    }
+    let dirs = apply_events(&state.db, root, events, touched, stop, |conn, ids| {
+        crate::emit_delta(app, conn, ids);
+    })?;
+    if !touched.is_empty() {
+        crate::audio::fill_audio(&state.db, root.id, path, &[], Some(touched), stop, |conn, ids| {
+            crate::emit_delta(app, conn, ids)
+        })?;
+    }
+    let Some(dirs) = dirs else { return Ok(false) };
+    if full_walk || dirs.len() > 64 {
+        return Ok(false);
+    }
+    for dir in dirs {
+        let (_, complete) = scan::reconcile(&state.db, root.id, path, &dir, stop, |conn, _, ids| {
+            touched.extend_from_slice(ids);
+            crate::emit_delta(app, conn, ids);
+        })?;
+        if !complete {
+            return Ok(false);
+        }
+    }
+    Ok(true)
+}
+
+/// Return dirty subtrees, or None when the entire root needs verification.
+fn apply_events(
+    db: &std::sync::Mutex<rusqlite::Connection>,
+    root: &Root,
+    events: Vec<DebouncedEvent>,
+    touched: &mut Vec<i64>,
+    stop: &std::sync::atomic::AtomicBool,
+    mut notify: impl FnMut(&rusqlite::Connection, &[i64]),
+) -> SqlResult<Option<Vec<PathBuf>>> {
+    let path = std::path::Path::new(&root.path);
+    let mut dirs = Vec::new();
     let mut batch = Vec::new();
     let mut flush = |batch: &mut Vec<Change>| -> SqlResult<()> {
         if batch.is_empty() {
             return Ok(());
         }
         {
-            let conn = state.db.lock().unwrap();
+            let conn = db.lock().unwrap();
             for item in batch.iter_mut() {
                 item.lookup(&conn, root.id)?;
             }
@@ -68,20 +124,71 @@ pub fn process(app: &AppHandle, root: &Root, events: Vec<DebouncedEvent>) -> Sql
         for item in batch.iter_mut() {
             item.verify(path);
         }
-        let mut conn = state.db.lock().unwrap();
+        let mut conn = db.lock().unwrap();
         let tx = conn.transaction()?;
         if crate::db::root(&tx, root.id)?.path != root.path {
             return Ok(());
         }
         let start = touched.len();
         for item in batch.drain(..) {
-            item.apply(&tx, root.id, &mut touched)?;
+            item.apply(&tx, root.id, touched)?;
         }
         tx.commit()?;
-        crate::emit_delta(app, &conn, &touched[start..]);
+        notify(&conn, &touched[start..]);
         Ok(())
     };
-    for event in events {
+    // A full walk can repair membership, but cannot infer an edited file's
+    // old name. Skip only the uncertain event and keep rename pairs in order.
+    let mut verify_root = false;
+    'delivery: for event in events {
+        if stop.load(std::sync::atomic::Ordering::Acquire) {
+            return Ok(None);
+        }
+        if event.paths.is_empty() || event.need_rescan() || matches!(event.kind, EventKind::Any | EventKind::Other) {
+            verify_root = true;
+            continue;
+        }
+        for p in &event.paths {
+            if p == path || !p.starts_with(path) {
+                verify_root = true;
+                continue 'delivery;
+            }
+            match std::fs::symlink_metadata(p) {
+                Ok(meta) if !meta.is_symlink() => {}
+                Err(e) if e.kind() == std::io::ErrorKind::NotFound => {}
+                _ => {
+                    verify_root = true;
+                    continue 'delivery;
+                }
+            }
+        }
+        if let (EventKind::Modify(ModifyKind::Name(RenameMode::Both)), [from, to]) =
+            (&event.kind, event.paths.as_slice())
+        {
+            if to.is_dir() {
+                if let (Some(old), Some(new)) = (scan::rel_of(path, from), scan::rel_of(path, to)) {
+                    batch.push(Change::Rename(old, new));
+                    dirty_directory(&mut dirs, to.clone());
+                } else {
+                    verify_root = true;
+                }
+                continue;
+            }
+        } else {
+            for dir in event
+                .paths
+                .iter()
+                .filter(|p| p.is_dir() && scan::rel_of(path, p).is_some())
+            {
+                dirty_directory(&mut dirs, dir.clone());
+            }
+            if event.paths.iter().any(|p| p.is_dir()) {
+                if event.paths.len() != 1 {
+                    verify_root = true;
+                }
+                continue;
+            }
+        }
         observe(path, &event.kind, &event.paths, &mut |item| {
             batch.push(item);
             if batch.len() >= 128 {
@@ -91,31 +198,13 @@ pub fn process(app: &AppHandle, root: &Root, events: Vec<DebouncedEvent>) -> Sql
         })?;
     }
     flush(&mut batch)?;
-    if !touched.is_empty() {
-        crate::audio::fill_audio(
-            &state.db,
-            root.id,
-            path,
-            &[],
-            Some(&touched),
-            &std::sync::atomic::AtomicBool::new(false),
-            |conn, ids| crate::emit_delta(app, conn, ids),
-        )?;
-    }
-    Ok(touched)
+    Ok((!verify_root).then_some(dirs))
 }
 
 pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, String> {
     let handler_root = root.clone();
     let mut debouncer = new_debouncer(Duration::from_millis(400), None, move |res: DebounceEventResult| {
-        let (rescan, events) = match res {
-            Ok(mut events) => {
-                let scan = events.iter().any(|e| e.need_rescan());
-                events.retain(|e| !matches!(e.kind, EventKind::Access(_)));
-                (scan, events)
-            }
-            Err(_) => (true, vec![]),
-        };
+        let (rescan, events) = delivery(res);
         if !rescan && events.is_empty() {
             return;
         }
@@ -133,4 +222,92 @@ pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, Str
         .watch(&root, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
     Ok(debouncer)
+}
+
+fn delivery(res: DebounceEventResult) -> (bool, Vec<DebouncedEvent>) {
+    let Ok(mut events) = res else { return (true, vec![]) };
+    // A rescan flag means events were lost. A rename may now refer to a
+    // replacement at the same path, so never replay part of that history.
+    if events.iter().any(|e| e.need_rescan()) {
+        return (true, vec![]);
+    }
+    events.retain(|e| !matches!(e.kind, EventKind::Access(_)));
+    (false, events)
+}
+
+#[test]
+fn rescan_never_replays_a_rename_from_an_incomplete_delivery() {
+    use notify_debouncer_full::notify::{Event, event::Flag};
+    use std::time::Instant;
+    let pair = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+        .add_path("before".into())
+        .add_path("after".into());
+    let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+    let (scan, events) = delivery(Ok(vec![
+        DebouncedEvent::new(lost, Instant::now()),
+        DebouncedEvent::new(pair, Instant::now()),
+    ]));
+    assert!(scan && events.is_empty());
+}
+
+#[test]
+fn edited_renames_survive_root_fallback() {
+    use crate::db;
+    use notify_debouncer_full::notify::Event;
+    use std::{fs, sync::Mutex, time::Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let conn = db::open_memory();
+    conn.execute("INSERT INTO roots(path) VALUES(?)", [path.to_string_lossy()])
+        .unwrap();
+    let root = db::root(&conn, conn.last_insert_rowid()).unwrap();
+    let db = Mutex::new(conn);
+    let scan = || scan::scan_root(&db, root.id, path, |_, _, _| {}).unwrap();
+    for name in ["a.txt", "b.txt"] {
+        fs::write(path.join(name), "before").unwrap();
+    }
+    assert_eq!(scan(), Some(2));
+    let assets = db::assets(&db.lock().unwrap(), None).unwrap();
+    let mut events = vec![];
+    for a in &assets {
+        let conn = db.lock().unwrap();
+        db::add_tag(&conn, &[a.id], "keep").unwrap();
+        db::set_rating(&conn, &[a.id], 5).unwrap();
+        let group = db::create_collection(&conn, &a.name, None).unwrap();
+        db::set_in_collection(&conn, group, &[a.id], true).unwrap();
+        let from = path.join(&a.name);
+        let to = path.join(format!("new-{}", a.name));
+        fs::rename(&from, &to).unwrap();
+        fs::write(&to, "edited after moving").unwrap();
+        let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path(from)
+            .add_path(to);
+        events.push(DebouncedEvent::new(event, Instant::now()));
+    }
+    let root_event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path.into());
+    events.insert(1, DebouncedEvent::new(root_event, Instant::now()));
+    let mut touched = vec![];
+    let dirs = apply_events(&db, &root, events, &mut touched, &Default::default(), |_, _| {}).unwrap();
+    assert!(dirs.is_none());
+    assert_eq!(scan(), Some(2));
+    let conn = db.lock().unwrap();
+    let current = db::assets(&conn, None).unwrap();
+    let groups = db::collections(&conn).unwrap();
+    for a in assets {
+        let row = current.iter().find(|b| b.name == format!("new-{}", a.name)).unwrap();
+        assert_eq!(row.id, a.id);
+        assert_eq!(row.tags, ["keep"]);
+        assert_eq!(row.rating, 5);
+        assert!(groups.iter().any(|g| g.name == a.name && g.asset_ids == [a.id]));
+        assert!(touched.contains(&a.id));
+    }
+}
+
+#[test]
+fn nested_events_are_walked_once_without_merging_similar_names() {
+    let mut dirs = vec![];
+    for dir in ["a/b/c", "ab", "a/b", "a", "a/b", "ab/c"] {
+        dirty_directory(&mut dirs, dir.into());
+    }
+    assert_eq!(dirs, [PathBuf::from("ab"), PathBuf::from("a")]);
 }

@@ -175,9 +175,16 @@ In the test WebView set `localStorage.setItem("mimikit.perf", "1")` and reload. 
 
 ### Before and after report
 
+For the two-stage library load, use the [saved-page checks and Windows results](cached-startup/README.md).
+For opt-in Resume, follow the [workspace, keyboard and view cache checks](session-restore/README.md).
+For thumbnail reuse, see the [mixed preview fixture and Windows timings](preview-cache/README.md).
+For storage controls, see the [cleanup walkthrough, recovery tests and Windows evidence](storage-controls/README.md).
+
 Record revisions, OS, storage, build flags and fixture scale. For each metric give median and nearest-rank p95 (slowest of ten), plus the raw samples. Separate migration and empty-cache launches from warm reopens. Alternate build order on one machine. Include peak memory, disk use, response bytes, changed rows, lock waits, time to usable grid and time until reconciliation finishes. Mark unmeasured fields explicitly. Exercise manual updates with and without a scan. Keep only generated data, event names, counts and durations. Exclude personal files, paths, profiles and backups.
 
 ### Background scans and watcher events
+
+See [incremental refresh](incremental-scan/README.md) for the mode checks, database write benchmark and watcher backlog tests.
 
 Use a disposable profile with [local timings](#local-app-timings). The native log separates `watch.start` (recursive watcher registration) from `scan` (traversal, reconciliation and metadata). Time the entire group from the first import request to the final scan completion as well. Summing individual durations overcounts overlapping work.
 

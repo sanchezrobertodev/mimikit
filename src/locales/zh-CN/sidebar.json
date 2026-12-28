@@ -1,4 +1,13 @@
 {
+  "savedLibrary": "已保存的资源库",
+  "loadingLibrary": "正在加载完整资源库…",
+  "availability": {
+    "saved": "已保存 · 手动刷新",
+    "pending": "正在检查…",
+    "online": "在线",
+    "offline": "离线",
+    "incomplete": "扫描未完成"
+  },
   "review": "检查所选项",
   "working": "处理中…",
   "confirmCleanup": "忘记 {{n}} 项",

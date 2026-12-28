@@ -15,10 +15,14 @@ mod meaning;
 mod packs;
 #[cfg(test)]
 mod performance;
+mod preview_cache;
 mod projects;
 mod receipts;
+mod refresh;
 mod rights;
 mod scan;
+mod startup;
+mod storage;
 mod tagging;
 mod thumbs;
 mod timings;
@@ -35,6 +39,7 @@ use serde::Serialize;
 use tauri::{AppHandle, Emitter, Manager, State};
 use tauri_plugin_opener::OpenerExt;
 
+use background::Availability;
 use db::{Asset, Collection, Root};
 use scan::recovery::maintenance;
 
@@ -43,9 +48,11 @@ pub struct AppState {
     duplicates: dupes::Cache,
     copies: receipts::Jobs,
     pub(crate) thumbs_dir: PathBuf,
+    storage: storage::Storage,
     previews_dir: PathBuf,
     drag_icon: PathBuf,
     thumb_permits: tokio::sync::Semaphore,
+    preview_generation: std::sync::RwLock<u64>,
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
     background: Mutex<background::Queue>,
@@ -96,6 +103,7 @@ struct ScanProgress {
     root_id: i64,
     count: usize,
     done: bool,
+    status: Availability,
     /// The root folder couldn't be read (an unplugged drive, a renamed folder), so its assets were kept as they were.
     missing: bool,
 }
@@ -134,24 +142,25 @@ fn run_scan(
 ) {
     let timer = timings::start();
     let state = app.state::<AppState>();
-    let progress = |count, done, missing| {
+    let progress = |count, done, status| {
         let _ = app.emit(
             "scan-progress",
             ScanProgress {
                 root_id: root.id,
                 count,
                 done,
-                missing,
+                status,
+                missing: status == Availability::Offline,
             },
         );
     };
     // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
     let path = Path::new(&root.path);
-    progress(0, false, false);
+    progress(0, false, Availability::Pending);
     let result = scan::scan_checked(&state.db, root.id, path, stop, |conn, n, touched| {
         emit_delta(app, conn, touched);
         changed.extend_from_slice(touched);
-        progress(n, false, false);
+        progress(n, false, Availability::Pending);
     });
     let verified = matches!(result, Ok((Some(_), true))) && identity == maintenance::identity(path);
     {
@@ -168,17 +177,12 @@ fn run_scan(
     });
     timer.finish("scan", scanned.unwrap_or(0));
     let mut queue = state.background.lock().unwrap();
-    let missing = if stop.load(Ordering::Acquire) {
-        queue.offline.contains(&root.id)
-    } else if scanned.is_none() {
-        queue.offline.insert(root.id);
-        true
-    } else {
-        queue.offline.remove(&root.id);
-        false
-    };
+    let status = queue.record(
+        root.id,
+        Availability::completed(scanned, verified, stop.load(Ordering::Acquire)),
+    );
     drop(queue);
-    progress(scanned.unwrap_or(0), true, missing);
+    progress(scanned.unwrap_or(0), true, status);
 }
 
 // Register before walking so a change during the scan is queued for replay.
@@ -187,7 +191,9 @@ fn activate_root(app: &AppHandle, root: &Root) {
         Ok(w) => {
             let state = app.state::<AppState>();
             let conn = state.db.lock().unwrap();
-            if db::root(&conn, root.id).is_ok_and(|r| r.path == root.path) {
+            if db::root(&conn, root.id).is_ok_and(|r| r.path == root.path)
+                && state.background.lock().unwrap().mode != refresh::Mode::Manual
+            {
                 state.watchers.lock().unwrap().insert(root.id, w);
             }
         }
@@ -232,16 +238,27 @@ fn ignore_folders(names: &[String], data_dir: &Path) {
     kind::set_extra_ignored(&[names, own.as_slice()].concat());
 }
 
+#[derive(Serialize)]
+struct ListedRoot {
+    #[serde(flatten)]
+    root: Root,
+    status: Availability,
+}
+
 #[tauri::command(async)]
-fn list_roots(state: State<'_, AppState>) -> Result<Vec<Root>, String> {
-    let mut roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
+fn list_roots(state: State<'_, AppState>) -> Result<Vec<ListedRoot>, String> {
+    let roots = timings::query(&state.db, "roots.read", db::roots).map_err(err)?;
     // Don't probe every mount before returning the saved library. Workers
     // remember completions that arrived before the WebView began listening.
     let queue = state.background.lock().unwrap();
-    for r in &mut roots {
-        r.missing = queue.offline.contains(&r.id);
-    }
-    Ok(roots)
+    Ok(roots
+        .into_iter()
+        .map(|mut root| {
+            let status = queue.status(root.id);
+            root.missing = status == Availability::Offline;
+            ListedRoot { root, status }
+        })
+        .collect())
 }
 
 /// Checks `path` can be a library folder and returns it tidied. `except` is the root being relinked, which may overlap
@@ -256,6 +273,9 @@ fn root_path(state: &AppState, path: &str, except: Option<i64>) -> Result<String
         [&state.data_dir, state.thumbs_dir.parent().unwrap_or(&state.thumbs_dir)],
     )?;
     distinct_root(&state.db.lock().unwrap(), path, except)?;
+    if state.storage.excludes(dir) {
+        return Err("Choose a folder outside Mimikit's cache.".into());
+    }
     let path = path.trim_end_matches(['/', '\\']).to_string();
     Ok(if path.ends_with(':') { format!("{path}\\") } else { path })
 }
@@ -423,58 +443,9 @@ fn list_assets(state: State<'_, AppState>) -> Result<AssetList, String> {
     .map_err(err)
 }
 
-/// Cached thumbnail path, generated on first request. None for kinds the backend can't draw (the UI uses an icon,
-/// or renders and saves one itself for 3D models). An image shown this way gets analysed from its thumbnail too.
-#[tauri::command]
-async fn thumbnail(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<Option<String>, String> {
-    let worker = app.clone();
-    let (a, out, cached) = tauri::async_runtime::spawn_blocking(move || {
-        let state = worker.state::<AppState>();
-        let a = asset(&state, id)?;
-        let out = state
-            .thumbs_dir
-            .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-        let cached = out.exists();
-        Ok::<_, String>((a, out, cached))
-    })
-    .await
-    .map_err(err)??;
-    if !cached {
-        if !kind::drawable(&a.ext) {
-            return Ok(None);
-        }
-        let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-        let (path, ext, out) = (a.path.clone(), a.ext.clone(), out.clone());
-        tauri::async_runtime::spawn_blocking(move || thumbs::thumbnail(Path::new(&path), &ext, &out))
-            .await
-            .map_err(err)??;
-    }
-    analysis::viewed(&app, &a);
-    Ok(Some(out.display().to_string()))
-}
-
-/// Stores a thumbnail the frontend rendered from the file version `size`/`mtime`; refused if the file changed since.
-#[tauri::command(async)]
-fn save_thumbnail(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<String, String> {
-    let a = asset(&state, id)?;
-    let out = state
-        .thumbs_dir
-        .join(thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?);
-    thumbs::save_png(&png, &out)?;
-    Ok(out.display().to_string())
-}
-
-/// Stores a font's sample line the frontend drew from the file version `size`/`mtime`, for Suggest tags to send.
-#[tauri::command(async)]
-fn save_font_sample(state: State<'_, AppState>, id: i64, size: i64, mtime: i64, png: Vec<u8>) -> Result<(), String> {
-    let a = asset(&state, id)?;
-    thumbs::rendered_name(&a.path, (a.size, a.cache_stamp), (size, mtime))?;
-    thumbs::save_png(&png, &state.thumbs_dir.join(thumbs::sample_name(&a.path, size, mtime)))
-}
-
 /// Full-size PNG for image formats the webview can't display (TGA, PSD, TIFF, Aseprite), and of a .blend's preview.
 #[tauri::command]
-async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> {
+async fn preview(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<String, String> {
     let a = asset(&state, id)?;
     if !kind::drawable(&a.ext) {
         return Err("No preview for this file type".into());
@@ -482,13 +453,17 @@ async fn preview(state: State<'_, AppState>, id: i64) -> Result<String, String> 
     let out = state
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp));
-    if out.exists() {
-        return Ok(out.display().to_string());
-    }
+    let generation = *state.preview_generation.read().unwrap();
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-    let made = tauri::async_runtime::spawn_blocking(move || thumbs::preview(Path::new(&a.path), &a.ext, &out))
-        .await
-        .map_err(err)??;
+    let made = tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = preview_cache::check_generation(&state, generation)?;
+        let made = thumbs::preview(Path::new(&a.path), &a.ext, &out)?;
+        state.storage.protect(&made);
+        Ok::<_, String>(made)
+    })
+    .await
+    .map_err(err)??;
     Ok(made.display().to_string())
 }
 
@@ -502,7 +477,7 @@ struct AsepriteFrames {
 
 /// The frames of an Aseprite file, for Animate.
 #[tauri::command]
-async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
+async fn aseprite_frames(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<AsepriteFrames, String> {
     let a = asset(&state, id)?;
     if !matches!(a.ext.as_str(), "ase" | "aseprite") {
         return Err("Not an Aseprite file".into());
@@ -511,14 +486,21 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("strip.png");
+    let generation = *state.preview_generation.read().unwrap();
     let _permit = state.thumb_permits.acquire().await.map_err(err)?;
     tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = preview_cache::check_generation(&state, generation)?;
         let bytes = std::fs::read(&a.path).map_err(err)?;
         let durations = aseprite::durations(&bytes);
         let strip = match durations.len() {
             0 => return Err("Not an Aseprite file".into()),
             1 => None,
-            _ => Some(thumbs::aseprite_strip(&bytes, &out)?.display().to_string()),
+            _ => {
+                let strip = thumbs::aseprite_strip(&bytes, &out)?;
+                state.storage.protect(&strip);
+                Some(strip.display().to_string())
+            }
         };
         Ok(AsepriteFrames { durations, strip })
     })
@@ -528,7 +510,7 @@ async fn aseprite_frames(state: State<'_, AppState>, id: i64) -> Result<Aseprite
 
 /// A WAV copy of a sound the webview can't play (AIFF), converted on first request and cached with the previews.
 #[tauri::command]
-async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, String> {
+async fn playable_audio(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<String, String> {
     let a = asset(&state, id)?;
     if !kind::needs_wav(&a.ext) {
         return Err("No preview for this file type".into());
@@ -537,14 +519,18 @@ async fn playable_audio(state: State<'_, AppState>, id: i64) -> Result<String, S
         .previews_dir
         .join(thumbs::cache_name(&a.path, a.size, a.cache_stamp))
         .with_extension("wav");
-    if !out.exists() {
-        let _permit = state.thumb_permits.acquire().await.map_err(err)?;
-        let to = out.clone();
-        tauri::async_runtime::spawn_blocking(move || audio::to_wav(Path::new(&a.path), &a.ext, &to))
-            .await
-            .map_err(err)??;
-    }
-    Ok(out.display().to_string())
+    let _permit = state.thumb_permits.acquire().await.map_err(err)?;
+    tauri::async_runtime::spawn_blocking(move || {
+        let state = app.state::<AppState>();
+        let _guard = state.preview_generation.read().unwrap();
+        if !out.exists() {
+            audio::to_wav(Path::new(&a.path), &a.ext, &out)?;
+        }
+        state.storage.protect(&out);
+        Ok(out.display().to_string())
+    })
+    .await
+    .map_err(err)?
 }
 
 #[derive(Serialize)]
@@ -1229,19 +1215,39 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(err)
 }
 
-#[tauri::command]
+// A saved row is not proof that the source is still present. Check on a worker
+// after releasing the database lock, including while a volume is being scanned.
+fn checked_source(a: Asset) -> Result<String, String> {
+    if !scan::matches_stamp(Path::new(&a.path), a.size, a.mtime) {
+        return Err("The source is unavailable or has changed. Reconnect the folder and rescan.".into());
+    }
+    Ok(a.path)
+}
+
+#[tauri::command(async)]
+fn drag_sources(state: State<'_, AppState>, ids: Vec<i64>) -> Result<Vec<String>, String> {
+    let files = with_db(&state, |c| db::assets(c, Some(&ids)))?;
+    let mut by_id: HashMap<_, _> = files.into_iter().map(|a| (a.id, a)).collect();
+    ids.into_iter()
+        .map(|id| checked_source(by_id.remove(&id).ok_or("Asset no longer available")?))
+        .collect()
+}
+
+#[tauri::command(async)]
 fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
-    app.opener().reveal_item_in_dir(asset(&state, id)?.path).map_err(err)
+    app.opener()
+        .reveal_item_in_dir(checked_source(asset(&state, id)?)?)
+        .map_err(err)
 }
 
 /// Opens in the default app. Refused for unknown file types, which could be programs or scripts.
-#[tauri::command]
+#[tauri::command(async)]
 fn open_default(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let a = asset(&state, id)?;
     if a.kind == "other" {
         return Err("Mimikit only opens known asset types. Use Show in folder instead.".into());
     }
-    app.opener().open_path(a.path, None::<&str>).map_err(err)
+    app.opener().open_path(checked_source(a)?, None::<&str>).map_err(err)
 }
 
 /// Whether this install can update itself from the feed: Windows x64, macOS (one universal build) and the Linux
@@ -1276,52 +1282,6 @@ fn set_ignored_folders(state: State<'_, AppState>, names: Vec<String>) -> Result
     let names = db::set_ignored_folders(&conn, &names)?;
     ignore_folders(&names, &state.data_dir);
     Ok(names)
-}
-
-/// Total size of the files directly in `dirs`.
-fn files_size(dirs: &[PathBuf]) -> u64 {
-    dirs.iter()
-        .filter_map(|d| std::fs::read_dir(d).ok())
-        .flatten()
-        .filter_map(|e| e.ok()?.metadata().ok())
-        .filter(|m| m.is_file())
-        .map(|m| m.len())
-        .sum()
-}
-
-/// Deletes the files directly in `dirs`, keeping the folders and anything inside subfolders.
-fn delete_files(dirs: &[PathBuf]) -> std::io::Result<()> {
-    for d in dirs {
-        for e in std::fs::read_dir(d)? {
-            let e = e?;
-            if e.file_type()?.is_file() {
-                match std::fs::remove_file(e.path()) {
-                    Err(err) if err.kind() != std::io::ErrorKind::NotFound => return Err(err),
-                    _ => {}
-                }
-            }
-        }
-    }
-    Ok(())
-}
-
-/// Bytes used by the app's own thumbnail and preview caches.
-#[tauri::command]
-async fn cache_size(state: State<'_, AppState>) -> Result<u64, String> {
-    let dirs = [state.thumbs_dir.clone(), state.previews_dir.clone()];
-    tauri::async_runtime::spawn_blocking(move || files_size(&dirs))
-        .await
-        .map_err(err)
-}
-
-/// Empties the app's own thumbnail and preview caches; they are rebuilt on demand. Never touches asset files.
-#[tauri::command]
-async fn clear_thumbnail_cache(state: State<'_, AppState>) -> Result<(), String> {
-    let dirs = [state.thumbs_dir.clone(), state.previews_dir.clone()];
-    tauri::async_runtime::spawn_blocking(move || delete_files(&dirs))
-        .await
-        .map_err(err)?
-        .map_err(|e| format!("Couldn't clear the thumbnail cache: {e}"))
 }
 
 /// Saves a copy of the library (tags, ratings, notes, collections, sprite grids, settings) into `dest`. Returns its path.
@@ -1424,7 +1384,7 @@ pub fn run() {
             if !drag_icon.exists() {
                 image::RgbaImage::from_pixel(48, 48, image::Rgba([34, 197, 94, 255])).save(&drag_icon)?;
             }
-            app.asset_protocol_scope().allow_directory(&cache, true)?;
+            app.asset_protocol_scope().allow_file(&drag_icon)?;
 
             let db_path = data.join("asset-den.db");
             let restored = match backup::apply_pending(&db_path, &data.join("restore.db"), &backups) {
@@ -1432,17 +1392,28 @@ pub fn run() {
                 r => Some(r.map(|_| ())),
             };
             let mut conn = db::open_library(&db_path, Some(&backups)).map_err(std::io::Error::other)?;
+            if matches!(restored, Some(Ok(()))) {
+                startup::invalidate_workspace(&conn)?;
+            }
             dupes::journal::recover(&mut conn, matches!(restored, Some(Ok(()))))?;
             db::reclassify(&conn)?;
             meaning::open(&conn, &data, matches!(restored, Some(Ok(()))))?;
             let roots = db::roots(&conn)?;
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
+            let mode = refresh::Mode::load(&conn)?;
+            let storage = storage::Storage::open(cache, &data, &conn).map_err(std::io::Error::other)?;
+            let thumbs_dir = storage.base.join("thumbs");
+            let previews_dir = storage.base.join("previews");
+            app.asset_protocol_scope().allow_directory(&thumbs_dir, true)?;
+            app.asset_protocol_scope().allow_directory(&previews_dir, true)?;
             app.manage(AppState {
+                storage,
                 db: Mutex::new(conn),
                 copies: receipts::Jobs::default(),
                 thumbs_dir,
                 previews_dir,
+                preview_generation: std::sync::RwLock::new(0),
                 drag_icon,
                 // One decode per core (2 to 8): the frontend only sends what's on screen, so use the CPU for it.
                 thumb_permits: tokio::sync::Semaphore::new(
@@ -1450,7 +1421,7 @@ pub fn run() {
                 ),
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
-                background: Mutex::default(),
+                background: Mutex::new(background::Queue::new(mode)),
                 maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
                 duplicates: dupes::Cache::default(),
@@ -1463,10 +1434,8 @@ pub fn run() {
                     eprintln!("Automatic backup failed: {e}");
                 }
             });
-            // Catch up on anything that changed while the app was closed.
-            for root in roots {
-                background::enqueue(app.handle(), root, false, true, vec![]);
-            }
+            refresh::start(app.handle(), roots, mode);
+            storage::start(app.handle());
             // Batches sent before Mimikit closed are collected now.
             tagging::start(app.handle());
             meaning::resume(app.handle());
@@ -1478,14 +1447,19 @@ pub fn run() {
             add_root,
             remove_root,
             rescan,
+            refresh::refresh_mode,
+            refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,
             check_relink,
             relink_root,
             list_assets,
-            thumbnail,
-            save_thumbnail,
-            save_font_sample,
+            startup::startup_page,
+            startup::workspace_id,
+            drag_sources,
+            preview_cache::thumbnail_lookup,
+            preview_cache::thumbnail,
+            preview_cache::save_thumbnail,
             preview,
             playable_audio,
             aseprite_frames,
@@ -1557,8 +1531,12 @@ pub fn run() {
             app_updates_supported,
             ignored_folders,
             set_ignored_folders,
-            cache_size,
-            clear_thumbnail_cache,
+            storage::storage_report,
+            storage::storage_limit,
+            storage::storage_review,
+            storage::storage_apply,
+            storage::location::relocate_cache,
+            storage::compact_library,
             backup_library,
             backups_folder,
             restore_library,
@@ -1646,7 +1624,15 @@ mod tests {
             ext: "png".into(),
             kind: "image".into(),
             size: 3,
-            mtime: 0,
+            mtime: src
+                .join("hero.png")
+                .metadata()
+                .unwrap()
+                .modified()
+                .unwrap()
+                .duration_since(std::time::UNIX_EPOCH)
+                .unwrap()
+                .as_millis() as i64,
             cache_stamp: 0,
             width: None,
             height: None,
@@ -1693,6 +1679,17 @@ mod tests {
         let result = super::copy::execute(plan, &dest, None, None).unwrap();
         assert_eq!(result.failed.len(), 1);
         assert!(!dest.join("hero (4).png").exists());
+
+        std::fs::write(src.join("hero.png"), "alt").unwrap();
+        std::fs::File::options()
+            .write(true)
+            .open(src.join("hero.png"))
+            .unwrap()
+            .set_modified(std::time::UNIX_EPOCH + std::time::Duration::from_secs(1234567))
+            .unwrap();
+        let stale = super::copy::plan(&files, &[1], &dest, false).unwrap();
+        assert_eq!(super::copy::execute(stale, &dest, None, None).unwrap().failed.len(), 1);
+        std::fs::write(src.join("hero.png"), "changed").unwrap();
 
         let unsafe_path = crate::db::Asset {
             rel_path: "../escape.png".into(),
@@ -1782,23 +1779,6 @@ mod tests {
         let (written, failed) = super::write_aseprite_frames(cut, 3, "cut", false, cut_dir.path()).unwrap();
         assert_eq!((written.len(), failed.len()), (3, 1), "{failed:?}");
         assert!(failed[0].contains("after frame 3 of 4"), "{failed:?}");
-    }
-
-    #[test]
-    fn clearing_the_cache_only_deletes_its_files() {
-        let dir = tempfile::tempdir().unwrap();
-        let (thumbs, previews) = (dir.path().join("thumbs"), dir.path().join("previews"));
-        std::fs::create_dir_all(thumbs.join("sub")).unwrap();
-        std::fs::create_dir_all(&previews).unwrap();
-        std::fs::write(thumbs.join("a.png"), "1234").unwrap();
-        std::fs::write(thumbs.join("sub/keep.png"), "x").unwrap();
-        std::fs::write(previews.join("b.png"), "12").unwrap();
-        std::fs::write(dir.path().join("drag-icon.png"), "x").unwrap();
-        let dirs = [thumbs.clone(), previews.clone()];
-        assert_eq!(super::files_size(&dirs), 6);
-        super::delete_files(&dirs).unwrap();
-        assert_eq!(super::files_size(&dirs), 0);
-        assert!(thumbs.join("sub/keep.png").exists() && dir.path().join("drag-icon.png").exists());
     }
 
     #[test]

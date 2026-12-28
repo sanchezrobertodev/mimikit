@@ -10,7 +10,7 @@ export type Layout = "grid" | "list";
 /** How a type shows on its filter chip and label: icon and name, icon only, or name only. */
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
-export type StartView = "home" | "library";
+export type StartView = "home" | "library" | "resume";
 /** The left sidebar: full, or a rail of section icons. */
 export type SidebarMode = "expanded" | "collapsed";
 /** Claude models the AI features can use, cheapest first (ai.rs `Model` accepts the same ids). */
@@ -85,7 +85,7 @@ export function loadPrefs(): Prefs {
     if (p.theme !== "system" && !THEMES.some((t) => t.id === p.theme)) p.theme = defaults.theme;
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
-    if (!["home", "library"].includes(p.startView)) p.startView = defaults.startView;
+    if (!["home", "library", "resume"].includes(p.startView)) p.startView = defaults.startView;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

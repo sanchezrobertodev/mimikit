@@ -1,4 +1,13 @@
 {
+  "savedLibrary": "保存済みライブラリ",
+  "loadingLibrary": "ライブラリ全体を読み込み中…",
+  "availability": {
+    "saved": "保存済み・手動更新",
+    "pending": "確認中…",
+    "online": "オンライン",
+    "offline": "オフライン",
+    "incomplete": "スキャン未完了"
+  },
   "review": "選択内容を確認",
   "working": "処理中…",
   "confirmCleanup": "{{n}} 件を削除",

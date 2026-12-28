@@ -13,6 +13,8 @@ import type { AiPrefs } from "./lib/prefs";
 import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TagGroup, TagSnapshot, TextPreview } from "./types";
 
+export type RefreshMode = "smart" | "verify" | "manual";
+
 export interface Project {
   id: number;
   path: string;
@@ -97,6 +99,16 @@ export interface DownloadProgress {
 /** The update found by the last check, kept for installing. */
 let pendingUpdate: Update | null = null;
 
+export interface PreviewLookup { path: string | null; relPath?: string; generation: number; seq: number }
+const source = (a: Asset) => ({ id: a.id, size: a.size, stamp: a.cacheStamp ?? a.mtime, path: a.path });
+
+export interface StorageReport {
+  thumbnails: number; previews: number; database: number; backups: number;
+  limit: number; path: string; custom: boolean; previous: boolean; fallback: boolean; compactable: number; reclaimed: number;
+}
+export type CleanupMode = "orphans" | "trim" | "clear";
+export interface StorageReview { count: number; bytes: number; protected: number; token: string }
+
 export const api = {
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
@@ -117,6 +129,13 @@ export const api = {
   updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  workspaceId: () => invoke<string>("workspace_id"),
+  startupPage: async (hints: number[]) => {
+    const page = await timedRequest("startup.page", invoke<{
+      list: AssetSnapshot; counts: Record<number, number>; thumbnails: Record<number, string>;
+    } | null>("startup_page", { hints }));
+    return page && { ...unpackAssets(page.list), counts: page.counts, thumbnails: page.thumbnails };
+  },
   missingCount: () => timedRequest("missing.count", invoke<number>("missing_count")),
   missingPage: (filter: MissingFilter, after: MissingCursor) =>
     timedRequest("missing.request", invoke<MissingPage>("missing_page", { filter, after })),
@@ -142,10 +161,11 @@ export const api = {
     finish?.();
     return list;
   }),
-  thumbnail: (id: number) => invoke<string | null>("thumbnail", { id }),
-  /** Saves a thumbnail rendered from `a` as it was when rendering started; refused if the file has changed since. */
-  saveThumbnail: (a: Asset, png: Uint8Array) =>
-    invoke<string>("save_thumbnail", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
+  thumbnailLookup: (assets: Asset[]) =>
+    invoke<(PreviewLookup | null)[]>("thumbnail_lookup", { sources: assets.map(source) }),
+  thumbnail: (a: Asset, generation: number) => invoke<string>("thumbnail", { source: source(a), generation }),
+  saveThumbnail: (a: Asset, { generation, seq }: PreviewLookup, png: Uint8Array, paths: string[] = []) =>
+    invoke<string>("save_thumbnail", { source: source(a), generation, seq, paths, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
@@ -229,11 +249,16 @@ export const api = {
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */
   ignoredFolders: () => invoke<string[]>("ignored_folders"),
+  refreshMode: () => invoke<RefreshMode>("refresh_mode"),
+  setRefreshMode: (mode: RefreshMode) => invoke<void>("set_refresh_mode", { mode }),
   /** Saves the list and returns it cleaned; takes effect on the next rescan. */
   setIgnoredFolders: (names: string[]) => invoke<string[]>("set_ignored_folders", { names }),
-  /** Bytes used by the app's own thumbnail and preview caches. */
-  cacheSize: () => invoke<number>("cache_size"),
-  clearThumbnailCache: () => invoke<void>("clear_thumbnail_cache"),
+  storageReport: () => invoke<StorageReport>("storage_report"),
+  storageLimit: (limit: number) => invoke<StorageReport>("storage_limit", { limit }),
+  storageReview: (mode: CleanupMode) => invoke<StorageReview>("storage_review", { mode }),
+  storageApply: (mode: CleanupMode, token: string) => invoke<StorageReport>("storage_apply", { mode, token }),
+  relocateCache: (parent: string | null) => invoke<void>("relocate_cache", { parent }),
+  compactLibrary: () => invoke<StorageReport>("compact_library"),
   /** Saves a copy of the library (not the asset files) into `dest`; returns the new file's path. */
   backupLibrary: (dest: string) => invoke<string>("backup_library", { dest }),
   /** Folder of the automatic backups and the copies saved before a restore. */
@@ -274,9 +299,6 @@ export const api = {
   aiTagCount: () => invoke<number>("ai_tag_count"),
   /** Removes every tag accepted from a suggestion; returns how many. */
   removeAiTags: () => invoke<number>("remove_ai_tags"),
-  /** Saves the line of text `a` (a font) drew, which Suggest tags sends as its preview. */
-  saveFontSample: (a: Asset, png: Uint8Array) =>
-    invoke<void>("save_font_sample", { id: a.id, size: a.size, mtime: a.cacheStamp ?? a.mtime, png: Array.from(png) }),
   pickFolder: async (title = t("api.importTitle")) => {
     const picked = await open({ directory: true, multiple: false, title });
     return typeof picked === "string" ? picked : null;
@@ -323,7 +345,7 @@ export const api = {
     await relaunch();
   },
   /** Copy-mode drag, so dropping onto a folder never moves the original. */
-  drag: (paths: string[], icon: string) => startDrag({ item: paths, icon, mode: "copy" }),
+  drag: async (ids: number[], icon: string) => startDrag({ item: await invoke<string[]>("drag_sources", { ids }), icon, mode: "copy" }),
 };
 
 /**

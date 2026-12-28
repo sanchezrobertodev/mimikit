@@ -1,12 +1,15 @@
 import clsx from "clsx";
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { useEffect, useRef, useState } from "react";
-import { assetUrl, fileUrl } from "../api";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { assetUrl } from "../api";
 import { holdFont } from "../lib/fonts";
 import { t } from "../lib/i18n";
 import { watchOnScreen } from "../lib/onScreen";
-import { requestThumbnail } from "../lib/thumbs";
+import { modelVersion, requestThumbnail, subscribeModels } from "../lib/thumbs";
 import type { Asset } from "../types";
+
+const stable = () => 0;
+const noop = () => () => {};
 
 /** Sprites this small are pixel art: scale them up crisp instead of blurry. */
 export const isTiny = (a: Asset) => !!a.width && !!a.height && a.width <= 64 && a.height <= 64;
@@ -26,44 +29,61 @@ const sizes: Record<"card" | "row" | "strip", { font: string; ext?: string }> = 
 export function Thumb({
   asset,
   pixelated,
+  saved,
+  visible,
   size = "card",
   className,
 }: {
   asset: Asset;
   pixelated?: boolean;
+  /** Startup supplies a cached path or null. Never read a source in that mode. */
+  saved?: string | null;
+  /** Virtual rows already know their range and can skip another observer and lazy-load cycle. */
+  visible?: boolean;
   size?: keyof typeof sizes;
   className?: string;
 }) {
   const [src, setSrc] = useState<string | null>(null);
   const [family, setFamily] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
-  const [onScreen, setOnScreen] = useState(false);
+  const [observed, setObserved] = useState(false);
+  const onScreen = visible ?? observed;
   const box = useRef<HTMLDivElement>(null);
+  const model = asset.kind === "model" && asset.ext !== "blend" && onScreen;
+  const revision = useSyncExternalStore(model ? subscribeModels : noop, model ? modelVersion : stable);
 
-  useEffect(() => (box.current ? watchOnScreen(box.current, setOnScreen) : undefined), []);
+  useEffect(() => (saved === undefined && visible === undefined && box.current
+    ? watchOnScreen(box.current, setObserved) : undefined), [saved, visible]);
 
   useEffect(() => {
-    setSrc(asset.kind === "image" && asset.ext === "svg" ? assetUrl(asset) : null);
+    setSrc(saved !== undefined ? (saved ? convertFileSrc(saved) : null) :
+      asset.kind === "image" && asset.ext === "svg" ? assetUrl(asset) : null);
     setFamily(null);
     setFailed(false);
-  }, [asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path, saved]);
 
   // Ask only while the card is on screen (or about to be), and withdraw when it leaves: a fast scroll or a long
   // non-virtualized list (collections, duplicates, filmstrip) then costs only the thumbnails you can actually see.
   useEffect(() => {
-    if (!onScreen || (asset.kind === "image" && asset.ext === "svg")) return;
+    if (saved !== undefined || (asset.kind === "image" && asset.ext === "svg")) return;
+    if (!onScreen) {
+      setSrc(null);
+      setFamily(null);
+      return;
+    }
+    setFailed(false);
     let live = true;
     let withdraw = () => {};
     if (asset.kind === "image" || asset.kind === "model" || asset.kind === "video")
-      withdraw = requestThumbnail(asset, (p) => live && (p ? setSrc(convertFileSrc(p)) : setFailed(true)));
+      withdraw = requestThumbnail(asset, (p) => live && (p ? setSrc(convertFileSrc(p) + (model ? "?v=" + revision : "")) : setFailed(true)));
     else if (asset.kind === "font")
-      withdraw = holdFont(asset, fileUrl(asset.path), (f) => (f ? setFamily(f) : setFailed(true)));
+      withdraw = holdFont(asset, assetUrl(asset), (f) => (f ? setFamily(f) : setFailed(true)));
     return () => {
       live = false;
       withdraw();
     };
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [onScreen, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
+  }, [saved, onScreen, revision, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
   const picture = src && !failed;
   return (
@@ -82,7 +102,7 @@ export function Thumb({
           src={src}
           alt=""
           draggable={false}
-          loading="lazy"
+          loading={visible ? "eager" : "lazy"}
           onError={() => setFailed(true)}
           className={clsx("h-full w-full object-contain", (pixelated || isTiny(asset)) && "pixelated")}
         />
