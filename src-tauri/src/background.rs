@@ -334,6 +334,9 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
             crate::with_db(state, |c| c.execute("DELETE FROM visibility_change", [])).map_or(true, |n| n > 0);
         let _ = app.emit("assets-changed", metadata);
     }
+    if !job.stop.load(Ordering::Acquire) && (job.scan || !changed.is_empty()) {
+        crate::archive::jobs::changed(app, id, (!job.scan).then_some(changed.as_slice()), job.explicit);
+    }
     if !changed.is_empty() {
         crate::analysis::changed(app, &changed);
         crate::meaning::changed(app, &changed);

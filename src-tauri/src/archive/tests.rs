@@ -3,7 +3,7 @@ use flate2::{Compression, write::DeflateEncoder};
 use rawzip::ZipArchiveWriter;
 use std::io::{Seek, Write};
 
-fn fixture(files: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
+pub(super) fn fixture(files: &[(&str, &[u8], CompressionMethod)]) -> Vec<u8> {
     let mut zip = ZipArchiveWriter::new(Vec::new());
     for &(name, bytes, method) in files {
         let (mut entry, config) = zip.new_file(name).compression_method(method).start().unwrap();

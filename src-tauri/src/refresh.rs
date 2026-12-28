@@ -55,6 +55,7 @@ pub(crate) fn set_refresh_mode(app: AppHandle, state: State<'_, AppState>, mode:
         roots
     };
     if mode == Mode::Manual {
+        state.archives.manual();
         // Callbacks also check the mode. Drop outside every lock, since a
         // watcher can be waiting for the database while it shuts down.
         let old = std::mem::take(&mut *state.watchers.lock().unwrap());

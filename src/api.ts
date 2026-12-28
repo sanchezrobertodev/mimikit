@@ -15,6 +15,31 @@ import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, Meani
 
 export type RefreshMode = "smart" | "verify" | "manual";
 
+export interface ArchiveHit {
+  assetId: number;
+  rootId: number;
+  revision: string;
+  ordinal: number;
+  container: string;
+  path: string;
+  kind: Asset["kind"];
+}
+
+export interface ArchiveStatus {
+  busy: boolean;
+  paused: boolean;
+  done: number;
+  total: number;
+  failed: number;
+  revision: number;
+  manual: boolean;
+  offline: number;
+  incomplete: boolean;
+}
+
+export type ArchiveCursor = [number, number] | null;
+export type ArchivePage = { hits: ArchiveHit[]; more: boolean; skipped: number };
+
 export interface Project {
   id: number;
   path: string;
@@ -110,6 +135,10 @@ export type CleanupMode = "orphans" | "trim" | "clear";
 export interface StorageReview { count: number; bytes: number; protected: number; token: string }
 
 export const api = {
+  archiveAction: (action: "start" | "cancel" | "retry" | "rebuild") => invoke<void>("archive_action", { action }),
+  archiveStatus: () => invoke<ArchiveStatus>("archive_status"),
+  archiveSearch: (query: string, filter: string, after: ArchiveCursor) =>
+    invoke<ArchivePage>("archive_search", { query, filter, after }),
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
