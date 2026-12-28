@@ -88,6 +88,7 @@ interface State extends Prefs {
   analysis: AnalysisStatus;
   /** Search by meaning: its download and index. */
   meaning: MeaningStatus;
+  meaningReady: boolean;
   /** Suggest tags: batches out with Claude, and the last run whose results are in. */
   tagging: TaggingStatus;
   /** The assets the Suggest tags dialog is open for. */
@@ -461,6 +462,7 @@ export const useStore = create<State>((set, get, store) => {
     similar: null,
     meaningQuery: null,
     looks: new Map(),
+    meaningReady: false,
     shown: null,
     colSel: null,
     colNaming: null,
@@ -513,9 +515,12 @@ export const useStore = create<State>((set, get, store) => {
             looksAsked = new Map();
             if (get().meaning.on) for (const p of wantedLooks()) askLook(p).catch(() => {});
           }, 2000);
-        set({ meaning });
+        set({ meaning, meaningReady: true });
       });
-      api.meaningStatus().then((meaning) => set({ meaning }), get().setError);
+      api.meaningStatus().then(
+        (meaning) => { if (!get().meaningReady) set({ meaning, meaningReady: true }); },
+        (error) => { set({ meaningReady: true }); get().setError(error); },
+      );
       await api.onMeaningPreview((p) => {
         // The backend's version of the file wins, in case the list here hasn't caught up; the drawing only reads these fields.
         const a = { ...get().assets.find((x) => x.id === p.id), ...p } as Asset;

@@ -1,4 +1,4 @@
-import { KIND_NAMES, noFilters, type Filters } from "./filter.ts";
+import { KIND_NAMES, noFilters, parseQuery, type Filters, type Looks } from "./filter.ts";
 import { pathTo, treeFor } from "./folders.ts";
 import type { Prefs } from "./prefs";
 import type { Asset, Collection, FolderFilter, Kind, Root, ViewName } from "../types";
@@ -102,6 +102,16 @@ export function readWorkspace(library: string, assets: Asset[], roots: Root[], c
   } catch {
     return null;
   }
+}
+
+// Only the current view's phrases can delay the cursor. Other sidebar counts load independently.
+export function cursorLooks(s: Pick<Browsing, "query" | "view" | "colSel"> & { collections: Collection[] }) {
+  const rule = s.view === "collections" ? s.collections.find((c) => c.id === s.colSel)?.rule : null;
+  return [...parseQuery(s.query).looks, ...parseQuery(rule?.query ?? "").looks];
+}
+
+export function waitingForLooks(phrases: string[], scores: Looks, enabled: boolean | null, failed: boolean) {
+  return enabled !== false && !failed && phrases.some((p) => !scores.has(p));
 }
 
 // Resolve against the final display order, including filters and post-snapshot deltas.

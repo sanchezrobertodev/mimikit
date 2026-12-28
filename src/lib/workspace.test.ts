@@ -3,7 +3,7 @@ import { noFilters, visibleAssets, type Scope } from "./filter.ts";
 import { pathTo, treeFor } from "./folders.ts";
 import { addLocale, setLocale } from "./i18n.ts";
 import { ViewCache } from "./viewCache.ts";
-import { clearWorkspace, readWorkspace, resolveCursor, saveWorkspace } from "./workspace.ts";
+import { clearWorkspace, cursorLooks, readWorkspace, resolveCursor, saveWorkspace, waitingForLooks } from "./workspace.ts";
 import type { Asset } from "../types";
 
 const roots = [{ id: 1, path: "/game", missing: false }];
@@ -18,6 +18,19 @@ const scope: Scope = { view: "library", folder, subfolders: true, query: "tiles"
 const sort = { key: "size" as const, desc: true };
 const state = { ...scope, colSel: null, sort, roots, selected: new Set([7, 23]), activeId: 23 };
 const order = visibleAssets(assets, scope, sort);
+
+const collections = [{ id: 2, name: "Coins", assetIds: [], rule: { query: "looks:gold-coin", filters: {} } }];
+const search = { ...state, query: "looks:treasure", collections };
+assert.deepEqual(cursorLooks(search), ["treasure"]);
+const required = cursorLooks({ ...search, view: "collections", colSel: 2 });
+assert.deepEqual(required, ["treasure", "gold coin"]);
+const scores = new Map([["treasure", new Map([[23, 1]])]]);
+assert.ok(waitingForLooks(required, scores, null, false));
+assert.ok(waitingForLooks(required, scores, true, false));
+assert.equal(waitingForLooks(required, scores, false, false), false);
+assert.equal(waitingForLooks(required, scores, true, true), false);
+scores.set("gold coin", new Map());
+assert.equal(waitingForLooks(required, scores, true, false), false);
 
 let value = "";
 Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {

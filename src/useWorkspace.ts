@@ -2,7 +2,7 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { focusAssets } from "./components/ui";
 import { parseQuery, rulesWantColors } from "./lib/filter";
 import { pathTo, treeFor } from "./lib/folders";
-import { resolveCursor, saveWorkspace } from "./lib/workspace";
+import { cursorLooks, resolveCursor, saveWorkspace, waitingForLooks } from "./lib/workspace";
 import { useStore } from "./store";
 import type { Asset, FolderFilter } from "./types";
 
@@ -21,8 +21,28 @@ function visibleAnchor() {
 export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Asset[]) {
   const restoredFolder = useRef<FolderFilter | null>(null);
   const [triedColors, setTriedColors] = useState(false);
+  const [failedLooks, setFailedLooks] = useState(false);
+  const phrases = s.resume ? cursorLooks(s) : [];
+  const enabled = s.meaningReady ? s.meaning.on && s.meaning.installed : null;
+  const waiting = waitingForLooks(phrases, s.looks, enabled, failedLooks);
+  const request = waiting && enabled ? JSON.stringify(phrases) : null;
+  useEffect(() => {
+    if (!request) return;
+    let live = true;
+    // Shares in-flight scores with the window. On failure use the rows available.
+    void s.resolveLooks("resume", JSON.parse(request)).catch(() => { if (live) setFailedLooks(true); });
+    return () => {
+      live = false;
+      void s.resolveLooks("resume", []);
+    };
+  }, [request, s.resolveLooks]);
   useLayoutEffect(() => {
     if (!s.resume || s.opening) return;
+    if (s.activeId !== null) {
+      useStore.setState({ resume: null });
+      return;
+    }
+    if (waiting) return;
     // A color search has no matches until the first palette read finishes.
     if (!s.palettes && !triedColors && (s.filters.color || parseQuery(s.query).colors.length ||
       (s.view === "collections" && rulesWantColors(s.collections.filter((c) => c.id === s.colSel))))) {
@@ -33,7 +53,7 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
     const { selected, activeId, scroll } = resolveCursor(s.resume, order);
     useStore.setState({ resume: null, selected, activeId, resumeScroll: scroll });
     if (document.activeElement === document.body && document.querySelector("[data-assets]")) focusAssets();
-  }, [s.resume, s.opening, s.palettes, triedColors, order]);
+  }, [s.resume, s.opening, s.activeId, waiting, s.palettes, triedColors, order]);
 
   useEffect(() => {
     // The first background scan can remove the last row of a saved subfolder.
