@@ -204,20 +204,7 @@ fn apply_events(
 pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, String> {
     let handler_root = root.clone();
     let mut debouncer = new_debouncer(Duration::from_millis(400), None, move |res: DebounceEventResult| {
-        let (rescan, events) = match res {
-            Ok(mut events) => {
-                let scan = events.iter().any(|e| e.need_rescan());
-                events.retain(|e| {
-                    if scan {
-                        paired_rename(e)
-                    } else {
-                        !matches!(e.kind, EventKind::Access(_))
-                    }
-                });
-                (scan, events)
-            }
-            Err(_) => (true, vec![]),
-        };
+        let (rescan, events) = delivery(res);
         if !rescan && events.is_empty() {
             return;
         }
@@ -237,10 +224,30 @@ pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, Str
     Ok(debouncer)
 }
 
-pub(crate) fn paired_rename(event: &DebouncedEvent) -> bool {
-    !event.need_rescan()
-        && matches!(event.kind, EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
-        && event.paths.len() == 2
+fn delivery(res: DebounceEventResult) -> (bool, Vec<DebouncedEvent>) {
+    let Ok(mut events) = res else { return (true, vec![]) };
+    // A rescan flag means events were lost. A rename may now refer to a
+    // replacement at the same path, so never replay part of that history.
+    if events.iter().any(|e| e.need_rescan()) {
+        return (true, vec![]);
+    }
+    events.retain(|e| !matches!(e.kind, EventKind::Access(_)));
+    (false, events)
+}
+
+#[test]
+fn rescan_never_replays_a_rename_from_an_incomplete_delivery() {
+    use notify_debouncer_full::notify::{Event, event::Flag};
+    use std::time::Instant;
+    let pair = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+        .add_path("before".into())
+        .add_path("after".into());
+    let lost = Event::new(EventKind::Other).set_flag(Flag::Rescan);
+    let (scan, events) = delivery(Ok(vec![
+        DebouncedEvent::new(lost, Instant::now()),
+        DebouncedEvent::new(pair, Instant::now()),
+    ]));
+    assert!(scan && events.is_empty());
 }
 
 #[test]
