@@ -1,5 +1,6 @@
 import clsx from "clsx";
-import { CircleAlert, LoaderCircle, ScanSearch, Search, Sparkles } from "lucide-react";
+import { CircleAlert, FileArchive, LoaderCircle, ScanSearch, Search, Sparkles } from "lucide-react";
+import { ArchiveSearch } from "./ArchiveSearch";
 import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { api, errorText } from "../api";
 import { openUpdates, useAppUpdate } from "../appUpdate";
@@ -45,6 +46,7 @@ export function Palette({ shown }: { shown?: Asset[] }) {
     setupWords = null;
   }, []);
   const [pi, setPi] = useState(0);
+  const [inside, setInside] = useState(false);
   const input = useRef<HTMLInputElement>(null);
   const listRef = useRef<HTMLDivElement>(null);
   const dialog = useRef<HTMLDivElement>(null);
@@ -127,6 +129,7 @@ export function Palette({ shown }: { shown?: Asset[] }) {
 
   const sections = useMemo(() => {
     const out: { title: string; items: Item[] }[] = [];
+    if (inside) return out;
     const parsed = parseQuery(q, s.tagGroups);
     const hasQuery = q.trim().length > 0;
     const close = { palette: false };
@@ -297,7 +300,7 @@ export function Palette({ shown }: { shown?: Asset[] }) {
     return out;
     // Only what it reads: the whole store changes on every scan tick, and this searches every asset.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [q, s.assets, s.notes, s.palettes, s.looks, s.filters, s.kinds, s.view, s.collections, s.colSel, s.dups, s.roots, hasKey, asking, asked, shown, meaningReady, seeking, s.ai.on, s.tagGroups]);
+  }, [inside, q, s.assets, s.notes, s.palettes, s.looks, s.filters, s.kinds, s.view, s.collections, s.colSel, s.dups, s.roots, hasKey, asking, asked, shown, meaningReady, seeking, s.ai.on, s.tagGroups]);
 
   const flat = sections.flatMap((sec) => sec.items);
   const run = (item?: Item) => {
@@ -328,6 +331,17 @@ export function Palette({ shown }: { shown?: Asset[] }) {
         onKeyDownCapture={(e) => trapTab(e, dialog.current)}
         className="flex h-max max-h-[76vh] w-[min(700px,90%)] flex-col overflow-hidden rounded-2xl border border-line-x bg-field shadow-[0_40px_100px_-20px_rgba(0,0,0,.7)]"
       >
+        {inside ? (
+          <ArchiveSearch initial={q} back={() => {
+            setInside(false);
+            requestAnimationFrame(() => input.current?.focus());
+          }} select={(id) => {
+            ran.current = true;
+            s.clearFilters();
+            s.go("library", { folder: null });
+            s.select(id);
+          }} />
+        ) : <>
         <div className="flex h-[58px] flex-none items-center gap-3 border-b border-line-strong px-[18px]">
           <Search aria-hidden className="size-4 flex-none text-muted" />
           <input
@@ -364,8 +378,12 @@ export function Palette({ shown }: { shown?: Asset[] }) {
             aria-controls="palette-results"
             aria-activedescendant={flat[pi] ? `pal-${pi}` : undefined}
             placeholder={t("palette.placeholder")}
-            className="flex-1 border-0 bg-transparent text-base text-fg outline-none"
+            className="min-w-0 flex-1 border-0 bg-transparent text-base text-fg outline-none"
           />
+          <button type="button" disabled={asking || seeking} onClick={() => setInside(true)}
+            className="flex shrink-0 items-center gap-1.5 rounded-lg border border-line-strong px-2 py-1 text-xs font-medium text-fg-2 hover:bg-active">
+            <FileArchive aria-hidden className="size-3.5" /> {t("palette.zip.title")}
+          </button>
           <Kbd>{shortcut("close").keys}</Kbd>
         </div>
         <div role="status" className="flex items-center gap-2 border-b border-line px-[18px] py-2 text-xs empty:hidden">
@@ -464,6 +482,7 @@ export function Palette({ shown }: { shown?: Asset[] }) {
           <span>{t("palette.keys.select", { keys: shortcut("run").keys })}</span>
           <span className="ml-auto">{t("palette.keys.close", { keys: shortcut("close").keys })}</span>
         </div>
+        </>}
       </div>
     </div>
   );

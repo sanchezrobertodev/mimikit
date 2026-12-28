@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "Inside ZIPs",
+    "back": "Back to library search",
+    "close": "Close search",
+    "find": "File name or folder",
+    "types": "All types",
+    "error": "Couldn’t search the ZIP index.",
+    "busy": "Indexing ZIPs · {{done}} of {{total}} · Partial results",
+    "partial": "Index incomplete. Some results may be missing.",
+    "saved": "Manual refresh. Showing saved results.",
+    "hint": "Select a match to locate its ZIP in the library.",
+    "offline": "Offline folders omitted · {{n}}",
+    "skipped": "Unsupported entries skipped · {{n}}",
+    "cancel": "Cancel",
+    "retry": "Retry",
+    "rebuild": "Rebuild index",
+    "empty": "No matching files in indexed ZIPs.",
+    "prev": "Previous",
+    "next": "Next"
+  },
   "tokens": {
     "tag": "{{token}}tag",
     "folder": "{{token}}folder",

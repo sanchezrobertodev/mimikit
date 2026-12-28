@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "Dans les ZIP",
+    "back": "Retour à la recherche dans la bibliothèque",
+    "close": "Fermer la recherche",
+    "find": "Nom de fichier ou dossier",
+    "types": "Tous les types",
+    "error": "Impossible de consulter l’index des ZIP.",
+    "busy": "Indexation des ZIP · {{done}} sur {{total}} · Résultats partiels",
+    "partial": "Index incomplet. Des résultats peuvent manquer.",
+    "saved": "Actualisation manuelle. Résultats enregistrés.",
+    "hint": "Sélectionnez un résultat pour retrouver son ZIP dans la bibliothèque.",
+    "offline": "Dossiers hors ligne ignorés · {{n}}",
+    "skipped": "Entrées non prises en charge ignorées · {{n}}",
+    "cancel": "Annuler",
+    "retry": "Réessayer",
+    "rebuild": "Reconstruire l’index",
+    "empty": "Aucun fichier correspondant dans les ZIP indexés.",
+    "prev": "Précédent",
+    "next": "Suivant"
+  },
   "tokens": {
     "tag": "{{token}}tag",
     "folder": "{{token}}dossier",

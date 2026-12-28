@@ -716,7 +716,17 @@ impl Change {
         match self {
             Self::Rename(from, to) => rename_rows(conn, id, from, to, touched),
             Self::Missing(rel) => mark_missing(conn, id, rel, touched),
-            Self::File(f) => upsert_file(conn, id, f, touched, &mut recovery::Matches::default()).map(|_| ()),
+            Self::File(f) => {
+                // A ZIP can be rewritten in place and have its original timestamp
+                // restored. Forward this watcher hint even without a catalog edit.
+                if let Some(unchanged) = upsert_file(conn, id, f, touched, &mut recovery::Matches::default())?
+                    && ext_of(&f.rel) == "zip"
+                    && !touched.contains(&unchanged)
+                {
+                    touched.push(unchanged);
+                }
+                Ok(())
+            }
         }
     }
 }

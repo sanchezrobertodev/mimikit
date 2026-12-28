@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "Dentro de ZIP",
+    "back": "Volver a la búsqueda de la biblioteca",
+    "close": "Cerrar búsqueda",
+    "find": "Nombre de archivo o carpeta",
+    "types": "Todos los tipos",
+    "error": "No se pudo consultar el índice de ZIP.",
+    "busy": "Indexando ZIP · {{done}} de {{total}} · Resultados parciales",
+    "partial": "Índice incompleto. Pueden faltar resultados.",
+    "saved": "Actualización manual. Se muestran resultados guardados.",
+    "hint": "Selecciona un resultado para localizar el ZIP en la biblioteca.",
+    "offline": "Carpetas sin conexión omitidas · {{n}}",
+    "skipped": "Entradas no compatibles omitidas · {{n}}",
+    "cancel": "Cancelar",
+    "retry": "Reintentar",
+    "rebuild": "Reconstruir índice",
+    "empty": "No hay coincidencias en los ZIP indexados.",
+    "prev": "Anterior",
+    "next": "Siguiente"
+  },
   "tokens": {
     "tag": "{{token}}etiqueta",
     "folder": "{{token}}carpeta",

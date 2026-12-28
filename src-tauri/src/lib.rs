@@ -57,6 +57,7 @@ pub struct AppState {
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
     background: Mutex<background::Queue>,
+    archives: archive::jobs::Jobs,
     maintenance: maintenance::Maintenance,
     /// Number of the last `assets-delta` sent. Only changed with the db lock held, so it matches what's committed.
     seq: AtomicU64,
@@ -326,6 +327,7 @@ fn remove_root(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()
         Ok(state.watchers.lock().unwrap().remove(&id))
     })?;
     drop(watcher);
+    archive::jobs::changed(&app, id, None, true);
     Ok(())
 }
 
@@ -735,6 +737,11 @@ fn relink_asset(
     let _ = app.emit("assets-changed", true);
     analysis::changed(&app, &ids);
     meaning::changed(&app, &ids);
+    if let Ok(source) = asset(&state, id)
+        && source.ext == "zip"
+    {
+        archive::jobs::changed(&app, source.root_id, None, true);
+    }
     Ok(())
 }
 
@@ -1403,6 +1410,7 @@ pub fn run() {
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             let mode = refresh::Mode::load(&conn)?;
+            let archives = archive::jobs::Jobs::new(cache.join("zip-search-v1.sqlite"));
             let storage = storage::Storage::open(cache, &data, &conn).map_err(std::io::Error::other)?;
             let thumbs_dir = storage.base.join("thumbs");
             let previews_dir = storage.base.join("previews");
@@ -1423,6 +1431,7 @@ pub fn run() {
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
                 background: Mutex::new(background::Queue::new(mode)),
+                archives,
                 maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
                 duplicates: dupes::Cache::default(),
@@ -1449,6 +1458,9 @@ pub fn run() {
             remove_root,
             rescan,
             refresh::refresh_mode,
+            archive::jobs::archive_action,
+            archive::jobs::archive_status,
+            archive::jobs::archive_search,
             refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,

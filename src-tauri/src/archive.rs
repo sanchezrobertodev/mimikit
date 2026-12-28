@@ -11,6 +11,9 @@ use std::sync::Mutex;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
+pub(crate) mod index;
+pub(crate) mod jobs;
+
 const MIB: u64 = 1024 * 1024;
 const MAX_ENTRIES: usize = 100_000;
 const MAX_DIRECTORY: u64 = 32 * MIB;
@@ -123,10 +126,14 @@ impl Archive {
             let root = db::root(&conn, asset.root_id).map_err(io::Error::other)?;
             (asset, root)
         };
-        let path = Path::new(&asset.path);
+        let source = Self::source(Path::new(&root.path), &asset.rel_path)?;
+        Self::list(source, cancel)
+    }
+
+    fn source(root: &Path, rel: &str) -> io::Result<File> {
+        let path = root.join(rel);
         if !path.extension().is_some_and(|ext| ext.eq_ignore_ascii_case("zip"))
-            || !asset
-                .rel_path
+            || !rel
                 .split('/')
                 .all(|s| !matches!(s, "" | "." | "..") && !s.contains(['\\', ':']))
             || !path.symlink_metadata()?.is_file()
@@ -134,10 +141,10 @@ impl Archive {
             return Err(invalid("Expected a ZIP file inside the library"));
         }
         let source = path.canonicalize()?;
-        if !source.starts_with(Path::new(&root.path).canonicalize()?) {
+        if !source.starts_with(root.canonicalize()?) {
             return Err(invalid("ZIP outside the library"));
         }
-        Self::list(File::open(source)?, cancel)
+        File::open(source)
     }
 
     fn list(file: File, cancel: &AtomicBool) -> io::Result<Self> {

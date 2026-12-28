@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "在 ZIP 中搜索",
+    "back": "返回资源库搜索",
+    "close": "关闭搜索",
+    "find": "文件名或文件夹",
+    "types": "所有类型",
+    "error": "无法搜索 ZIP 索引。",
+    "busy": "正在为 ZIP 建立索引 · {{done}} / {{total}} · 部分结果",
+    "partial": "索引不完整，可能缺少部分结果。",
+    "saved": "手动刷新模式。正在显示已保存的结果。",
+    "hint": "选择结果以在资源库中定位其 ZIP 文件。",
+    "offline": "已忽略离线文件夹 · {{n}}",
+    "skipped": "已跳过不支持的条目 · {{n}}",
+    "cancel": "取消",
+    "retry": "重试",
+    "rebuild": "重建索引",
+    "empty": "已索引的 ZIP 中没有匹配的文件。",
+    "prev": "上一页",
+    "next": "下一页"
+  },
   "tokens": {
     "tag": "{{token}}标签",
     "folder": "{{token}}文件夹",

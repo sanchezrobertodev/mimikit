@@ -413,6 +413,15 @@ export default function App() {
     if (!s.opening) void startAgents();
   }, [s.opening]);
 
+  useEffect(() => {
+    if (s.opening) return;
+    // Let the saved grid paint before the archive worker starts opening ZIPs.
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => void api.archiveAction("start").catch(console.error));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [s.opening]);
+
   if (s.opening) return <SavedLibrary />;
 
   return (

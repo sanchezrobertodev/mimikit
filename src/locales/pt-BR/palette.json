@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "Dentro de ZIPs",
+    "back": "Voltar à busca na biblioteca",
+    "close": "Fechar busca",
+    "find": "Nome do arquivo ou pasta",
+    "types": "Todos os tipos",
+    "error": "Não foi possível pesquisar no índice de ZIPs.",
+    "busy": "Indexando ZIPs · {{done}} de {{total}} · Resultados parciais",
+    "partial": "Índice incompleto. Alguns resultados podem faltar.",
+    "saved": "Atualização manual. Exibindo resultados salvos.",
+    "hint": "Selecione um resultado para localizar o ZIP na biblioteca.",
+    "offline": "Pastas offline ignoradas · {{n}}",
+    "skipped": "Itens incompatíveis ignorados · {{n}}",
+    "cancel": "Cancelar",
+    "retry": "Tentar novamente",
+    "rebuild": "Reconstruir índice",
+    "empty": "Nenhum arquivo correspondente nos ZIPs indexados.",
+    "prev": "Anterior",
+    "next": "Próxima"
+  },
   "tokens": {
     "tag": "{{token}}tag",
     "folder": "{{token}}pasta",

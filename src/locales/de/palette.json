@@ -1,4 +1,24 @@
 {
+  "zip": {
+    "title": "In ZIPs",
+    "back": "Zurück zur Bibliothekssuche",
+    "close": "Suche schließen",
+    "find": "Dateiname oder Ordner",
+    "types": "Alle Typen",
+    "error": "ZIP-Index konnte nicht durchsucht werden.",
+    "busy": "ZIPs werden indiziert · {{done}} von {{total}} · Teilergebnisse",
+    "partial": "Index unvollständig. Ergebnisse können fehlen.",
+    "saved": "Manuelle Aktualisierung. Gespeicherte Ergebnisse.",
+    "hint": "Wähle einen Treffer, um die ZIP-Datei in der Bibliothek zu finden.",
+    "offline": "Übersprungene Offline-Ordner · {{n}}",
+    "skipped": "Nicht unterstützte Einträge übersprungen · {{n}}",
+    "cancel": "Abbrechen",
+    "retry": "Erneut versuchen",
+    "rebuild": "Index neu erstellen",
+    "empty": "Keine passenden Dateien in indizierten ZIPs.",
+    "prev": "Zurück",
+    "next": "Weiter"
+  },
   "tokens": {
     "tag": "{{token}}tag",
     "folder": "{{token}}ordner",
