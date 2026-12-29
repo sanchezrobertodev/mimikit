@@ -3,9 +3,24 @@ import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
 import { extensionOptions, extensionSource } from "./extensionOptions.ts";
+import { defaultStyle, parseSettings, replaceView, searchRule, viewScope } from "./savedViews.ts";
 import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, tagWord, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
+{
+  let saved = parseSettings("broken");
+  assert.deepEqual(saved, { presets: [], views: [] });
+  for (let i = 0; i < 300; i++) saved = replaceView(saved, "folder:" + i, defaultStyle);
+  assert.equal(saved.views.length, 256);
+  assert.equal(parseSettings(JSON.stringify(saved)).views[0][0], "folder:299");
+  assert.equal(replaceView(saved, "folder:299").views.length, 255);
+  assert.equal(searchRule({ query: "sea", kinds: ["image"], filters: noFilters }).query, "sea type:image");
+  assert.equal(searchRule({ query: "type:text", kinds: ["image"], filters: noFilters }).query, "type:text");
+  const library = { libraryId: "1", folders: [] };
+  assert.equal(viewScope(library, { rootId: 2, path: "A" }, null, null), null);
+  assert.equal(viewScope(library, null, 3, null), "collection:3");
+  assert.equal(viewScope(library, null, null, 3), "pack:3");
+}
 const day = 86_400_000;
 const asset = (o: Partial<Asset>): Asset => ({
   id: 1,

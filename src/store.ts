@@ -5,7 +5,8 @@ import { api, errorText } from "./api";
 import type { ArchiveLocation } from "./types";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
-import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
+import { groupWord, noFilters, type Filters, type Looks } from "./lib/filter";
+import { searchRule } from "./lib/savedViews";
 import { ancestorKeys } from "./lib/folders";
 import { mergePreference, type FolderEdit, type FolderPreference, type FolderState } from "./lib/folderState";
 import { t, type TKey, type Vars } from "./lib/i18n";
@@ -372,11 +373,7 @@ export const useStore = create<State>((set, get, store) => {
   const about = (ids: number[], one: TKey, many: TKey, vars?: Vars) =>
     ids.length === 1 ? t(one, { ...vars, name: nameOf(ids[0]) }) : t(many, { ...vars, count: ids.length });
   /** The current search as a smart-collection rule. Type chips become type: words, unless the query names types itself. */
-  const currentRule = (): CollectionRule => {
-    const { query, kinds, filters } = get();
-    const types = parseQuery(query).types ? [] : kinds.map((k) => `type:${k}`);
-    return { query: [query.trim(), ...types].filter(Boolean).join(" "), filters };
-  };
+  const currentRule = (): CollectionRule => searchRule(get());
   /** Forgets selection, the active asset, duplicate entries and cached slicings for assets that are gone. */
   const keepOnly = (s: State, has: (id: number) => boolean): Partial<State> => {
     const kept = s.activeId === null || has(s.activeId);

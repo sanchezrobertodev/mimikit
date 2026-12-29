@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Save reusable searches and filters, and remember how a folder, collection or pack should look.
 - More filters now shows the six most frequent extensions, searchable formats and localized file counts.
 - Back, Forward and Recently visited restore your previous scope, filters, selection and scroll position.
 - Search and resize the folder tree. The parents of the first visible folder stay in view as you scroll.
