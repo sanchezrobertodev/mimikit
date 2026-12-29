@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Changed
+
+- Windows upgrade checks now compare the new build with 1.1.0 and 1.0.3 and keep screenshots of the restored sample libraries.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added
