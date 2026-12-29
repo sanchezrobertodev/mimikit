@@ -7,11 +7,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
-- Choose **Inside ZIPs** in search to find files by name, folder and type without
-  unpacking a library ZIP. Select a match to locate its ZIP. You can cancel, retry
-  or rebuild the local search index from the same panel.
-- A read-only ZIP reader for upcoming archive browsing. It lists entries without extracting
-  them and checks size limits and checksums while reading selected files. The browser UI is still to come.
+- Double-click a ZIP or press Enter to browse its folders and preview PNG, JPEG and
+  WebP images without extracting anything. Back and Forward remember your place.
+- Choose **Inside ZIPs** in search to find files by name, folder and type. Select a match
+  to open its folder inside the ZIP. You can cancel, retry or rebuild the local search
+  index from the same panel.
 
 ## [1.0.3] - 2026-12-27
 

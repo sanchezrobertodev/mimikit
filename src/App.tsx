@@ -9,6 +9,7 @@ import { AgentAsk } from "./components/Agents";
 import { AiView } from "./components/AiView";
 import { UpdateDialog } from "./components/AppUpdate";
 import { AssetBrowser } from "./components/AssetBrowser";
+import { ArchiveBrowser } from "./components/ArchiveBrowser";
 import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
@@ -345,8 +346,13 @@ export default function App() {
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
-        if (details) st.setFull(true, details.id);
-        else if (selectFirstIfEmpty()) st.setFull(true);
+        if (details?.ext === "zip") st.browseZip(details.id);
+        else if (details) st.setFull(true, details.id);
+        else if (selectFirstIfEmpty()) {
+          const first = order[Math.max(i, 0)];
+          if (first.ext === "zip") st.browseZip(first.id);
+          else st.setFull(true);
+        }
       } else if (["ArrowRight", "ArrowDown", "ArrowLeft", "ArrowUp"].includes(e.key) && order.length) {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
@@ -518,6 +524,7 @@ export default function App() {
 
       {s.full && active && <FullView list={order} />}
       {s.palette && <Palette shown={browse || s.view === "collections" ? visible : undefined} />}
+      {s.archive && <ArchiveBrowser initial={s.archive} />}
       {s.suggestFor && <SuggestTags ids={s.suggestFor} />}
       {s.modal === "shortcuts" && <ShortcutsDialog />}
       {s.modal === "settings" && <SettingsDialog />}

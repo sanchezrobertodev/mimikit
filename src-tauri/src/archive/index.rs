@@ -35,14 +35,14 @@ pub(super) fn reader(path: &Path) -> rusqlite::Result<Connection> {
 // Both the file identity and the OS change time must be available before we
 // reuse an index. mtime alone misses in-place writes and restored timestamps.
 #[cfg(unix)]
-fn identity(file: &File) -> Option<String> {
+pub(super) fn identity(file: &File) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let m = file.metadata().ok()?;
     (m.ino() != 0 && m.ctime() != 0).then(|| format!("{}:{}:{}:{}", m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
 }
 
 #[cfg(windows)]
-fn identity(file: &File) -> Option<String> {
+pub(super) fn identity(file: &File) -> Option<String> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandle,
@@ -170,8 +170,7 @@ impl Source {
             params![self.id, self.root, self.folder, self.rel, self.stamp, self.size, key],
         )
         .map_err(err)?;
-        let mut digest = blake3::Hasher::new();
-        digest.update(key.as_deref().unwrap_or_default().as_bytes());
+        let revision = zip.revision(key.as_deref());
         let mut skipped = 0;
         {
             let mut insert = tx.prepare("INSERT INTO members VALUES(?1,?2,?3,?4,?5)").map_err(err)?;
@@ -180,10 +179,6 @@ impl Source {
                     return Ok(false);
                 }
                 let path = member.name.as_ref();
-                digest.update(&(path.len() as u64).to_le_bytes());
-                digest.update(path.as_bytes());
-                digest.update(&member.crc.to_le_bytes());
-                digest.update(&member.size.to_le_bytes());
                 if member.kind != Kind::File {
                     if member.kind != Kind::Directory {
                         skipped += 1;
@@ -214,7 +209,7 @@ impl Source {
         }
         tx.execute(
             "UPDATE containers SET revision=?1,skipped=?2 WHERE id=?3",
-            params![digest.finalize().to_hex().as_str(), skipped, self.id],
+            params![revision, skipped, self.id],
         )
         .map_err(err)?;
         tx.commit().map_err(err)?;

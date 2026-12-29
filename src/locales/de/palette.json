@@ -1,4 +1,22 @@
 {
+  "browse": {
+    "title": "ZIP durchsuchen",
+    "open": "ZIP öffnen",
+    "back": "Zurück",
+    "forward": "Vorwärts",
+    "up": "Übergeordneter Ordner",
+    "path": "Archivpfad",
+    "locate": "ZIP in Bibliothek zeigen",
+    "folder": "Ordner",
+    "loading": "ZIP wird gelesen…",
+    "empty": "Dieser Ordner ist leer.",
+    "range": "{{start}}–{{end}} von {{total}}",
+    "changed": "Die ZIP-Datei wurde geändert oder ist nicht verfügbar. Öffne sie erneut in der Bibliothek.",
+    "unreadable": "Die ZIP-Datei ist möglicherweise beschädigt oder zu groß.",
+    "invalid": "Keine Vorschau für dieses Bild möglich.",
+    "large": "Das Bild überschreitet die Vorschaugrenzen.",
+    "unsupported": "Vorschau für PNG, JPEG und WebP verfügbar."
+  },
   "zip": {
     "title": "In ZIPs",
     "back": "Zurück zur Bibliothekssuche",
@@ -9,7 +27,7 @@
     "busy": "ZIPs werden indiziert · {{done}} von {{total}} · Teilergebnisse",
     "partial": "Index unvollständig. Ergebnisse können fehlen.",
     "saved": "Manuelle Aktualisierung. Gespeicherte Ergebnisse.",
-    "hint": "Wähle einen Treffer, um die ZIP-Datei in der Bibliothek zu finden.",
+    "hint": "Wähle einen Treffer, um den Ordner in der ZIP-Datei zu öffnen.",
     "offline": "Übersprungene Offline-Ordner · {{n}}",
     "skipped": "Nicht unterstützte Einträge übersprungen · {{n}}",
     "cancel": "Abbrechen",

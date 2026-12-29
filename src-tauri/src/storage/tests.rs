@@ -51,6 +51,30 @@ impl Fixture {
 }
 
 #[test]
+fn archive_cleanup_needs_a_valid_key_and_a_matching_history_record() {
+    let f = Fixture::new();
+    f.db.execute(
+        "INSERT INTO assets(root_id,rel_path,name,ext,kind,size,mtime) VALUES(1,'art.zip','art.zip','zip','other',8,1)",
+        [],
+    )
+    .unwrap();
+    let name = thumbs::cache_name(&f.source.join("art.zip").to_string_lossy(), 8, 1);
+    let out = f
+        .base
+        .join("thumbs")
+        .join(format!("{}.zip.{:032x}.png", &name[..32], 1));
+    fs::write(&out, [0; 16]).unwrap();
+    assert!(!key(&format!("{}.zip.abc.png", &name[..32]), true));
+    let entries = [Entry::read(&out, true).unwrap()];
+    let token = entries[0].token.clone();
+    assert!(catalog(&f.db, &entries, &HashMap::new()).unwrap().is_empty());
+    let history = HashMap::from([(token.clone(), 42)]);
+    assert_eq!(catalog(&f.db, &entries, &history).unwrap().get(&token), Some(&false));
+    f.db.execute("UPDATE assets SET size=9", []).unwrap();
+    assert!(catalog(&f.db, &entries, &history).unwrap().is_empty());
+}
+
+#[test]
 fn selective_eviction_keeps_queued_thumbnail_lookups_valid() {
     let f = Fixture::new();
     let s = f.storage();
@@ -132,7 +156,7 @@ fn orphan_review_keeps_missing_current_unrecognized_and_replaced_files() {
     let s = f.storage();
     let review = |mode| {
         let entries = s.inventory().unwrap();
-        let keys = catalog(&f.db, &entries).unwrap();
+        let keys = catalog(&f.db, &entries, &HashMap::new()).unwrap();
         plan(mode, 0, entries, &keys, &history(&s.journal), &HashSet::new())
     };
     assert_eq!(review(Mode::Orphans).review.count, 1);

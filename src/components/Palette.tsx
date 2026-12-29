@@ -335,11 +335,6 @@ export function Palette({ shown }: { shown?: Asset[] }) {
           <ArchiveSearch initial={q} back={() => {
             setInside(false);
             requestAnimationFrame(() => input.current?.focus());
-          }} select={(id) => {
-            ran.current = true;
-            s.clearFilters();
-            s.go("library", { folder: null });
-            s.select(id);
           }} />
         ) : <>
         <div className="flex h-[58px] flex-none items-center gap-3 border-b border-line-strong px-[18px]">

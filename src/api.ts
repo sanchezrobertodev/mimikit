@@ -6,6 +6,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
+import type { ArchiveLocation } from "./types";
 import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
@@ -39,6 +40,21 @@ export interface ArchiveStatus {
 
 export type ArchiveCursor = [number, number] | null;
 export type ArchivePage = { hits: ArchiveHit[]; more: boolean; skipped: number };
+
+export interface ArchiveEntry {
+  name: string;
+  ordinal: number | null;
+  size: number;
+  preview: "folder" | "image" | "unsupported" | "large";
+}
+
+export interface ArchiveFolder {
+  revision: string;
+  offset: number;
+  total: number;
+  skipped: number;
+  entries: ArchiveEntry[];
+}
 
 export interface Project {
   id: number;
@@ -135,6 +151,13 @@ export type CleanupMode = "orphans" | "trim" | "clear";
 export interface StorageReview { count: number; bytes: number; protected: number; token: string }
 
 export const api = {
+  archiveFolder: (session: string, first: boolean, location: ArchiveLocation) =>
+    invoke<ArchiveFolder>("archive_folder", { session, first, location }),
+  archiveValid: (session: string) => invoke<boolean>("archive_valid", { session }),
+  archiveClose: (session: string) => invoke<void>("archive_close", { session }),
+  archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
+    invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
+  archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
   archiveAction: (action: "start" | "cancel" | "retry" | "rebuild") => invoke<void>("archive_action", { action }),
   archiveStatus: () => invoke<ArchiveStatus>("archive_status"),
   archiveSearch: (query: string, filter: string, after: ArchiveCursor) =>

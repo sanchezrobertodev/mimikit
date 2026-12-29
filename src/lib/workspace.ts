@@ -1,7 +1,7 @@
 import { KIND_NAMES, noFilters, parseQuery, type Filters, type Looks } from "./filter.ts";
 import { pathTo, treeFor } from "./folders.ts";
 import type { Prefs } from "./prefs";
-import type { Asset, Collection, FolderFilter, Kind, Root, ViewName } from "../types";
+import type { ArchiveLocation, Asset, Collection, FolderFilter, Kind, Root, ViewName } from "../types";
 
 const key = "mimikit.workspace.v1";
 const maxLength = 64 * 1024;
@@ -15,6 +15,7 @@ export interface Cursor {
   anchor: (Ref & { top: number }) | null;
 }
 interface Browsing {
+  archive?: ArchiveLocation | null;
   view: ViewName;
   folder: FolderFilter | null;
   colSel: number | null;
@@ -71,6 +72,7 @@ export function saveWorkspace(library: string, s: Browsing & { roots: Root[]; se
     }
   }
   const saved: Saved = { library, view, folder, rootPath, colSel, sort, cursor,
+    archive: s.archive?.revision && s.archive.folder.length < 4096 ? s.archive : null,
     query: browsing ? s.query : "", kinds: browsing ? s.kinds : [], filters: browsing ? s.filters : noFilters };
   try {
     const raw = JSON.stringify(saved);
@@ -98,7 +100,13 @@ export function readWorkspace(library: string, assets: Asset[], roots: Root[], c
         pathTo(treeFor(assets, roots), folder).at(-1)?.path !== folder.path) return null;
     }
     if (view === "collections" && !collections.some((c) => c.id === colSel)) return null;
-    return { view, folder, query, kinds, filters, sort, ...(view === "collections" ? { colSel } : {}), resume: cursor };
+    const a = saved.archive;
+    // Rust reopens by library ID and checks the live revision before displaying anything.
+    const archive = a && id(a.assetId) && typeof a.revision === "string" && /^[a-f0-9]{64}$/.test(a.revision)
+      && typeof a.folder === "string" && a.folder.length < 4096 && (!a.folder || a.folder.endsWith("/"))
+      && Number.isSafeInteger(a.offset) && a.offset >= 0 && (a.focus === null || (Number.isSafeInteger(a.focus) && a.focus >= 0))
+      ? a : null;
+    return { view, folder, query, kinds, filters, sort, ...(view === "collections" ? { colSel } : {}), resume: cursor, archive };
   } catch {
     return null;
   }

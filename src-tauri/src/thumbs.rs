@@ -190,7 +190,7 @@ fn render(src: &Path, ext: &str, out: &Path, max: u32) -> Result<PathBuf, String
 }
 
 /// Writes `img` as a PNG to `out`, through a temp name so a half-written file is never served.
-fn save(img: &DynamicImage, out: &Path) -> Result<PathBuf, String> {
+pub(crate) fn save(img: &DynamicImage, out: &Path) -> Result<PathBuf, String> {
     atomic_write(out, |file| {
         let mut buf = std::io::BufWriter::new(file);
         img.write_to(&mut buf, image::ImageFormat::Png).map_err(crate::err)?;

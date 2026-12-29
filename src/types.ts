@@ -2,6 +2,15 @@ import type { Filters } from "./lib/filter";
 
 export type Kind = "image" | "audio" | "model" | "font" | "video" | "text" | "other";
 
+/** Virtual navigation stays separate from physical asset selection. */
+export interface ArchiveLocation {
+  assetId: number;
+  revision: string | null;
+  folder: string;
+  offset: number;
+  focus: number | null;
+}
+
 export const KINDS: Kind[] = ["image", "audio", "model", "font", "video", "text", "other"];
 
 export interface Asset {
