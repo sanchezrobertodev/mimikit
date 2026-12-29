@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Right-click a sidebar folder or press Shift+F10 to show it in your system file manager.
 - Select files across ZIP folders and review their destinations, space requirements
   and conflicts before extracting. Mimikit keeps subfolders and skips existing files.
 - Double-click a ZIP or press Enter to browse its folders and preview PNG, JPEG and

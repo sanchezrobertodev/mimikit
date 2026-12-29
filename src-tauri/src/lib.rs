@@ -1224,6 +1224,41 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(err)
 }
 
+fn sidebar_folder(root: &str, relative: &str) -> Result<PathBuf, String> {
+    // Only the root has an empty path. A nested drive prefix must never
+    // replace the root when abs_path pushes each component.
+    let path = if relative.is_empty() {
+        PathBuf::from(root)
+    } else {
+        if relative
+            .split('/')
+            .any(|part| Path::new(part).file_name() != Some(part.as_ref()))
+        {
+            return Err(format!("{relative} is not a folder."));
+        }
+        db::abs_path(root, relative)
+    };
+    match path.metadata() {
+        Ok(m) if m.is_dir() => Ok(path),
+        Ok(_) => Err(format!("{} is not a folder.", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!("{} no longer exists.", path.display())),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+async fn reveal_folder(app: AppHandle, root_id: i64, relative: String) -> Result<(), String> {
+    // An offline volume can stall a stat. Never hold the catalog lock or the UI thread for it.
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = with_db(&app.state::<AppState>(), |c| db::root(c, root_id))?;
+        app.opener()
+            .reveal_item_in_dir(sidebar_folder(&root.path, &relative)?)
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 // A saved row is not proof that the source is still present. Check on a worker
 // after releasing the database lock, including while a volume is being scanned.
 fn checked_source(a: Asset) -> Result<String, String> {
@@ -1548,6 +1583,7 @@ pub fn run() {
             export_frames,
             reveal,
             reveal_path,
+            reveal_folder,
             open_default,
             drag_icon,
             app_updates_supported,
@@ -1595,6 +1631,21 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reveal_sidebar_roots_and_nested_directories_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let nested = root.join("Art pack").join("森");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("file.zip"), b"").unwrap();
+        let resolve = |path: &str| super::sidebar_folder(root.to_str().unwrap(), path);
+        assert_eq!(resolve("").unwrap(), root);
+        assert_eq!(resolve("Art pack/森").unwrap(), nested);
+        for path in ["..", "Art pack/..", "/Art pack", "Art pack//森", "file.zip", "gone"] {
+            assert!(resolve(path).is_err(), "{path}");
+        }
+    }
+
     #[test]
     fn snapshot_and_filtered_reads_agree() {
         let db = crate::db::open_memory();
