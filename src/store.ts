@@ -7,6 +7,7 @@ import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
 import { ancestorKeys } from "./lib/folders";
+import { mergePreference, type FolderEdit, type FolderPreference, type FolderState } from "./lib/folderState";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import { rootChecks, startupIds, type Checks } from "./lib/startup";
@@ -29,6 +30,9 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  folderState: FolderState | null;
+  rememberFolder: (f: FolderFilter) => Promise<FolderPreference>;
+  editFolder: (f: FolderFilter, edit: FolderEdit) => Promise<FolderPreference>;
   workspaceId: string | null;
   archive: ArchiveLocation | null;
   browseZip: (assetId: number, folder?: string, revision?: string | null, focus?: number | null) => void;
@@ -319,6 +323,18 @@ export const useStore = create<State>((set, get, store) => {
       return false;
     }
   };
+  // A slow, offline root must not delay loading the library. Ignore responses
+  // that predate an edit or a newer snapshot.
+  let folderRevision = 0;
+  const refreshFolders = async () => {
+    const revision = ++folderRevision;
+    try {
+      const state = await api.folderState();
+      if (revision === folderRevision) set({ folderState: state });
+    } catch (error) {
+      if (revision === folderRevision) get().setError(error);
+    }
+  };
   /** Side effects of opening a folder: the tree expands down to it and it joins the recent list. */
   const folderState = (f: FolderFilter | null | undefined): Partial<State> => {
     if (!f) return {};
@@ -427,6 +443,15 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    folderState: null,
+    rememberFolder: (f) => get().editFolder(f, { type: "remember" }),
+    editFolder: async (f, edit) => {
+      const updated = await api.updateFolder(f, edit);
+      ++folderRevision;
+      set((s) => s.folderState ? { folderState: mergePreference(s.folderState, updated, edit) } : {});
+      if (!get().folderState) await refreshFolders();
+      return updated;
+    },
     workspaceId: null,
     archive: null,
     browseZip: (assetId, folder = "", revision = null, focus = null) =>
@@ -550,6 +575,7 @@ export const useStore = create<State>((set, get, store) => {
         if (pending) clearTimeout(pending);
         pending = setTimeout(async () => {
           applyIncoming();
+          if (get().folderState?.folders.length) void refreshFolders();
           if (metadata) {
             metadata = false;
             if (seq >= 0) set((s) => ({ missingVersion: s.missingVersion + 1 }));
@@ -640,6 +666,7 @@ export const useStore = create<State>((set, get, store) => {
       // Deltas that arrived during the load, minus the ones it already had.
       applyIncoming();
       if (initial && seq >= 0 && !loadFailed) startTiming("startup.ready", 0)?.(true);
+      if (!loadFailed) void refreshFolders();
     },
 
     importFolder: async () => {

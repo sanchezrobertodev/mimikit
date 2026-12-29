@@ -103,7 +103,7 @@ fn seen_now() -> i64 {
 // File IDs are local to a volume. They can be reused and shared by hard links, so they are
 // evidence for a move, never a primary key. Keep the different Windows ID formats distinct.
 #[cfg(windows)]
-fn file_identity(path: &Path) -> Option<String> {
+pub(crate) fn file_identity(path: &Path) -> Option<String> {
     use notify_debouncer_full::file_id::{FileId, get_file_id};
     match get_file_id(path).ok()? {
         FileId::HighRes {
@@ -119,7 +119,7 @@ fn file_identity(path: &Path) -> Option<String> {
 }
 
 #[cfg(unix)]
-fn file_identity(meta: &Metadata) -> Option<String> {
+pub(crate) fn file_identity(meta: &Metadata) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     (meta.ino() != 0).then(|| format!("unix:{:x}:{:x}", meta.dev(), meta.ino()))
 }
@@ -339,9 +339,9 @@ fn upsert_file(
     let ext = ext_of(&name);
     let kind = kind_of(&ext);
     let id = conn.prepare_cached(
-        "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen, file_identity, created_ns)
+        "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen, file_identity, created_ns, first_indexed)
          VALUES ((SELECT max(asset, coalesce((SELECT max(id) FROM assets), 0)) + 1 FROM deleted_ids),
-                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?10 / 1000000)
          ON CONFLICT (root_id, rel_path) DO UPDATE SET
            name = excluded.name, ext = excluded.ext, kind = excluded.kind, size = excluded.size,
            mtime = excluded.mtime, width = excluded.width, height = excluded.height, seen = excluded.seen,
@@ -801,6 +801,7 @@ fn rename_rows(conn: &Connection, root_id: i64, from_rel: &str, to_rel: &str, to
     )?.exists(params![root_id, from_rel])? {
         return Ok(());
     }
+    crate::folder_state::rename(conn, root_id, from_rel, to_rel)?;
     // An overwrite must not destroy the displaced file's metadata.
     mark_missing(conn, root_id, to_rel, touched)?;
     conn.execute(

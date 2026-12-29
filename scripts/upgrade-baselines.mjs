@@ -20,7 +20,7 @@ const releases = new Map([
     sha256: "9c24927a032877ee0447fdb5d3ec8507fad84dd686b5c8e22265fef4f4ac14fb",
   }],
   ["1.2.0", {
-    version: "1.1.0", schema: 11, targetSchema: 11,
+    version: "1.1.0", schema: 11, targetSchema: 12,
     sha256: "98375e40471908229b7978df986b0f77a79a56047c358e3fe10a07a5db4c46e6",
   }],
 ]);

@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    branches: ["release/**"]
+    branches: ["release/**", "codex/1-2-0-baseline"]
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -31,6 +31,9 @@ jobs:
       startsWith(github.event.pull_request.title, '[validate] [packages]')
     runs-on: windows-latest
     timeout-minutes: 45
+    env:
+      # The schema PR is reviewed on the installer baseline until the stack lands.
+      MIMIKIT_RELEASE_REF: ${{ github.base_ref == 'codex/1-2-0-baseline' && 'release/1.2.0' || github.base_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -50,17 +53,15 @@ jobs:
       - name: Compare the pinned release and candidate as a standard Windows user
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
           MIMIKIT_LEGACY: ${{ inputs.legacy || false }}
         run: ./scripts/validate-upgrade.ps1
       - name: Verify an upgrade skipping one release in a second Windows profile
         if: >-
-          ((github.base_ref || github.ref_name) == 'release/1.2.0' ||
-          (github.base_ref || github.ref_name) == 'release/1.1.0' ||
-          (github.base_ref || github.ref_name) == 'release/1.0.3') && !inputs.legacy
+          (env.MIMIKIT_RELEASE_REF == 'release/1.2.0' ||
+          env.MIMIKIT_RELEASE_REF == 'release/1.1.0' ||
+          env.MIMIKIT_RELEASE_REF == 'release/1.0.3') && !inputs.legacy
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
-          MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
           MIMIKIT_DIRECT: 'true'
         run: ./scripts/validate-upgrade.ps1
       - name: Keep the generated library before upgrade, after upgrade and after restore

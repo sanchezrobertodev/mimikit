@@ -4,9 +4,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
-| release/1.2.0 | [1.1.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.1.0) | 11 → 11 | None |
-| release/1.2.0, direct upgrade | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 11 | Required |
-| release/1.2.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 11 | Required |
+| release/1.2.0 | [1.1.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.1.0) | 11 → 12 | Required |
+| release/1.2.0, direct upgrade | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 12 | Required |
+| release/1.2.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 12 | Required |
 | release/1.1.0 | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 11 | Required |
 | release/1.1.0, direct upgrade | [1.0.2](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.2) | 10 → 11 | Required |
 | release/1.1.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 11 | Required |

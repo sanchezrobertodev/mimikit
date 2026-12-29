@@ -4,7 +4,7 @@ import type { Asset } from "../types";
 // in sync with serialize_rows in src-tauri/src/lib.rs.
 type AssetRow = [
   id: number, rootId: number, relPath: string, path: string, name: string, ext: string, kind: Asset["kind"],
-  size: number, mtime: number, cacheStamp: number, width: number | null, height: number | null,
+  size: number, mtime: number, stamp: number | [cacheStamp: number, firstIndexed: number], width: number | null, height: number | null,
   favorite: boolean, rating: number, tags: [string[], string[]] | null,
   audio: [number | null, number | null, number | null, number | null] | null,
 ];
@@ -15,8 +15,10 @@ export interface AssetSnapshot {
 }
 
 export function unpackAssets({ seq, rows }: AssetSnapshot): { seq: number; assets: Asset[] } {
-  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating, tags, audio]) => ({
-    id, rootId, relPath, path, name, ext, kind, size, mtime, cacheStamp, width, height, favorite, rating,
+  const assets = rows.map(([id, rootId, relPath, path, name, ext, kind, size, mtime, stamp, width, height, favorite, rating, tags, audio]) => ({
+    id, rootId, relPath, path, name, ext, kind, size, mtime, width, height, favorite, rating,
+    cacheStamp: typeof stamp === "number" ? stamp : stamp[0],
+    firstIndexed: typeof stamp === "number" ? null : stamp[1],
     tags: tags?.[0] ?? [],
     suggested: tags?.[1] ?? [],
     durationMs: audio?.[0] ?? null,

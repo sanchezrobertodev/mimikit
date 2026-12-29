@@ -28,11 +28,11 @@ assert.throws(() => upgradeBaseline("1.0.3", "release/1.0.4"), /No reviewed/);
 assert.throws(() => upgradeBaseline("1.0.4"), /No reviewed/);
 assert.throws(() => upgradeBaseline("1.0.0", "release/1.0.2"), /Unexpected build/);
 const library = upgradeBaseline("1.2.0");
-assert.deepEqual([library.version, library.schema, library.targetSchema], ["1.1.0", 11, 11]);
+assert.deepEqual([library.version, library.schema, library.targetSchema], ["1.1.0", 11, 12]);
 for (const version of ["1.1.0", "1.2.0"]) {
   assert.deepEqual(upgradeBaseline(version, "release/1.2.0"), library);
-  assert.deepEqual(upgradeBaseline(version, "release/1.2.0", false, true), { ...archive, targetSchema: 11 });
-  assert.deepEqual(upgradeBaseline(version, "release/1.2.0", true), { ...legacy, targetSchema: 11 });
+  assert.deepEqual(upgradeBaseline(version, "release/1.2.0", false, true), { ...archive, targetSchema: 12 });
+  assert.deepEqual(upgradeBaseline(version, "release/1.2.0", true), { ...legacy, targetSchema: 12 });
   assert.throws(() => upgradeBaseline(version, "release/1.2.0", true, true), /without legacy/);
 }
 assert.throws(() => upgradeBaseline("1.0.3", "release/1.2.0"), /Unexpected build/);
