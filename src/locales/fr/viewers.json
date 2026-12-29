@@ -1,4 +1,16 @@
 {
+  "apps": {
+    "retry": "Réessayer",
+    "default": "Ouvrir dans l’application par défaut",
+    "with": "Ouvrir avec",
+    "changed": "Fichier indisponible ou modifié. Reconnectez le dossier et relancez l’analyse.",
+    "unavailable": "Ouverture impossible. Choisissez une application pour ce format.",
+    "invalid": "Choisissez une application installée et réessayez.",
+    "format": "Application pour les fichiers .{{ext}}",
+    "choose": "Choisir une application…",
+    "clear": "Oublier l’application",
+    "trust": "Choisissez une application fiable. Ce choix reste sur cet appareil."
+  },
   "image": {
     "decoding": "Décodage…",
     "animateTitle": "Lire l'image comme une sprite sheet",

@@ -1,4 +1,16 @@
 {
+  "apps": {
+    "retry": "Erneut versuchen",
+    "default": "Mit Standard-App öffnen",
+    "with": "Öffnen mit",
+    "changed": "Datei fehlt oder wurde geändert. Ordner erneut verbinden und einlesen.",
+    "unavailable": "Öffnen fehlgeschlagen. App für dieses Format wählen.",
+    "invalid": "Eine installierte App wählen und erneut versuchen.",
+    "format": "App für .{{ext}}-Dateien",
+    "choose": "App auswählen…",
+    "clear": "App entfernen",
+    "trust": "Nur vertrauenswürdige Apps wählen. Die Auswahl bleibt auf diesem Gerät."
+  },
   "image": {
     "decoding": "Wird dekodiert…",
     "animateTitle": "Bild als Sprite-Sheet abspielen",

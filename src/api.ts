@@ -355,6 +355,8 @@ export const api = {
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   revealFolder: (rootId: number, relative: string) => invoke<void>("reveal_folder", { rootId, relative }),
   openDefault: (id: number) => invoke<void>("open_default", { id }),
+  previewApp: (id: number, action: "get" | "open" | "choose" | "clear") =>
+    invoke<string | null>("preview_app", { id, action }),
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */
   ignoredFolders: () => invoke<string[]>("ignored_folders"),
