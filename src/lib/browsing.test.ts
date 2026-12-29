@@ -6,6 +6,7 @@ import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
+import { constrain, fitBoth, replacements, replaceSide, type Pair } from "./compare.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -114,3 +115,12 @@ const contact = mosaic(displayOrder(assets, folded), folded, 400, 140, true);
 assert.equal(contact.heads.length, groups.length);
 assert.equal(contact.height.length, 3);
 assert.equal(contact.height[0], contact.height[1]);
+
+const pair: Pair = [1, 2];
+assert.equal(replaceSide(pair, 0, 2), pair);
+assert.deepEqual(replaceSide(pair, 1, 4), [1, 4]);
+assert.deepEqual(replacements(art, pair, "").slice(0, 2).map((a) => a.id), [0, 3]);
+assert.equal(replacements(art, pair, "").length, 40);
+assert.equal(replacements([{ ...assets[3], path: "C:/Library/Snow/ice.png" }], pair, "snow").length, 1);
+assert.deepEqual(constrain({ zoom: 0.1, x: 20, y: 99 }), fitBoth);
+assert.deepEqual(constrain({ zoom: 3, x: 20, y: -5 }), { zoom: 3, x: 1, y: -1 });

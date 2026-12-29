@@ -41,5 +41,13 @@
   "reset": "Réinitialiser les colonnes",
   "narrow": "Liste affichée faute de place",
   "masonry": "Mosaïque",
-  "contact": "Planche-contact"
+  "contact": "Planche-contact",
+  "compare": "Comparer les fichiers sélectionnés",
+  "swap": "Échanger A et B",
+  "replace": "Remplacer {{side}}",
+  "find": "Filtrer par fichier ou dossier",
+  "fit": "Ajuster les deux",
+  "zoom": "Zoom synchronisé",
+  "unavailable": "Fichier indisponible",
+  "thumb": "Vignette uniquement"
 }

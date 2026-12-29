@@ -1,4 +1,4 @@
-import { Copy, Bookmark, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
+import { Columns2, Copy, Bookmark, FolderOpen, Heart, Layers, Tags, X } from "lucide-react";
 import { useLayoutEffect, useState, type ReactNode } from "react";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -9,6 +9,8 @@ import { CollectionChecks, revealAsset, TagEditor } from "./Peek";
 import { CopyDialog } from "./CopyDialog";
 import { ContextMenu } from "./ContextMenu";
 import { Projects } from "./Projects";
+import { Compare } from "./Compare";
+import type { Pair } from "../lib/compare";
 import { Button, focusAssets, IconButton, Modal } from "./ui";
 
 type Position = { x: number; y: number };
@@ -17,6 +19,7 @@ type Editor = "tags" | "collections" | "copy" | "project";
 export function AssetActions({ order, selected, children }: { order: Asset[]; selected: Asset[]; children: ReactNode }) {
   const [menu, setMenu] = useState<Position | null>(null);
   const [editor, setEditor] = useState<Editor | null>(null);
+  const [comparison, setComparison] = useState<Pair | null>(null);
   // A filter or rescan can remove the last target while an editor is open.
   useLayoutEffect(() => {
     if (!selected.length) {
@@ -35,6 +38,7 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
   const mixed = !all && selected.some((a) => a.favorite);
   const count = t("peek.selected", { count: ids.length });
   const actions = [
+    ...(ids.length === 2 ? [{ icon: Columns2, label: t("browsing.compare"), run: () => setComparison([ids[0], ids[1]]) }] : []),
     { icon: Heart, label: t(all ? "assetBrowser.unfavoriteAction" : "assetBrowser.favoriteAction"),
       run: () => void useStore.getState().setFavorite(ids, !all) },
     { icon: Tags, label: t("peek.tags.label"), run: () => setEditor("tags") },
@@ -98,6 +102,7 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
         </ContextMenu>
       )}
       {editor === "copy" && <CopyDialog selected={selected} close={() => setEditor(null)} />}
+      {comparison && <Compare initial={comparison} order={order} close={() => setComparison(null)} />}
       {editor === "project" && <Projects selection={selected} close={() => setEditor(null)} />}
       {editor && editor !== "project" && editor !== "copy" && ids.length > 0 && (
         <Modal title={count} onClose={() => setEditor(null)}>
