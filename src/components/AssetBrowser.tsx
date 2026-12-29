@@ -158,7 +158,7 @@ export const AssetBrowser = memo(function AssetBrowser({ assets, selected, group
       {layout === "masonry" || layout === "contact" ? <Mosaic assets={assets} groups={groups} dense={layout === "contact"} /> :
       layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> :
       gallery && layout === "columns" ? <Columns gallery={gallery} active={assets.find((a) => a.id === activeId)}>
-        {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact />}
+        {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact inline={gallery.inline} />}
       </Columns> : gallery ? <FolderGallery gallery={gallery}>
         {gallery.loose.length > 0 && <Grid assets={assets} groups={groups} />}
       </FolderGallery> : layout === "list" || layout === "details" ? <List assets={assets} groups={groups} details={layout === "details"} /> : <Grid assets={assets} groups={groups} />}
@@ -511,7 +511,7 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
   );
 }
 
-function List({ assets, groups, details = false, compact = false }: { assets: Asset[]; groups: Group[] | null; details?: boolean; compact?: boolean }) {
+function List({ assets, groups, details = false, compact = false, inline = false }: { assets: Asset[]; groups: Group[] | null; details?: boolean; compact?: boolean; inline?: boolean }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const width = usePaneWidth(scrollRef);
@@ -527,7 +527,7 @@ function List({ assets, groups, details = false, compact = false }: { assets: As
   const activeId = useStore((s) => s.activeId);
   const peek = useStore((s) => s.peek);
   const pixelated = useStore((s) => s.pixelated);
-  const handlers = useHandlers(assets, compact);
+  const handlers = useHandlers(assets, inline);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const order = assets;
   const v = useVirtualizer({

@@ -1,4 +1,4 @@
-import { useMemo } from "react";
+import { useMemo, useState } from "react";
 import { useStore } from "../store";
 import type { Asset, FolderFilter } from "../types";
 import { galleryFolder, galleryPage, galleryScope } from "../lib/gallery";
@@ -12,6 +12,7 @@ export function useGallery(visible: Asset[], ranked: boolean, browse: boolean) {
   const { roots, layout, folder, setFolder, view } = s;
   const enabled = !ranked && (browse || view === "collections") && (layout === "gallery" || layout === "columns");
   const packs = usePackRows(enabled && layout === "gallery");
+  const [inline, setInline] = useState(true);
   const inside = galleryScope(s);
   const destination = inside ? galleryFolder(s) : folder;
   const onlyRoot = roots.length === 1 ? roots[0].id : null;
@@ -26,7 +27,7 @@ export function useGallery(visible: Asset[], ranked: boolean, browse: boolean) {
     useStore.setState({ galleryLocation: target && !top ? { scope: inside, folder: target } : null });
   };
   const up = parent && (parent.path || onlyRoot === null) ? () => open(parent.path ? parentOf(parent) : null) : null;
-  return { ...page, parent, up, open, scope: inside || view };
+  return { ...page, parent, up, open, scope: inside || view, inline, setInline };
 }
 
 export type Gallery = NonNullable<ReturnType<typeof useGallery>>;

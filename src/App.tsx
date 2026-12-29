@@ -258,7 +258,7 @@ export default function App() {
   }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery);
+  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery?.inline);
   const peekOn = !inline && s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.

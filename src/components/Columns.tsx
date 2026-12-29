@@ -4,7 +4,7 @@ import { useLayoutEffect, useRef, useState, type ReactNode, type RefObject } fro
 import { num } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { splitColumns } from "../lib/detailColumns";
-import type { Asset } from "../types";
+import type { Asset, FolderFilter } from "../types";
 import type { Gallery } from "./useGallery";
 import { InlinePreview } from "./InlinePreview";
 import { focusAssets } from "./ui";
@@ -30,19 +30,34 @@ function FolderColumn({ gallery }: { gallery: Gallery }) {
   const scroll = useRef<HTMLDivElement>(null);
   const [active, setActive] = useState(0);
   const { cards, parent, up, open } = gallery;
+  const exited = useRef<FolderFilter | null>(null);
+  const ascend = () => {
+    if (!up) return;
+    exited.current = parent;
+    up();
+  };
   const v = useVirtualizer({ count: cards.length, getScrollElement: () => scroll.current, estimateSize: () => 34, overscan: 4 });
-  useLayoutEffect(() => {
-    setActive(0);
-    v.scrollToOffset(0);
-  }, [parent?.rootId, parent?.path, gallery.scope, v]);
   const move = (index: number) => {
     const next = Math.max(0, Math.min(index, cards.length - 1));
     setActive(next);
     v.scrollToIndex(next);
     requestAnimationFrame(() => scroll.current?.querySelector<HTMLElement>(`[data-column="${next}"]`)?.focus({ preventScroll: true }));
   };
+  useLayoutEffect(() => {
+    const previous = exited.current;
+    exited.current = null;
+    if (previous && cards.length) {
+      move(cards.findIndex((c) => c.rootId === previous.rootId && c.path === previous.path));
+      return;
+    }
+    setActive(0);
+    v.scrollToOffset(0);
+    if (previous) requestAnimationFrame(focusAssets);
+    // Restore focus once per navigation. Refreshing previews must not move it.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [parent?.rootId, parent?.path, gallery.scope, v]);
   return <div className="flex min-h-0 flex-col rounded-xl border border-line bg-panel" role="group" aria-label={t("browsing.folders")}>
-    <button type="button" disabled={!up} onClick={() => up?.()} title={parent?.path || t("browsing.up")}
+    <button type="button" disabled={!up} onClick={ascend} title={parent?.path || t("browsing.up")}
       className="flex h-[34px] shrink-0 items-center gap-1.5 rounded-t-xl border-b border-line px-2 text-xs enabled:hover:bg-hover">
       {up && <ArrowUp className="size-3.5 shrink-0" aria-label={t("browsing.up")} />}
       <span className="truncate">{parent?.path || t("browsing.folders")}</span>
@@ -67,7 +82,7 @@ function FolderColumn({ gallery }: { gallery: Gallery }) {
             onKeyDown={(e) => {
               if (e.key === "ArrowDown" || e.key === "ArrowUp") move(row.index + (e.key === "ArrowDown" ? 1 : -1));
               else if (e.key === "ArrowRight") enter();
-              else if (e.key === "ArrowLeft") up?.();
+              else if (e.key === "ArrowLeft") ascend();
               else if (e.key === "Home" || e.key === "End") move(e.key === "Home" ? 0 : cards.length - 1);
               else return;
               e.stopPropagation();
@@ -116,6 +131,14 @@ export function Columns({ gallery, active, children }: { gallery: Gallery; activ
     return [185, 310];
   });
   const { left, right, narrow } = splitColumns(width, wanted);
+  // A stacked folder/list view uses Peek on click and Space, just like List.
+  const { setInline } = gallery;
+  const stacked = width > 0 && narrow;
+  useLayoutEffect(() => {
+    if (!stacked) return;
+    setInline(false);
+    return () => setInline(true);
+  }, [stacked, setInline]);
   const resize = (next: Widths) => {
     const split = splitColumns(width, next);
     const pair: Widths = [split.left, split.right];
