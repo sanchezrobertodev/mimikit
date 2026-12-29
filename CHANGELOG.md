@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Search and resize the folder tree. The parents of the first visible folder stay in view as you scroll.
 - Pin folders above the tree and choose a custom icon, icon color and row highlight from the folder menu.
 - Library backups now include folder preferences and the first date Mimikit saw each new asset. Older files keep an unknown date.
 

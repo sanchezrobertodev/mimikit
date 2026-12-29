@@ -34,5 +34,12 @@
   "person": "角色",
   "code": "代码",
   "star": "星星",
-  "flag": "旗帜"
+  "flag": "旗帜",
+  "search": "查找文件夹",
+  "expandAll": "全部展开",
+  "collapseAll": "全部折叠",
+  "reveal": "显示当前文件夹",
+  "parents": "此路径中的上级文件夹",
+  "resize": "调整侧栏宽度",
+  "noFolders": "没有匹配的文件夹"
 }

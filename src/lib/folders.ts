@@ -1,6 +1,7 @@
 import type { Asset, FolderFilter, Root } from "../types";
 import { baseName, folderOf, rootLabel } from "./format.ts";
 import { locale } from "./i18n.ts";
+import type { FolderState } from "./folderState";
 
 /** A folder in the library, with totals that include everything below it. */
 export interface FolderNode {
@@ -87,11 +88,54 @@ export function parentOf(f: FolderFilter): FolderFilter {
   return { rootId: f.rootId, path: folderOf(f.path) };
 }
 
-let cache: { assets: WeakRef<Asset[]>; roots: Root[]; language: string; tree: FolderNode[] } | null = null;
+// An empty directory disappears from the asset snapshot as soon as its last
+// file leaves. Keep verified saved folders addressable without changing any
+// counts. Copy only affected ancestors so the asset-only cache stays intact.
+export function includeSavedFolders(tree: FolderNode[], state: FolderState): FolderNode[] {
+  let result = tree;
+  const collator = new Intl.Collator(locale(), { numeric: true, sensitivity: "base" });
+  const copies = new Map<FolderNode, FolderNode>();
+  const writable = (node: FolderNode) => {
+    if (!copies.has(node)) {
+      const copy = { ...node, children: node.children.slice() };
+      copies.set(node, copy);
+      copies.set(copy, copy);
+    }
+    return copies.get(node)!;
+  };
+  for (const folder of state.folders) {
+    if (!folder.path || folder.status !== "online") continue;
+    const chain = pathTo(result, folder);
+    const closest = chain.at(-1);
+    if (!closest || closest.path === folder.path) continue;
+    if (result === tree) result = tree.slice();
+    let parent = writable(chain[0]);
+    result[result.indexOf(chain[0])] = parent;
+    for (const child of chain.slice(1)) {
+      const copy = writable(child);
+      parent.children[parent.children.indexOf(child)] = copy;
+      parent = copy;
+    }
+    for (const name of folder.path.split("/").slice(chain.length - 1)) {
+      const path = parent.path ? parent.path + "/" + name : name;
+      const node: FolderNode = {
+        rootId: folder.rootId, path, key: folderKey(folder.rootId, path), name, count: 0, direct: 0, bytes: 0, children: [],
+      };
+      parent.children.push(node);
+      parent.children.sort((a, b) => collator.compare(a.name, b.name));
+      parent = node;
+    }
+  }
+  return result;
+}
+
+let cache: { assets: WeakRef<Asset[]>; roots: Root[]; language: string; tree: FolderNode[]; saved: WeakMap<FolderState, FolderNode[]> } | null = null;
 
 /** The tree for the current library, rebuilt only when assets or roots change (the sidebar and header share it). */
-export function treeFor(assets: Asset[], roots: Root[]): FolderNode[] {
+export function treeFor(assets: Asset[], roots: Root[], state?: FolderState | null): FolderNode[] {
   if (!cache || cache.assets.deref() !== assets || cache.roots !== roots || cache.language !== locale())
-    cache = { assets: new WeakRef(assets), roots, language: locale(), tree: buildTree(assets, roots) };
-  return cache.tree;
+    cache = { assets: new WeakRef(assets), roots, language: locale(), tree: buildTree(assets, roots), saved: new WeakMap() };
+  if (!state?.folders.length) return cache.tree;
+  if (!cache.saved.has(state)) cache.saved.set(state, includeSavedFolders(cache.tree, state));
+  return cache.saved.get(state)!;
 }

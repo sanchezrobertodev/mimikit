@@ -34,5 +34,12 @@
   "person": "Personaje",
   "code": "Código",
   "star": "Estrella",
-  "flag": "Bandera"
+  "flag": "Bandera",
+  "search": "Buscar carpeta",
+  "expandAll": "Expandir todo",
+  "collapseAll": "Contraer todo",
+  "reveal": "Mostrar carpeta actual",
+  "parents": "Carpetas anteriores de esta ruta",
+  "resize": "Cambiar ancho de la barra lateral",
+  "noFolders": "No se encontraron carpetas"
 }
