@@ -128,10 +128,29 @@ mod unix {
             Ok(m.dev() == s.st_dev as u64 && m.ino() == s.st_ino as u64)
         }
 
+        // The temporary file is already in the pinned destination. Publishing it
+        // by exclusive rename also works on volumes without hard links.
+        #[cfg(any(target_os = "linux", target_os = "macos"))]
+        fn rename_exclusive(&self, name: &str) -> io::Result<bool> {
+            use rustix::io::Errno;
+            match at::renameat_with(self.dir, self.name.as_str(), self.dir, name, at::RenameFlags::NOREPLACE) {
+                Ok(()) => Ok(true),
+                // Older kernels and some filesystems only implement plain rename.
+                Err(e) if [Errno::NOSYS, Errno::INVAL, Errno::NOTSUP, Errno::OPNOTSUPP].contains(&e) => Ok(false),
+                Err(e) => Err(e.into()),
+            }
+        }
+
         pub(in super::super) fn publish(self, name: &str) -> io::Result<()> {
             if !self.owned()? {
                 return Err(changed());
             }
+            #[cfg(any(target_os = "linux", target_os = "macos"))]
+            if self.rename_exclusive(name)? {
+                return Ok(());
+            }
+            // Keep the atomic no-clobber fallback. A check followed by a plain
+            // rename could overwrite a file created between those operations.
             at::linkat(self.dir, self.name.as_str(), self.dir, name, AtFlags::empty())?;
             Ok(())
         }
@@ -143,6 +162,34 @@ mod unix {
                 let _ = at::unlinkat(self.dir, self.name.as_str(), AtFlags::empty());
             }
         }
+    }
+
+    #[cfg(all(test, any(target_os = "linux", target_os = "macos")))]
+    #[test]
+    fn exclusive_rename_works_without_linking_and_refuses_late_collisions() {
+        let tmp = tempfile::tempdir().unwrap();
+        let path = tmp.path().canonicalize().unwrap();
+        let dir = Directory::pin(&path).unwrap();
+        let mut first = dir.create("first").unwrap();
+        first.file.write_all(b"first").unwrap();
+        if first.rename_exclusive("result").unwrap() {
+            assert!(!path.join(&first.name).exists());
+        } else {
+            // A test directory on an older filesystem may require the fallback.
+            first.publish("result").unwrap();
+            assert_eq!(fs::read(path.join("result")).unwrap(), b"first");
+            return;
+        }
+        drop(first);
+
+        let other = dir.create("other").unwrap();
+        assert_eq!(
+            other.rename_exclusive("result").unwrap_err().kind(),
+            io::ErrorKind::AlreadyExists
+        );
+        drop(other);
+        assert_eq!(fs::read(path.join("result")).unwrap(), b"first");
+        assert_eq!(fs::read_dir(path).unwrap().count(), 1);
     }
 }
 
