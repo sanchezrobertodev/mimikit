@@ -5,6 +5,27 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.1.0] - 2026-12-29
+
+### Added
+
+- Double-click a ZIP or press Enter to browse its folders and preview PNG, JPEG and
+  WebP images without extracting anything. Back and Forward remember your place.
+- Choose **Inside ZIPs** in search to find files by name, folder and type. Select a match
+  to open its folder inside the ZIP. You can cancel, retry or rebuild the local search
+  index from the same panel.
+- Select files across ZIP folders and review their destinations, space requirements
+  and conflicts before extracting. Mimikit keeps subfolders and skips existing files.
+- Choose **Review as a pack** to check suggested credits, save a private purchase note
+  or resume later from Packs. Only verified extracted files join the pack. Review the
+  license separately before exporting credits.
+- Right-click a sidebar folder or press Shift+F10 to show it in your system file manager.
+
+### Upgrade
+
+- Mimikit saves a recovery copy before updating an existing library. If you return to
+  1.0.3, use that copy. Purchase notes are plain text in your library and its backups.
+
 ## [1.0.3] - 2026-12-27
 
 ### Changed

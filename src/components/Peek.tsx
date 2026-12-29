@@ -392,6 +392,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
     [],
   );
   const multi = selectedAssets.length > 1;
+  const expand = () => a.ext === "zip" ? s.browseZip(a.id) : s.setFull(true, a.id);
   const mixedRating = selectedAssets.some((x) => x.rating !== selectedAssets[0].rating);
   const sharedRating = multi && !mixedRating ? selectedAssets[0].rating : 0;
   const i = list.findIndex((x) => x.id === a.id);
@@ -407,8 +408,8 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
           <ArrowRight className="size-4" />
         </IconButton>
         <span className="ml-1 font-mono text-xs text-faint">{i >= 0 ? t("peek.position", { index: i + 1, total: list.length }) : ""}</span>
-        <Button size="sm" className="ml-auto" onClick={() => s.setFull(true, a.id)}>
-          {t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
+        <Button size="sm" className="ml-auto" onClick={expand}>
+          {a.ext === "zip" ? t("palette.browse.open") : t("peek.fullScreen")} <span className="font-mono text-[11px] text-muted">↵</span>
         </Button>
         <IconButton label={t("peek.close", { key: shortcut("back").keys })} onClick={() => s.setPeek(false)}>
           <X className="size-4" />
@@ -443,7 +444,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
       ) : (
         <>
           <div
-            onDoubleClick={() => s.setFull(true, a.id)}
+            onDoubleClick={expand}
             className={clsx("flex h-[250px] flex-none items-center justify-center border-b border-line-soft px-[22px] py-4", a.kind === "image" ? "checker" : "bg-bg")}
           >
             {/* Full screen covers the panel and has its own player: two would play the sound twice. */}

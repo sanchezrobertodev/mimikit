@@ -1,5 +1,6 @@
 mod ai;
 mod analysis;
+pub mod archive;
 mod aseprite;
 mod audio;
 mod background;
@@ -56,6 +57,8 @@ pub struct AppState {
     watchers: Mutex<HashMap<i64, watch::Watcher>>,
     scanning: Mutex<HashSet<i64>>,
     background: Mutex<background::Queue>,
+    archives: archive::jobs::Jobs,
+    archive_view: archive::browse::Browser,
     maintenance: maintenance::Maintenance,
     /// Number of the last `assets-delta` sent. Only changed with the db lock held, so it matches what's committed.
     seq: AtomicU64,
@@ -325,6 +328,7 @@ fn remove_root(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<()
         Ok(state.watchers.lock().unwrap().remove(&id))
     })?;
     drop(watcher);
+    archive::jobs::changed(&app, id, None, true);
     Ok(())
 }
 
@@ -666,8 +670,23 @@ fn create_pack(
 }
 
 #[tauri::command]
-fn update_pack(state: State<'_, AppState>, id: i64, details: packs::Details) -> Result<(), String> {
-    packs::update(&state.db.lock().unwrap(), id, &details)
+fn update_pack(
+    state: State<'_, AppState>,
+    id: i64,
+    details: packs::Details,
+    purchase: Option<String>,
+) -> Result<(), String> {
+    let mut conn = state.db.lock().unwrap();
+    let tx = conn.transaction().map_err(err)?;
+    packs::update(&tx, id, &details)?;
+    if let Some(note) = purchase {
+        tx.execute(
+            "UPDATE archive_imports SET purchase=?1 WHERE pack_id=?2",
+            rusqlite::params![note.trim(), id],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)
 }
 
 #[tauri::command]
@@ -734,6 +753,11 @@ fn relink_asset(
     let _ = app.emit("assets-changed", true);
     analysis::changed(&app, &ids);
     meaning::changed(&app, &ids);
+    if let Ok(source) = asset(&state, id)
+        && source.ext == "zip"
+    {
+        archive::jobs::changed(&app, source.root_id, None, true);
+    }
     Ok(())
 }
 
@@ -1215,6 +1239,41 @@ fn reveal_path(app: AppHandle, path: String) -> Result<(), String> {
     app.opener().reveal_item_in_dir(path).map_err(err)
 }
 
+fn sidebar_folder(root: &str, relative: &str) -> Result<PathBuf, String> {
+    // Only the root has an empty path. A nested drive prefix must never
+    // replace the root when abs_path pushes each component.
+    let path = if relative.is_empty() {
+        PathBuf::from(root)
+    } else {
+        if relative
+            .split('/')
+            .any(|part| Path::new(part).file_name() != Some(part.as_ref()))
+        {
+            return Err(format!("{relative} is not a folder."));
+        }
+        db::abs_path(root, relative)
+    };
+    match path.metadata() {
+        Ok(m) if m.is_dir() => Ok(path),
+        Ok(_) => Err(format!("{} is not a folder.", path.display())),
+        Err(e) if e.kind() == std::io::ErrorKind::NotFound => Err(format!("{} no longer exists.", path.display())),
+        Err(e) => Err(err(e)),
+    }
+}
+
+#[tauri::command]
+async fn reveal_folder(app: AppHandle, root_id: i64, relative: String) -> Result<(), String> {
+    // An offline volume can stall a stat. Never hold the catalog lock or the UI thread for it.
+    tauri::async_runtime::spawn_blocking(move || {
+        let root = with_db(&app.state::<AppState>(), |c| db::root(c, root_id))?;
+        app.opener()
+            .reveal_item_in_dir(sidebar_folder(&root.path, &relative)?)
+            .map_err(err)
+    })
+    .await
+    .map_err(err)?
+}
+
 // A saved row is not proof that the source is still present. Check on a worker
 // after releasing the database lock, including while a volume is being scanned.
 fn checked_source(a: Asset) -> Result<String, String> {
@@ -1402,6 +1461,7 @@ pub fn run() {
             // Before the catch-up scans below, so they skip the user's ignored folders too.
             ignore_folders(&db::ignored_folders(&conn)?, &data);
             let mode = refresh::Mode::load(&conn)?;
+            let archives = archive::jobs::Jobs::new(cache.join("zip-search-v1.sqlite"));
             let storage = storage::Storage::open(cache, &data, &conn).map_err(std::io::Error::other)?;
             let thumbs_dir = storage.base.join("thumbs");
             let previews_dir = storage.base.join("previews");
@@ -1422,6 +1482,8 @@ pub fn run() {
                 watchers: Mutex::new(HashMap::new()),
                 scanning: Mutex::new(HashSet::new()),
                 background: Mutex::new(background::Queue::new(mode)),
+                archives,
+                archive_view: archive::browse::Browser::default(),
                 maintenance: maintenance::Maintenance::default(),
                 seq: AtomicU64::new(0),
                 duplicates: dupes::Cache::default(),
@@ -1448,6 +1510,21 @@ pub fn run() {
             remove_root,
             rescan,
             refresh::refresh_mode,
+            archive::jobs::archive_action,
+            archive::jobs::archive_status,
+            archive::jobs::archive_search,
+            archive::browse::archive_folder,
+            archive::browse::archive_preview,
+            archive::browse::archive_cancel_preview,
+            archive::browse::archive_close,
+            archive::browse::archive_valid,
+            archive::browse::extract::archive_plan,
+            archive::browse::extract::archive_extract,
+            archive::browse::imports::pending_imports,
+            archive::browse::imports::review_import,
+            archive::browse::imports::accept_import,
+            archive::browse::imports::dismiss_import,
+            archive::browse::imports::pack_origin,
             refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,
@@ -1526,6 +1603,7 @@ pub fn run() {
             export_frames,
             reveal,
             reveal_path,
+            reveal_folder,
             open_default,
             drag_icon,
             app_updates_supported,
@@ -1573,6 +1651,21 @@ pub fn run() {
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn reveal_sidebar_roots_and_nested_directories_only() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path();
+        let nested = root.join("Art pack").join("森");
+        std::fs::create_dir_all(&nested).unwrap();
+        std::fs::write(root.join("file.zip"), b"").unwrap();
+        let resolve = |path: &str| super::sidebar_folder(root.to_str().unwrap(), path);
+        assert_eq!(resolve("").unwrap(), root);
+        assert_eq!(resolve("Art pack/森").unwrap(), nested);
+        for path in ["..", "Art pack/..", "/Art pack", "Art pack//森", "file.zip", "gone"] {
+            assert!(resolve(path).is_err(), "{path}");
+        }
+    }
+
     #[test]
     fn snapshot_and_filtered_reads_agree() {
         let db = crate::db::open_memory();

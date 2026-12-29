@@ -164,6 +164,7 @@ const MIGRATIONS: &[&[&str]] = &[
     &[crate::projects::SCHEMA],
     &[crate::projects::workspace::SCHEMA],
     &[TAG_GROUPS],
+    &[crate::archive::browse::imports::SCHEMA],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -193,6 +194,10 @@ pub fn validate(conn: &Connection) -> Result<()> {
     conn.prepare("SELECT id,path,active FROM projects LIMIT 0")?;
     conn.prepare("SELECT project_id,asset_id FROM project_assets LIMIT 0")?;
     conn.prepare("SELECT project_id,project_path FROM export_receipts LIMIT 0")?;
+    conn.prepare(
+        "SELECT i.batch,i.source_id,i.archive,i.revision,i.root_id,i.folder,i.pack_id,i.purchase,
+        m.ordinal,m.name,m.digest,m.asset_id FROM archive_imports i JOIN archive_members m USING(batch) LIMIT 0",
+    )?;
     notes(conn)?;
     collections(conn)?;
     tag_groups(conn)?;
@@ -1168,6 +1173,37 @@ mod tests {
     use super::*;
 
     #[test]
+    fn both_1_0_patch_profiles_keep_a_schema_10_recovery_copy() {
+        for version in ["1.0.2", "1.0.3"] {
+            let dir = tempfile::tempdir().unwrap();
+            let path = dir.path().join("library.db");
+            let backups = dir.path().join("backups");
+            std::fs::create_dir(&backups).unwrap();
+            let old = Connection::open(&path).unwrap();
+            for sql in MIGRATIONS[..10].iter().copied().flatten() {
+                old.execute_batch(sql).unwrap();
+            }
+            old.pragma_update(None, "user_version", 10).unwrap();
+            old.execute("INSERT INTO tag_groups(name,position) VALUES(?1,0)", [version])
+                .unwrap();
+            drop(old);
+            let upgraded = open_library(&path, Some(&backups)).unwrap();
+            assert_eq!(schema_version(&upgraded).unwrap(), 11);
+            validate(&upgraded).unwrap();
+            let saved = backups.read_dir().unwrap().next().unwrap().unwrap().path();
+            let original = Connection::open(saved).unwrap();
+            assert_eq!(schema_version(&original).unwrap(), 10);
+            for db in [&original, &upgraded] {
+                assert_eq!(
+                    db.query_row("SELECT name FROM tag_groups", [], |r| r.get::<_, String>(0))
+                        .unwrap(),
+                    version
+                );
+            }
+        }
+    }
+
+    #[test]
     fn failed_upgrade_rolls_back_every_step_and_its_version() {
         let mut conn = Connection::open_in_memory().unwrap();
         let steps: &[&[&str]] = &[&[SCHEMA], &["CREATE TABLE partial (id INTEGER)", "INVALID SQL"]];
@@ -1259,7 +1295,7 @@ mod tests {
         drop(old);
 
         let conn = open(&db).unwrap();
-        assert_eq!(schema_version(&conn).unwrap(), 10);
+        assert_eq!(schema_version(&conn).unwrap(), MIGRATIONS.len());
         assert_eq!(asset(&conn, 42).unwrap().tags, ["coin"]);
         assert_eq!(rows(&conn, "asset_tags"), pairs(&[(42, "coin"), (43, "coin")]));
         assert_eq!(collections(&conn).unwrap()[0].rule.as_ref().unwrap().query, "#coin");

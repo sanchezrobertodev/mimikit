@@ -1,4 +1,20 @@
 {
+  "importPack": {
+    "review": "Als Paket prüfen",
+    "private": "Private Kaufnotiz",
+    "privacy": "In der Bibliothek und ihren Sicherungen gespeichert. Von Credits und Exporten ausgeschlossen.",
+    "record": "Dateien entpackt. Die letzte Datei konnte der Prüfung nicht hinzugefügt werden.",
+    "changed": "Dateien wurden geändert oder fehlen. Ziel prüfen und erneut scannen.",
+    "waiting": "Indizierung läuft. Falls Dateien fehlen, Ziel erneut scannen.",
+    "saved": "Paket gespeichert. Vor dem Export der Credits die Lizenz unter Pakete prüfen.",
+    "members": "Entpackte Dateien · {{n}}",
+    "evidence": "Quelldokumente",
+    "incomplete": "Einige Dokumente fehlen oder wurden gekürzt. Originale prüfen.",
+    "conflict": "Mehrere Lizenzquellen gefunden. Bitte die Bedingungen prüfen.",
+    "discard": "Prüfung verwerfen",
+    "discardHint": "Prüfung verwerfen? Entpackte Dateien bleiben in der Bibliothek.",
+    "later": "Später prüfen"
+  },
   "savedLibrary": "Gespeicherte Bibliothek",
   "loadingLibrary": "Vollständige Bibliothek wird geladen…",
   "availability": {

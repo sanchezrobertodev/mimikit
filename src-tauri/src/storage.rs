@@ -38,7 +38,7 @@ pub struct Storage {
     fallback: bool,
 }
 
-fn linked(m: &fs::Metadata) -> bool {
+pub(crate) fn linked(m: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -49,7 +49,7 @@ fn linked(m: &fs::Metadata) -> bool {
     m.is_symlink()
 }
 
-fn directory(path: &Path) -> Result<(), String> {
+pub(crate) fn directory(path: &Path) -> Result<(), String> {
     if !path.is_absolute() || path.components().any(|c| c == std::path::Component::ParentDir) {
         return Err(UNSAFE.into());
     }
@@ -75,9 +75,14 @@ fn key(name: &str, thumb: bool) -> bool {
     let Some((stem, ext)) = name.split_once('.') else {
         return false;
     };
-    stem.len() == 32
-        && stem.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase())
-        && (ext == "png" || (!thumb && matches!(ext, "strip.png" | "wav")))
+    let digest = |s: &str| s.len() == 32 && s.bytes().all(|b| b.is_ascii_hexdigit() && !b.is_ascii_uppercase());
+    digest(stem)
+        && (ext == "png"
+            || (!thumb && matches!(ext, "strip.png" | "wav"))
+            || ext
+                .strip_prefix("zip.")
+                .and_then(|s| s.strip_suffix(".png"))
+                .is_some_and(digest))
 }
 
 fn millis(time: SystemTime) -> u64 {
@@ -273,8 +278,25 @@ struct Plan {
 }
 
 // Iterate a separate read-only snapshot. Do not hold the UI's catalog mutex for this walk.
-fn catalog(db: &Connection, entries: &[Entry]) -> Result<HashMap<String, bool>, String> {
+fn catalog(
+    db: &Connection,
+    entries: &[Entry],
+    records: &HashMap<String, u64>,
+) -> Result<HashMap<String, bool>, String> {
     let mut keys = HashMap::new();
+    // A container prefix alone is not proof that the app created a file.
+    let mut archives: HashMap<&str, Vec<&str>> = HashMap::new();
+    for e in entries {
+        if let Some((prefix, _)) = e
+            .path
+            .file_name()
+            .and_then(|s| s.to_str())
+            .and_then(|s| s.split_once(".zip."))
+            && records.contains_key(&e.token)
+        {
+            archives.entry(prefix).or_default().push(&e.token);
+        }
+    }
     let needed: HashMap<_, _> = entries
         .iter()
         .filter_map(|e| Some(((e.thumb, e.path.file_name()?.to_str()?), &e.token)))
@@ -313,6 +335,13 @@ fn catalog(db: &Connection, entries: &[Entry]) -> Result<HashMap<String, bool>, 
         }
         if kind::needs_wav(&ext) {
             accept(false, &format!("{}.wav", &name[..32]));
+        }
+        if ext == "zip"
+            && let Some(tokens) = archives.get(&name[..32])
+        {
+            for token in tokens {
+                keys.insert((*token).to_owned(), missing);
+            }
         }
     }
     Ok(keys)
@@ -374,8 +403,8 @@ fn snapshot(state: &AppState) -> Result<Connection, String> {
 fn managed(state: &AppState) -> Result<Vec<Entry>, String> {
     let s = &state.storage;
     let mut entries = s.inventory()?;
-    let keys = catalog(&snapshot(state)?, &entries)?;
     let records = history(&s.journal);
+    let keys = catalog(&snapshot(state)?, &entries, &records)?;
     entries.retain_mut(|e| {
         if let Some(&used) = records.get(&e.token) {
             e.used = used;
@@ -411,8 +440,8 @@ fn prepare(state: &AppState, mode: Mode) -> Result<Plan, String> {
     let s = &state.storage;
     check_roots(state)?;
     let mut entries = s.inventory()?;
-    let keys = catalog(&snapshot(state)?, &entries)?;
     let records = history(&s.journal);
+    let keys = catalog(&snapshot(state)?, &entries, &records)?;
     for e in &mut entries {
         if let Some(&used) = records.get(&e.token) {
             e.used = used;

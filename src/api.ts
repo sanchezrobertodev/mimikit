@@ -6,6 +6,7 @@ import { relaunch } from "@tauri-apps/plugin-process";
 import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
+import type { ArchiveLocation } from "./types";
 import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
@@ -14,6 +15,78 @@ import type { TaggingStatus, TagModel } from "./lib/tagging";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, MeaningStatus, Notes, Root, ScanProgress, SpriteSheet, TagGroup, TagSnapshot, TextPreview } from "./types";
 
 export type RefreshMode = "smart" | "verify" | "manual";
+
+export interface ArchiveHit {
+  assetId: number;
+  rootId: number;
+  revision: string;
+  ordinal: number;
+  container: string;
+  path: string;
+  kind: Asset["kind"];
+}
+
+export interface ArchiveStatus {
+  busy: boolean;
+  paused: boolean;
+  done: number;
+  total: number;
+  failed: number;
+  revision: number;
+  manual: boolean;
+  offline: number;
+  incomplete: boolean;
+}
+
+export type ArchiveCursor = [number, number] | null;
+export type ArchivePage = { hits: ArchiveHit[]; more: boolean; skipped: number };
+
+export interface ArchiveEntry {
+  name: string;
+  ordinal: number | null;
+  size: number;
+  preview: "folder" | "image" | "unsupported" | "large";
+}
+
+export interface ExtractionPlan {
+  token: string;
+  rows: { ordinal: number; path: string; size: number; skip: "unsafe" | "conflict" | null }[];
+  total: number;
+  available: number;
+}
+
+export interface ExtractionResult {
+  completed: number[];
+  error: string | null;
+  batch: string | null;
+}
+
+export interface PendingImport { batch: string; archive: string }
+export interface PackOrigin { archive: string; revision: string; purchase: string }
+export interface ImportReview {
+  archive: string;
+  revision: string;
+  folder: string;
+  items: { ordinal: number; name: string; id: number | null; image: boolean }[];
+  documents: { ordinal: number; name: string; license: boolean; text: string | null }[];
+  incomplete: boolean;
+}
+export interface ImportChoice {
+  details: PackDetails;
+  ids: number[];
+  purchase: string;
+  license: string;
+  attribution: string;
+  documentId: number | null;
+}
+
+export interface ArchiveFolder {
+  revision: string;
+  offset: number;
+  total: number;
+  skipped: number;
+  entries: ArchiveEntry[];
+}
 
 export interface Project {
   id: number;
@@ -110,6 +183,26 @@ export type CleanupMode = "orphans" | "trim" | "clear";
 export interface StorageReview { count: number; bytes: number; protected: number; token: string }
 
 export const api = {
+  archiveFolder: (session: string, first: boolean, location: ArchiveLocation) =>
+    invoke<ArchiveFolder>("archive_folder", { session, first, location }),
+  archiveValid: (session: string) => invoke<boolean>("archive_valid", { session }),
+  archiveClose: (session: string) => invoke<void>("archive_close", { session }),
+  archivePlan: (session: string, dest: string, ordinals: number[]) =>
+    invoke<ExtractionPlan>("archive_plan", { session, dest, ordinals }),
+  archiveExtract: (session: string, token: string, review: boolean) =>
+    invoke<ExtractionResult>("archive_extract", { session, token, review }),
+  pendingImports: () => invoke<PendingImport[]>("pending_imports"),
+  reviewImport: (batch: string) => invoke<ImportReview>("review_import", { batch }),
+  dismissImport: (batch: string) => invoke<void>("dismiss_import", { batch }),
+  acceptImport: (batch: string, input: ImportChoice) => invoke<number>("accept_import", { batch, input }),
+  packOrigin: (id: number) => invoke<PackOrigin | null>("pack_origin", { id }),
+  archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
+    invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
+  archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
+  archiveAction: (action: "start" | "cancel" | "retry" | "rebuild") => invoke<void>("archive_action", { action }),
+  archiveStatus: () => invoke<ArchiveStatus>("archive_status"),
+  archiveSearch: (query: string, filter: string, after: ArchiveCursor) =>
+    invoke<ArchivePage>("archive_search", { query, filter, after }),
   listLicenses: () => invoke<LicenseRecord[]>("list_licenses"),
   saveLicense: (record: LicenseRecord, clear = false) => invoke<void>("save_license", { record, clear }),
   writeCredits: (dir: string, markdown: boolean, contents: string) => invoke<string>("write_credits", { dir, markdown, contents }),
@@ -126,7 +219,8 @@ export const api = {
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
-  updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
+  updatePack: (id: number, details: PackDetails, purchase?: string) =>
+    invoke<void>("update_pack", { id, details, purchase: purchase ?? null }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
   workspaceId: () => invoke<string>("workspace_id"),
@@ -245,6 +339,7 @@ export const api = {
   trashDuplicates: (keep: number, remove: number[]) => invoke<number>("trash_duplicates", { keep, remove }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  revealFolder: (rootId: number, relative: string) => invoke<void>("reveal_folder", { rootId, relative }),
   openDefault: (id: number) => invoke<void>("open_default", { id }),
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */

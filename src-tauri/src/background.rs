@@ -290,9 +290,10 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
     let mut changed = Vec::new();
     if current() {
         let manual = state.background.lock().unwrap().mode == Mode::Manual;
-        if manual {
+        // Explicit imports supply their own exact list of published files.
+        if manual && !job.explicit {
             job.events.clear();
-            if !job.explicit && job.scan {
+            if job.scan {
                 job.stop.store(true, Ordering::Release);
             }
         }
@@ -333,6 +334,9 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
         let metadata =
             crate::with_db(state, |c| c.execute("DELETE FROM visibility_change", [])).map_or(true, |n| n > 0);
         let _ = app.emit("assets-changed", metadata);
+    }
+    if !job.stop.load(Ordering::Acquire) && (job.scan || !changed.is_empty()) {
+        crate::archive::jobs::changed(app, id, (!job.scan).then_some(changed.as_slice()), job.explicit);
     }
     if !changed.is_empty() {
         crate::analysis::changed(app, &changed);

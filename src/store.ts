@@ -2,6 +2,7 @@ import { getVersion } from "@tauri-apps/api/app";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { create } from "zustand";
 import { api, errorText } from "./api";
+import type { ArchiveLocation } from "./types";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
 import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
@@ -29,6 +30,8 @@ export interface Toast {
 
 interface State extends Prefs {
   workspaceId: string | null;
+  archive: ArchiveLocation | null;
+  browseZip: (assetId: number, folder?: string, revision?: string | null, focus?: number | null) => void;
   resume: Cursor | null;
   resumeScroll: { id: number; top: number } | null;
   opening: boolean;
@@ -38,6 +41,7 @@ interface State extends Prefs {
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
+  packRevision: number;
   /** Tag groups in their order, each with its tags. */
   tagGroups: TagGroup[];
   /** Files indexed so far, per root being scanned. */
@@ -424,6 +428,9 @@ export const useStore = create<State>((set, get, store) => {
   return {
     ...prefs,
     workspaceId: null,
+    archive: null,
+    browseZip: (assetId, folder = "", revision = null, focus = null) =>
+      set({ archive: { assetId, folder, revision, focus, offset: 0 } }),
     resume: null,
     resumeScroll: null,
     opening: true,
@@ -433,6 +440,7 @@ export const useStore = create<State>((set, get, store) => {
     roots: [],
     assets: [],
     collections: [],
+    packRevision: 0,
     tagGroups: [],
     scanning: {},
     firstImportRoot: null,
