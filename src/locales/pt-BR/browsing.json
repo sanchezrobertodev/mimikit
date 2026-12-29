@@ -61,5 +61,18 @@
   "light": "Claro",
   "magnify": "Zoom",
   "renderError": "Não foi possível mostrar o arquivo. Verifique formato, tamanho e disponibilidade.",
-  "projection": "A vista de 360° requer uma imagem equirretangular"
+  "projection": "A vista de 360° requer uma imagem equirretangular",
+  "layers": "Inspecionar camadas",
+  "layer": "Camada {{index}}",
+  "effects": "Apenas mistura normal. Efeitos, máscaras e mapas de blocos podem variar. Alterações temporárias.",
+  "original": "Restaurar visibilidade",
+  "tagRange": "Tag de animação",
+  "allFrames": "Todos os quadros",
+  "frame": "Quadro",
+  "from": "Primeiro quadro",
+  "to": "Último quadro",
+  "play": "Reproduzir",
+  "pause": "Pausar",
+  "layersError": "Prévia de camadas indisponível. Feche esta janela para voltar à prévia salva.",
+  "customRange": "Intervalo personalizado"
 }

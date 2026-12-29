@@ -488,12 +488,20 @@ const AudioView = lazy(() => import("./AudioView"));
 const ModelView = lazy(() => import("./ModelView"));
 const SvgView = lazy(() => import("./SvgView"));
 const EnvironmentView = lazy(() => import("./EnvironmentView"));
+const LayeredView = lazy(() => import("./LayeredView"));
 
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
   const fail = usePreviewFailure();
   switch (asset.kind) {
     case "image":
+      if (asset.ext === "psd" || ASEPRITE.has(asset.ext)) {
+        return <Suspense fallback={<span role="status">…</span>}>
+          <LayeredView key={previewKey(asset)} asset={asset}>
+            <ImageView asset={asset} pixelated={pixelated} full={full} />
+          </LayeredView>
+        </Suspense>;
+      }
       if (asset.ext === "svg" || asset.ext === "exr" || asset.ext === "hdr") {
         const Special = asset.ext === "svg" ? SvgView : EnvironmentView;
         return <Suspense fallback={<span role="status">…</span>}><Special key={previewKey(asset)} asset={asset} /></Suspense>;

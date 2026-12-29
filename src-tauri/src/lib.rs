@@ -1553,6 +1553,7 @@ pub fn run() {
             document::read_text,
             document::document_reference,
             inspection::environment_pixels,
+            inspection::layers::inspect_layers,
             set_favorite,
             set_rating,
             list_licenses,

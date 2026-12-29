@@ -163,7 +163,16 @@ pub fn each_frame(b: &[u8], mut each: impl FnMut(RgbaImage)) -> Result<(), Strin
 
 /// Flattens each of the first `limit` frames, in order, and hands it to `each`. None for a file that isn't Aseprite or
 /// is cut short; an error for one this can't draw.
-fn parse(b: &[u8], limit: usize, mut each: impl FnMut(RgbaImage)) -> Option<Result<(), String>> {
+fn parse(b: &[u8], limit: usize, each: impl FnMut(RgbaImage)) -> Option<Result<(), String>> {
+    parse_with_layers(b, limit, None, each)
+}
+
+pub(crate) fn parse_with_layers(
+    b: &[u8],
+    limit: usize,
+    mut sheet: Option<&mut crate::inspection::layers::Sheet>,
+    mut each: impl FnMut(RgbaImage),
+) -> Option<Result<(), String>> {
     let (w, h) = size(b)?;
     let bpp = match u16_at(b, 12)? {
         32 => 4,
@@ -211,8 +220,13 @@ fn parse(b: &[u8], limit: usize, mut each: impl FnMut(RgbaImage)) -> Option<Resu
                         255
                     };
                     open.truncate(usize::from(u16_at(d, 4)?));
+                    let shown = if let Some(info) = &mut sheet {
+                        info.layer(d)?
+                    } else {
+                        lflags & 1 != 0 && lflags & 64 == 0
+                    };
                     s.layers.push(Layer {
-                        shown: lflags & 1 != 0 && lflags & 64 == 0,
+                        shown,
                         group,
                         parent: open.last().copied(),
                         opacity,
@@ -252,6 +266,9 @@ fn parse(b: &[u8], limit: usize, mut each: impl FnMut(RgbaImage)) -> Option<Resu
                         // Tilemaps aren't drawn.
                         _ => continue,
                     };
+                    if let Some(info) = &mut sheet {
+                        info.allow_cel(src.w, src.h)?;
+                    }
                     let pixels = src.decode(bpp)?;
                     sources.push(src);
                     s.cels.push(Cel {
@@ -264,6 +281,11 @@ fn parse(b: &[u8], limit: usize, mut each: impl FnMut(RgbaImage)) -> Option<Resu
                         h: src.h,
                         pixels,
                     });
+                }
+                0x2018 => {
+                    if let Some(info) = &mut sheet {
+                        info.tags(d)?;
+                    }
                 }
                 0x2019 => {
                     new_palette = true;
@@ -377,7 +399,7 @@ impl Sprite {
 }
 
 /// Draws `s` with alpha `a` over `d` (straight, not premultiplied, alpha).
-fn over(d: &mut [u8; 4], s: [u8; 4], a: u32) {
+pub(crate) fn over(d: &mut [u8; 4], s: [u8; 4], a: u32) {
     let da = u32::from(d[3]) * (255 - a) / 255;
     let out = a + da;
     if out == 0 {
