@@ -177,10 +177,24 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   return { launch, selection, rescan };
 }
 
+// WebView2 can briefly lock the port marker while replacing it between launches.
+// Keep the old marker for comparison and never attach to a previous app.
+async function readMarker(path, read = readFileSync) {
+  for (let attempt = 0; ; attempt++) {
+    try {
+      return read(path, "utf8");
+    } catch (error) {
+      if (error.code === "ENOENT") return null;
+      if (error.code !== "EBUSY" || attempt >= 25) throw error;
+      await delay(20);
+    }
+  }
+}
+
 async function run(exe, mode) {
   const webview = join(dir, "WebView");
   const marker = join(webview, "EBWebView", "DevToolsActivePort");
-  const previous = existsSync(marker) && readFileSync(marker, "utf8");
+  const previous = await readMarker(marker);
   const started = Date.now();
   const app = spawn(exe, [], { env: {
     ...process.env,
@@ -199,8 +213,7 @@ async function run(exe, mode) {
         throw new Error(`${mode}: no Mimikit page, database=${existsSync(live)}, port file=${existsSync(marker)}, targets=${targets?.length}`);
       }
       await delay(20, undefined, { signal });
-      if (!existsSync(marker)) continue;
-      const active = readFileSync(marker, "utf8");
+      const active = await readMarker(marker);
       if (!active || active === previous) continue;
       const port = Number(active.split("\n")[0]);
       if (!port) continue;
