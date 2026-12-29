@@ -15,6 +15,7 @@ import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
+import { useSavedView } from "./components/SavedViews";
 import { InsightsView } from "./components/InsightsView";
 import { TagsView } from "./components/TagsView";
 import { Palette } from "./components/Palette";
@@ -149,6 +150,8 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 
 export default function App() {
   const s = useStore();
+  // Keep the replay counter alive on pages without a filter toolbar, including Home.
+  useSavedView();
 
   useEffect(observeGrid, []);
   const visibleRoot = s.folder?.rootId ?? null;
