@@ -164,7 +164,12 @@ fn page(zip: &Archive, revision: &str, loc: &Location) -> Result<Page, String> {
             skipped += 1;
             continue;
         }
-        let Some(tail) = m.name.strip_prefix(folder) else {
+        // A directory marked by attributes alone may omit the final slash.
+        let Some(tail) = m
+            .name
+            .strip_prefix(folder)
+            .or_else(|| (m.kind == Kind::Directory && folder.strip_suffix('/') == Some(m.name.as_ref())).then_some(""))
+        else {
             continue;
         };
         if kind::ignored_rel(m.name.trim_end_matches('/'), || m.kind == Kind::Directory) {

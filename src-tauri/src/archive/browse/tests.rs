@@ -12,6 +12,29 @@ fn encoded(fmt: ImageFormat) -> Vec<u8> {
 }
 
 #[test]
+fn attribute_only_empty_directories_are_browsable() {
+    let dir = tempfile::tempdir().unwrap();
+    for attributes in [0x10u32, 0o040000 << 16] {
+        let mut data = fixture(&[("empty", b"", STORE)]);
+        let at = data.windows(4).position(|w| w == b"PK\x01\x02").unwrap();
+        data[at + 38..at + 42].copy_from_slice(&attributes.to_le_bytes());
+        fs::write(dir.path().join("pack.zip"), data).unwrap();
+        let o = Opened::load(1, dir.path().into(), "pack.zip".into(), &AtomicBool::new(false)).unwrap();
+        let mut loc = Location {
+            asset_id: 1,
+            revision: None,
+            folder: String::new(),
+            offset: 0,
+            focus: None,
+        };
+        let root = page(&o.zip, &o.revision, &loc).unwrap();
+        assert_eq!(root.entries[0].preview, "folder");
+        loc.folder = format!("{}/", root.entries[0].name);
+        assert_eq!(page(&o.zip, &o.revision, &loc).unwrap().total, 0);
+    }
+}
+
+#[test]
 fn folders_preserve_duplicate_ordinals_and_land_on_the_search_hit() {
     let dir = tempfile::tempdir().unwrap();
     let mut files = vec![("Art/coin.png", b"x".as_slice(), STORE); 60];
