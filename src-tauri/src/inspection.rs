@@ -137,7 +137,7 @@ mod tests {
         let pixels = environment(bytes.get_ref(), "exr").unwrap();
         assert_eq!(pixels.len(), 8 + 3 * 16);
         assert_eq!(f32::from_le_bytes(pixels[12..16].try_into().unwrap()), 8.0);
-        for (sample, alpha) in pixels[8..].chunks_exact(16).zip([0.0, 0.5, 1.0]) {
+        for (sample, alpha) in pixels[8..].as_chunks::<16>().0.iter().zip([0.0, 0.5, 1.0]) {
             assert_eq!(f32::from_le_bytes(sample[12..16].try_into().unwrap()), alpha);
         }
     }

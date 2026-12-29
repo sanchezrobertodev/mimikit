@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Rehearse folder navigation, saved views, ZIP reading and layout changes during Windows upgrade checks.
 - Optionally create cached previews with a local Blender installation after explicit approval.
 - Browse PDFs with page navigation, zoom and thumbnails.
 - Inspect PSD layers and Aseprite frames and tags without changing the original.
