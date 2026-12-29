@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import type { Pack } from "../api";
 import { licenseIndex } from "./credits.ts";
-import { GROUPS } from "./browsing.ts";
+import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
@@ -79,3 +79,9 @@ assert.equal(gallery.cards[0].zip, true);
 assert.equal(gallery.cards[0].offline, true);
 assert.equal(gallery.cards[0].count, 6);
 assert.equal(gallery.cards[0].bytes, 2540);
+assert.equal(readLayout("filmstrip"), "filmstrip");
+assert.equal(filmstripOrigin("gallery", "grid"), "gallery");
+assert.equal(filmstripOrigin("filmstrip", "list"), "list");
+assert.equal(filmstripOrigin("filmstrip", "filmstrip"), "grid");
+assert.notEqual(previewKey(sample[0]), previewKey({ ...sample[0], cacheStamp: 6 }));
+assert.notEqual(previewKey(sample[0]), previewKey({ ...sample[0], path: "moved.png" }));

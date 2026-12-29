@@ -26,5 +26,8 @@
   "folders": "文件夹",
   "direct": "当前文件夹的文件",
   "offline": "离线",
-  "noMatch": "此文件夹中没有匹配的文件"
+  "noMatch": "此文件夹中没有匹配的文件",
+  "filmstrip": "胶片带",
+  "choose": "选择文件以预览",
+  "leave": "返回上一布局 (Esc)"
 }

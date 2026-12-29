@@ -26,5 +26,8 @@
   "folders": "Folders",
   "direct": "Files here",
   "offline": "Offline",
-  "noMatch": "No matching files in this folder"
+  "noMatch": "No matching files in this folder",
+  "filmstrip": "Filmstrip",
+  "choose": "Select a file to preview it",
+  "leave": "Return to previous layout (Esc)"
 }

@@ -8,8 +8,16 @@ import { colorName, NAMED_COLORS, type LabSwatch } from "./colors.ts";
 
 export const GROUPS = ["none", "folder", "kind", "pack", "dimensions", "size", "format", "modified", "added", "creator", "license", "rating", "color"] as const;
 export type GroupBy = typeof GROUPS[number];
-export const LAYOUTS = ["grid", "list", "gallery"] as const;
+export const LAYOUTS = ["grid", "list", "gallery", "filmstrip"] as const;
 export type Layout = typeof LAYOUTS[number];
+
+export function previewKey(a: Asset) {
+  return JSON.stringify([a.id, a.path, a.size, a.mtime, a.cacheStamp]);
+}
+
+export function filmstripOrigin(current: Layout, last: Layout): Layout {
+  return current === "filmstrip" ? last === "filmstrip" ? "grid" : last : current;
+}
 
 export function readLayout(input: unknown): Layout {
   return LAYOUTS.includes(input as Layout) ? input as Layout : "grid";

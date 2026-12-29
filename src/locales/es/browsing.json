@@ -26,5 +26,8 @@
   "folders": "Carpetas",
   "direct": "Archivos aquí",
   "offline": "Sin conexión",
-  "noMatch": "No hay coincidencias en esta carpeta"
+  "noMatch": "No hay coincidencias en esta carpeta",
+  "filmstrip": "Tira de imágenes",
+  "choose": "Selecciona un archivo para verlo",
+  "leave": "Volver al diseño anterior (Esc)"
 }

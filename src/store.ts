@@ -22,6 +22,8 @@ import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
 
+import { filmstripOrigin } from "./lib/browsing";
+
 export interface Toast {
   id: number;
   message: string;
@@ -38,6 +40,7 @@ interface State extends Prefs {
   folderState: FolderState | null;
   rememberFolder: (f: FolderFilter) => Promise<FolderPreference>;
   editFolder: (f: FolderFilter, edit: FolderEdit) => Promise<FolderPreference>;
+  beforeFilmstrip: Layout;
   workspaceId: string | null;
   archive: ArchiveLocation | null;
   browseZip: (assetId: number, folder?: string, revision?: string | null, focus?: number | null) => void;
@@ -460,6 +463,7 @@ export const useStore = create<State>((set, get, store) => {
       if (!get().folderState) await refreshFolders();
       return updated;
     },
+    beforeFilmstrip: "grid",
     workspaceId: null,
     archive: null,
     browseZip: (assetId, folder = "", revision = null, focus = null) =>
@@ -768,7 +772,11 @@ export const useStore = create<State>((set, get, store) => {
       persist();
     },
     setLayout: (layout) => {
-      set({ layout });
+      set((s) => ({
+        layout,
+        beforeFilmstrip: layout === "filmstrip" ? filmstripOrigin(s.layout, s.beforeFilmstrip) : s.beforeFilmstrip,
+        peek: layout === "filmstrip" || s.layout === "filmstrip" ? false : s.peek,
+      }));
       persist();
     },
     setGroupBy: (groupBy) => {
