@@ -15,6 +15,7 @@ use std::{
 };
 use tauri::{AppHandle, Manager, State};
 
+pub(crate) mod documents;
 pub(crate) mod extract;
 pub(crate) mod imports;
 
@@ -215,7 +216,9 @@ fn page(zip: &Archive, revision: &str, loc: &Location) -> Result<Page, String> {
             } else {
                 let (name, ordinal) = files[pos - dirs.len()];
                 let member = &zip.members()[ordinal];
-                let preview = if format(member).is_none() {
+                let preview = if documents::text(member) {
+                    if documents::fits(member) { "document" } else { LARGE }
+                } else if format(member).is_none() {
                     "unsupported"
                 } else if member.size > INPUT_LIMIT {
                     LARGE

@@ -1523,6 +1523,7 @@ pub fn run() {
             archive::jobs::archive_search,
             archive::browse::archive_folder,
             archive::browse::archive_preview,
+            archive::browse::documents::archive_document,
             archive::browse::archive_cancel_preview,
             archive::browse::archive_close,
             archive::browse::archive_valid,

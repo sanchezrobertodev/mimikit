@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "Não foi possível exibir este arquivo.",
+    "large": "O arquivo excede os limites da prévia.",
+    "unsupported": "Prévia de PNG, JPEG, WebP e documentos de texto em ZIPs."
+  },
   "blender": {
     "open": "Abrir no Blender",
     "choose": "Escolher Blender…",

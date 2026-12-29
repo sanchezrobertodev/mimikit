@@ -47,7 +47,7 @@ export interface ArchiveEntry {
   name: string;
   ordinal: number | null;
   size: number;
-  preview: "folder" | "image" | "unsupported" | "large";
+  preview: "folder" | "image" | "document" | "unsupported" | "large";
 }
 
 export interface ExtractionPlan {
@@ -207,6 +207,8 @@ export const api = {
   packOrigin: (id: number) => invoke<PackOrigin | null>("pack_origin", { id }),
   archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
     invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
+  archiveDocument: (session: string, request: string, revision: string, ordinal: number, relative: string | null) =>
+    invoke<{ ordinal: number; path: string; text: string | null }>("archive_document", { session, request, revision, ordinal, relative }),
   archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
   archiveAction: (action: "start" | "cancel" | "retry" | "rebuild") => invoke<void>("archive_action", { action }),
   archiveStatus: () => invoke<ArchiveStatus>("archive_status"),

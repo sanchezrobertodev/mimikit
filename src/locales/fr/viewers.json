@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "Aperçu du fichier impossible.",
+    "large": "Ce fichier dépasse les limites de l’aperçu.",
+    "unsupported": "Aperçu des images PNG, JPEG, WebP et des documents texte dans les ZIP."
+  },
   "blender": {
     "open": "Ouvrir dans Blender",
     "choose": "Choisir Blender…",

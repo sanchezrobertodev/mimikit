@@ -72,7 +72,7 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
   const rich = Reader && !source && !truncated;
   return (
     <section className="document-view" aria-label={links.path} onKeyDown={(e) => {
-      if (e.key !== "Escape") e.stopPropagation();
+      if (e.key !== "Escape" && !(e.altKey && e.key.startsWith("Arrow"))) e.stopPropagation();
     }}>
       {Reader && !truncated && (
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
