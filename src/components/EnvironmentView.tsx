@@ -15,7 +15,7 @@ export default function EnvironmentView({ asset }: { asset: Asset }) {
   const fail = usePreviewFailure();
   useEffect(() => {
     const canvas = surface.current!;
-    const context = canvas.getContext("2d", { alpha: false });
+    const context = canvas.getContext("2d");
     if (!context || typeof Worker === "undefined") {
       fail(t("browsing.renderError"));
       return;

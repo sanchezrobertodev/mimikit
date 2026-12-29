@@ -75,7 +75,7 @@ pub(crate) async fn environment_pixels(state: State<'_, AppState>, source: Sourc
         .map(Response::new)
 }
 
-/// Send a bounded linear-light RGB surface once. Exposure and rotation stay in the viewer.
+/// Send a bounded linear-light RGBA surface once. Exposure and rotation stay in the viewer.
 fn environment(bytes: &[u8], ext: &str) -> Result<Vec<u8>, String> {
     let format = if ext == "hdr" {
         ImageFormat::Hdr
@@ -94,17 +94,17 @@ fn environment(bytes: &[u8], ext: &str) -> Result<Vec<u8>, String> {
     let mut reader = reader();
     reader.limits(limits);
     let image = reader.decode().map_err(err)?;
-    let rgb = if w > 1536 || h > 1024 {
+    let rgba = if w > 1536 || h > 1024 {
         image
             .resize(1536, 1024, image::imageops::FilterType::Nearest)
-            .into_rgb32f()
+            .into_rgba32f()
     } else {
-        image.into_rgb32f()
+        image.into_rgba32f()
     };
-    let mut out = Vec::with_capacity(8 + rgb.as_raw().len() * 4);
-    out.extend(rgb.width().to_le_bytes());
-    out.extend(rgb.height().to_le_bytes());
-    for channel in rgb.into_raw() {
+    let mut out = Vec::with_capacity(8 + rgba.as_raw().len() * 4);
+    out.extend(rgba.width().to_le_bytes());
+    out.extend(rgba.height().to_le_bytes());
+    for channel in rgba.into_raw() {
         let value = if channel.is_finite() { channel.max(0.0) } else { 0.0 };
         out.extend(value.to_le_bytes());
     }
@@ -122,19 +122,23 @@ mod tests {
             .encode(&[image::Rgb([4.0, 1.0, 0.5]); 8], 8, 1)
             .unwrap();
         let pixels = environment(&hdr, "hdr").unwrap();
-        assert_eq!(pixels.len(), 8 + 8 * 12);
+        assert_eq!(pixels.len(), 8 + 8 * 16);
         assert_eq!(f32::from_le_bytes(pixels[8..12].try_into().unwrap()), 4.0);
+        assert_eq!(f32::from_le_bytes(pixels[20..24].try_into().unwrap()), 1.0);
         assert!(environment(b"broken", "exr").is_err());
         assert!(environment(b"#?RADIANCE\nFORMAT=32-bit_rle_rgbe\n\n-Y 4096 +X 16384\n", "hdr").is_err());
     }
 
     #[test]
     fn exr_is_read_without_clipping_or_upscaling() {
-        let img = image::Rgb32FImage::from_pixel(3, 1, image::Rgb([0.25, 8.0, 0.5]));
+        let img = image::Rgba32FImage::from_fn(3, 1, |x, _| image::Rgba([0.25, 8.0, 0.5, x as f32 * 0.5]));
         let mut bytes = Cursor::new(vec![]);
         img.write_to(&mut bytes, ImageFormat::OpenExr).unwrap();
         let pixels = environment(bytes.get_ref(), "exr").unwrap();
-        assert_eq!(pixels.len(), 8 + 3 * 12);
+        assert_eq!(pixels.len(), 8 + 3 * 16);
         assert_eq!(f32::from_le_bytes(pixels[12..16].try_into().unwrap()), 8.0);
+        for (sample, alpha) in pixels[8..].chunks_exact(16).zip([0.0, 0.5, 1.0]) {
+            assert_eq!(f32::from_le_bytes(sample[12..16].try_into().unwrap()), alpha);
+        }
     }
 }
