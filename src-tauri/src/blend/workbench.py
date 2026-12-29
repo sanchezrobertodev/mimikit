@@ -21,12 +21,25 @@ bpy.ops.wm.open_mainfile(
     filepath=str(base / "input.blend"), load_ui=False, use_scripts=False
 )
 source = bpy.context.scene
+# A collection or mesh can be linked along several paths. One renderable
+# path from this scene suffices, even if another parent is hidden.
+pending = [source.collection]
+visited = set()
+visible = set()
+while pending:
+    group = pending.pop()
+    if group in visited or group.hide_render:
+        continue
+    visited.add(group)
+    visible.update(group.objects)
+    pending.extend(group.children)
+
 scene = bpy.data.scenes.new("Mimikit preview")
 lo = Vector((float("inf"),) * 3)
 hi = Vector((-float("inf"),) * 3)
 vertices = objects = 0
 for obj in source.objects:
-    if obj.type != "MESH" or obj.hide_render or not obj.data.vertices:
+    if obj not in visible or obj.type != "MESH" or obj.hide_render or not obj.data.vertices:
         continue
     objects += 1
     vertices += len(obj.data.vertices)
