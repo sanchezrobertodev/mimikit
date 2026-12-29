@@ -145,6 +145,23 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
     const files = await invoke("compare_export", { project, receipt: receipt.id });
     ensure(files.source === "matches" && files.destination === "matches", "Receipt mismatch");
   }
+  // Exercise the original ZIP only on the candidate, outside the measured intervals.
+  if (mode === "upgrade" || mode === "restore") {
+    const { rows } = await invoke("list_assets");
+    const archives = rows.filter((row) => row[4] === "tiles.zip");
+    ensure(rows.length === count && archives.length === 1, "Expected one physical tiles.zip");
+    const session = "upgrade-" + mode;
+    try {
+      const location = { assetId: archives[0][0], folder: "", offset: 0 };
+      const page = await invoke("archive_folder", { session, first: true, location });
+      const [entry] = page.entries;
+      ensure(page.total === 1 && entry?.name === "tile.png" && entry.preview === "image",
+        "Expected tile.png inside the pre-existing ZIP");
+      await invoke("archive_preview", { session, request: "tile", ordinal: entry.ordinal, large: false });
+    } finally {
+      await invoke("archive_close", { session });
+    }
+  }
   if (mode === "mutate") {
     await invoke("set_note", { id: receipts.find((r) => r.sourcePath.endsWith("Crate.obj")).sourceId, note: "Changed before restore" });
     localStorage.setItem("mimikit.perf", "1");
@@ -238,7 +255,13 @@ async function seed() {
     copyFileSync("src-tauri/icons/32x32.png", join(folder, "tile.png"));
     writeFileSync(join(folder, "readme.txt"), "Set " + i);
     writeFileSync(join(folder, "mesh.obj"), `o mesh${i}\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n`);
-    writeFileSync(join(folder, "scene.json"), JSON.stringify({ id: i }));
+    if (i === 1) {
+      // Use Windows' bsdtar rather than the Git Bash tar on PATH.
+      const tar = join(process.env.SystemRoot, "System32", "tar.exe");
+      execFileSync(tar, ["-a", "-cf", "tiles.zip", "tile.png"], { cwd: folder });
+    } else {
+      writeFileSync(join(folder, "scene.json"), JSON.stringify({ id: i }));
+    }
   }
   const files = treeHash(source);
   const { backup } = await run(baseline, "seed");
@@ -311,6 +334,7 @@ async function compare(seed) {
   assert.equal(metadata(join(backups, previous), targetSchema), changed);
 
   report.push("", "Median / p95. First upgrade to grid separately: " + first.launch + " ms.",
+    "", "Browsed and previewed tile.png in the original tiles.zip after upgrade and restore.",
     "", "Matched after upgrade, restart and staged restore (SHA-256):",
     "", "- Metadata: " + seed.data, "- Sources: " + seed.files, "- Exports: " + seed.exports,
     `- Unmodified ${pin.version} backup (schema ${schema} → ${targetSchema}): ` + seed.original, "");
