@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "没有匹配的行",
+    "resize": "调整 {{name}} 列宽"
+  },
   "doc": {
     "preview": "预览",
     "source": "源码",

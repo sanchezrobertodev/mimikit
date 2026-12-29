@@ -9,9 +9,9 @@ pub fn kind_of(ext: &str) -> &'static str {
         "glb" | "gltf" | "obj" | "fbx" | "stl" | "vox" | "dae" | "3ds" | "ply" | "blend" => "model",
         "ttf" | "otf" | "woff" | "woff2" => "font",
         "mp4" | "webm" | "mov" | "m4v" => "video",
-        "txt" | "md" | "markdown" | "json" | "csv" | "xml" | "yaml" | "yml" | "toml" | "ini" | "cfg" | "glsl"
-        | "hlsl" | "frag" | "vert" | "shader" | "gdshader" | "wgsl" | "lua" | "cs" | "gd" | "tres" | "tscn" | "mtl"
-        | "atlas" | "tmx" | "tsx" => "text",
+        "txt" | "md" | "markdown" | "json" | "csv" | "tsv" | "xml" | "yaml" | "yml" | "toml" | "ini" | "cfg"
+        | "glsl" | "hlsl" | "frag" | "vert" | "shader" | "gdshader" | "wgsl" | "lua" | "cs" | "gd" | "tres"
+        | "tscn" | "mtl" | "atlas" | "tmx" | "tsx" => "text",
         // Tiled JSON, LDtk, TexturePacker and BMFont data; Unity's YAML assets; more shader sources.
         "tmj" | "tsj" | "ldtk" | "ldtkl" | "plist" | "tpsheet" | "fnt" | "prefab" | "mat" | "asset" | "anim"
         | "controller" | "unity" | "hlsli" | "cginc" | "compute" | "comp" | "shadergraph" => "text",

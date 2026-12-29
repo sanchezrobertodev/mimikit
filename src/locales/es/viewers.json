@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "No hay filas coincidentes",
+    "resize": "Cambiar ancho de {{name}}"
+  },
   "doc": {
     "preview": "Vista previa",
     "source": "Fuente",
