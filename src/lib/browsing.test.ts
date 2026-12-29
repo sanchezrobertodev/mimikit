@@ -1,6 +1,8 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import type { Pack } from "../api";
+import { licenseIndex } from "./credits.ts";
+import { GROUPS } from "./browsing.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -32,3 +34,29 @@ assert.equal(groups.some((g) => g.collapsed), false);
 assert.deepEqual(displayOrder(assets, collapseGroups(groups, groups.map((g) => g.key))), []);
 assert.equal(groupAssets(assets, "kind", false, ctx)?.length, 2);
 assert.equal(groupAssets(assets, "pack", false, { ...ctx, packs: null })?.[0].key, "pack:pending");
+
+const sample = assets.map((a) => ({
+  ...a, ext: a.id === 1 ? "PNG" : "png", firstIndexed: a.id === 3 ? Date.now() : null,
+  size: a.id === 1 ? 1024 : 123, rating: a.id === 3 ? 5 : 0, width: 8, height: 16,
+}));
+const licenses = licenseIndex(packs.map((p) => ({ ...p, creator: "Studio " + p.id })), [{
+  packId: 1, assetId: null, license: "CC0", attribution: "", reviewed: true,
+  tags: "", documentId: null, documentSize: null, documentStamp: null, stale: false,
+}]);
+const context = { ...ctx, licenses, palettes: new Map<number, [number, number, number, number, number][]>([[1, [[0, 0, 0, 10, 0], [0, 0, 0, 90, 5]]]]) };
+for (const by of GROUPS) {
+  const sections = groupAssets(sample, by, false, context);
+  assert.deepEqual(displayOrder(sample, sections).map((a) => a.id).sort(), [1, 2, 3, 4, 5]);
+  if (sections) assert.equal(sections.reduce((total, g) => total + g.bytes, 0), 1516);
+}
+const keys = (by: typeof GROUPS[number]) => groupAssets(sample, by, false, context)!.map((g) => g.key);
+assert.deepEqual(keys("format"), ["format:.png"]);
+assert.deepEqual(keys("size"), ["size:0", "size:1"]);
+assert.deepEqual(keys("dimensions"), ["dimensions:8x16"]);
+assert.deepEqual(keys("rating"), ["rating:5", "rating:0"]);
+assert.ok(keys("creator").includes("creator:conflicting"));
+assert.ok(keys("license").includes("license:conflict"));
+assert.ok(keys("license").includes("license:reviewed"));
+assert.deepEqual(keys("color"), ["color:blue", "color:unknown"]);
+assert.equal(keys("added").at(-1), "added:unknown");
+assert.equal(keys("added").length, 2);

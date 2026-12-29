@@ -7,5 +7,18 @@
   "multiple": "多个资源包",
   "unassigned": "未分配",
   "ranked": "结果按相关性排序",
-  "pending": "待处理"
+  "pending": "待处理",
+  "dimensions": "尺寸",
+  "size": "文件大小",
+  "format": "文件格式",
+  "modified": "修改日期",
+  "added": "最近添加",
+  "creator": "创作者",
+  "license": "许可证审核",
+  "rating": "评分",
+  "color": "调色板",
+  "unknown": "未知",
+  "unrated": "未评分",
+  "reviewed": "已审核",
+  "conflicting": "创作者信息冲突"
 }

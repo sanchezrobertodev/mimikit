@@ -7,5 +7,18 @@
   "multiple": "複数のパック",
   "unassigned": "未割り当て",
   "ranked": "関連度順の結果",
-  "pending": "処理待ち"
+  "pending": "処理待ち",
+  "dimensions": "サイズ",
+  "size": "ファイルサイズ",
+  "format": "ファイル形式",
+  "modified": "更新日",
+  "added": "最近追加",
+  "creator": "制作者",
+  "license": "ライセンス確認",
+  "rating": "評価",
+  "color": "カラーパレット",
+  "unknown": "不明",
+  "unrated": "未評価",
+  "reviewed": "確認済み",
+  "conflicting": "複数の制作者"
 }

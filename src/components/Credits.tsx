@@ -58,6 +58,7 @@ function LicenseEditor({ pack, asset, close }: { pack?: Pack; asset?: Asset; clo
     setBusy(true);
     try {
       await api.saveLicense(record, clear);
+      useStore.setState((s) => ({ packRevision: s.packRevision + 1 }));
       close();
     } catch (e) {
       setError(errorText(e));

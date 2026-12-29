@@ -7,5 +7,18 @@
   "multiple": "Vários pacotes",
   "unassigned": "Sem pacote",
   "ranked": "Resultados por relevância",
-  "pending": "Pendente"
+  "pending": "Pendente",
+  "dimensions": "Dimensões",
+  "size": "Tamanho em disco",
+  "format": "Formato do arquivo",
+  "modified": "Modificado",
+  "added": "Adicionado recentemente",
+  "creator": "Criador",
+  "license": "Revisão da licença",
+  "rating": "Avaliação",
+  "color": "Paleta de cores",
+  "unknown": "Desconhecido",
+  "unrated": "Sem avaliação",
+  "reviewed": "Revisada",
+  "conflicting": "Criadores diferentes"
 }

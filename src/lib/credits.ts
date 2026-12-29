@@ -34,6 +34,18 @@ function resolve(record?: LicenseRecord, pack?: Pack): Credit | Issue {
   return { license: record.license.trim(), attribution, source: pack?.sourceUrl ?? "" };
 }
 
+/** Reuse the exact export checks when grouping by license status. */
+export function creditFor(id: number, index: ReturnType<typeof licenseIndex>): Credit | Issue {
+  const override = index.overrides.get(id);
+  if (override) return resolve(override);
+  const parents = index.parents.get(id);
+  if (!parents?.length) return "missingLicense";
+  const credit = resolve(index.defaults.get(parents[0].id), parents[0]);
+  if (parents.length === 1) return credit;
+  const key = JSON.stringify(credit);
+  return parents.some((pack) => JSON.stringify(resolve(index.defaults.get(pack.id), pack)) !== key) ? "conflict" : credit;
+}
+
 export function credits(items: Pick<Asset, "id" | "relPath">[], packs: Pack[], records: LicenseRecord[]) {
   const index = licenseIndex(packs, records);
   const groups = new Map<string, Group>();
@@ -48,12 +60,9 @@ export function credits(items: Pick<Asset, "id" | "relPath">[], packs: Pack[], r
   for (const { id, relPath: path } of items) {
     const name = basename(path);
     const relPath = names.get(name) === 1 ? name : path;
-    const override = index.overrides.get(id);
-    const values = override ? [resolve(override)] : (index.parents.get(id) ?? []).map((p) => resolve(index.defaults.get(p.id), p));
-    const credit = values[0] ?? "missingLicense";
+    const credit = creditFor(id, index);
     const key = JSON.stringify(credit);
-    if (values.some((v) => JSON.stringify(v) !== key)) issues.push({ file: relPath, issue: "conflict" });
-    else if (typeof credit === "string") issues.push({ file: relPath, issue: credit });
+    if (typeof credit === "string") issues.push({ file: relPath, issue: credit });
     else {
       const group = groups.get(key) ?? { credit, files: [] };
       group.files.push(relPath);
