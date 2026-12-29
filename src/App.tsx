@@ -32,6 +32,8 @@ import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
 import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
 import { ViewCache } from "./lib/viewCache";
+import { extensionSource } from "./lib/extensionOptions";
+import { ExtensionSource } from "./components/ExtensionFilter";
 import { parentOf, pathTo, treeFor } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, rootLabel } from "./lib/format";
@@ -218,6 +220,8 @@ export default function App() {
     // eslint-disable-next-line react-hooks/exhaustive-deps
     [views, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
+  // The visible array above changes with every scope or snapshot revision.
+  const extensions = useMemo(() => extensionSource(s.assets, scope, visible), [visible]);
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
     () => !showResults ? [] : !s.kinds.length ? visible : views.read(s.assets, { ...scope, kinds: [] }, null),
@@ -444,6 +448,7 @@ export default function App() {
       </button>
       <Sidebar smart={smart} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
+        <ExtensionSource.Provider value={extensions}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header order={order} />
           {navigable && selection.hidden > 0 && (
@@ -519,6 +524,7 @@ export default function App() {
           )}
           <ScanStatus />
         </main>
+        </ExtensionSource.Provider>
         {peekOn && <Peek list={order} selectedAssets={selection.items} asset={details} />}
       </div>
 

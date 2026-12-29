@@ -1,4 +1,10 @@
 {
+  "findExtension": "搜索扩展名",
+  "showMore": "再显示 {{count}} 个",
+  "showLess": "收起",
+  "noExt": "没有匹配的扩展名",
+  "scopeFiles": "当前视图中的文件数",
+  "counting": "正在编制索引… 数量可能会变化。",
   "presets": {
     "tiny": "极小 ≤ 64px",
     "small": "小 ≤ 256px",

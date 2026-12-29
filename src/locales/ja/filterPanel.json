@@ -1,4 +1,10 @@
 {
+  "findExtension": "拡張子を検索",
+  "showMore": "さらに{{count}}件表示",
+  "showLess": "折りたたむ",
+  "noExt": "一致する拡張子がありません",
+  "scopeFiles": "この表示のファイル数",
+  "counting": "索引を作成中… 件数が変わる場合があります。",
   "presets": {
     "tiny": "極小 ≤ 64px",
     "small": "小 ≤ 256px",

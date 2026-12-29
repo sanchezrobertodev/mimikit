@@ -1,12 +1,13 @@
 import clsx from "clsx";
 import { SlidersHorizontal, X } from "lucide-react";
-import { useEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { NAMED_COLORS, colorName } from "../lib/colors";
 import { activeFilterCount, noFilters, type Filters } from "../lib/filter";
 import { t } from "../lib/i18n";
 import { groupedTags } from "../lib/tags";
 import { useStore } from "../store";
 import { AnalysisNote } from "./Analysis";
+import { ExtensionFilter } from "./ExtensionFilter";
 import { IconButton } from "./ui";
 
 const MB = 1024 * 1024;
@@ -98,7 +99,23 @@ export function FilterButton() {
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
   const trigger = useRef<HTMLButtonElement>(null);
+  const panel = useRef<HTMLDivElement>(null);
   const count = activeFilterCount(f);
+
+  useLayoutEffect(() => {
+    if (!open) return;
+    const position = () => {
+      const anchor = trigger.current?.getBoundingClientRect();
+      const dialog = panel.current;
+      if (!anchor || !dialog) return;
+      dialog.style.left = Math.max(8, Math.min(anchor.left, innerWidth - dialog.offsetWidth - 8)) + "px";
+      dialog.style.top = anchor.bottom + 6 + "px";
+      dialog.style.maxHeight = Math.max(96, innerHeight - anchor.bottom - 18) + "px";
+    };
+    position();
+    window.addEventListener("resize", position);
+    return () => window.removeEventListener("resize", position);
+  }, [open]);
 
   useEffect(() => {
     if (!open) return;
@@ -119,15 +136,14 @@ export function FilterButton() {
     };
   }, [open]);
 
-  const { exts, tags } = useMemo(() => {
-    const e = new Map<string, number>();
+  const tags = useMemo(() => {
+    if (!open) return [];
     const tagSet = new Set<string>();
     for (const a of assets) {
-      if (a.ext) e.set(a.ext, (e.get(a.ext) ?? 0) + 1);
       for (const g of a.tags) tagSet.add(g);
     }
-    return { exts: [...e.entries()].sort((a, b) => b[1] - a[1]), tags: [...tagSet].sort() };
-  }, [assets]);
+    return [...tagSet].sort();
+  }, [assets, open]);
   // With groups, the tags under small headings, the ungrouped ones last.
   const tagSections = useMemo(() => groupedTags(tags, tagGroups).filter((sec) => sec.tags.length), [tags, tagGroups]);
 
@@ -152,9 +168,10 @@ export function FilterButton() {
       </button>
       {open && (
         <div
+          ref={panel}
           role="dialog"
           aria-label={t("filterPanel.title")}
-          className="absolute top-10 left-0 z-30 flex max-h-[70vh] w-96 flex-col rounded-2xl border border-line-strong bg-field shadow-2xl"
+          className="fixed z-30 flex w-96 max-w-[calc(100vw-16px)] flex-col rounded-2xl border border-line-strong bg-field shadow-2xl"
         >
           <div className="flex items-center justify-between border-b border-line px-4 py-2">
             <h2 className="text-sm font-semibold">{t("filterPanel.title")}</h2>
@@ -186,13 +203,7 @@ export function FilterButton() {
           </div>
           <div className="overflow-y-auto">
             <Group title={t("filterPanel.groups.extension")} active={f.exts.length > 0} onClear={() => setFilters({ exts: [] })}>
-              <div className="flex flex-wrap gap-1.5">
-                {exts.map(([e, n]) => (
-                  <Chip key={e} on={f.exts.includes(e)} onClick={() => setFilters({ exts: toggle(f.exts, e) })} label={t("filterPanel.extFiles", { ext: e, count: n })}>
-                    <span className="font-mono">.{e}</span> <span className="text-muted">{n}</span>
-                  </Chip>
-                ))}
-              </div>
+              <ExtensionFilter />
             </Group>
 
             <Group
