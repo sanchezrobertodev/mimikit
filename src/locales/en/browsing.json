@@ -49,5 +49,17 @@
   "fit": "Fit both",
   "zoom": "Linked zoom",
   "unavailable": "File unavailable",
-  "thumb": "Thumbnail only"
+  "thumb": "Thumbnail only",
+  "exposure": "Exposure",
+  "environment": "Environment",
+  "rotation": "Rotation",
+  "source": "Source",
+  "truncated": "Source truncated",
+  "background": "Background",
+  "transparent": "Transparency",
+  "dark": "Dark",
+  "light": "Light",
+  "magnify": "Zoom",
+  "renderError": "Cannot render this file. Check its format, size and availability.",
+  "projection": "360° view assumes an equirectangular image"
 }

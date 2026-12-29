@@ -49,5 +49,17 @@
   "fit": "両方をフィット",
   "zoom": "ズームを連動",
   "unavailable": "ファイルは利用できません",
-  "thumb": "サムネイルのみ"
+  "thumb": "サムネイルのみ",
+  "exposure": "露出",
+  "environment": "環境",
+  "rotation": "回転",
+  "source": "ソース",
+  "truncated": "ソースの一部のみ表示",
+  "background": "背景",
+  "transparent": "透明",
+  "dark": "暗い",
+  "light": "明るい",
+  "magnify": "ズーム",
+  "renderError": "ファイルを表示できません。形式、サイズ、場所を確認してください。",
+  "projection": "360° 表示は正距円筒図法の画像を想定しています"
 }

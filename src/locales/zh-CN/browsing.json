@@ -49,5 +49,17 @@
   "fit": "适应窗口",
   "zoom": "联动缩放",
   "unavailable": "文件不可用",
-  "thumb": "仅缩略图"
+  "thumb": "仅缩略图",
+  "exposure": "曝光",
+  "environment": "环境",
+  "rotation": "旋转",
+  "source": "源代码",
+  "truncated": "源代码已截断",
+  "background": "背景",
+  "transparent": "透明",
+  "dark": "深色",
+  "light": "浅色",
+  "magnify": "缩放",
+  "renderError": "无法显示此文件。请检查格式、大小和可用性。",
+  "projection": "360° 视图按等距柱状投影图像显示"
 }

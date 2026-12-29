@@ -49,5 +49,17 @@
   "fit": "Ajustar ambos",
   "zoom": "Zoom sincronizado",
   "unavailable": "Arquivo indisponível",
-  "thumb": "Apenas miniatura"
+  "thumb": "Apenas miniatura",
+  "exposure": "Exposição",
+  "environment": "Ambiente",
+  "rotation": "Rotação",
+  "source": "Código-fonte",
+  "truncated": "Código truncado",
+  "background": "Fundo",
+  "transparent": "Transparência",
+  "dark": "Escuro",
+  "light": "Claro",
+  "magnify": "Zoom",
+  "renderError": "Não foi possível mostrar o arquivo. Verifique formato, tamanho e disponibilidade.",
+  "projection": "A vista de 360° requer uma imagem equirretangular"
 }
