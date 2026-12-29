@@ -6,6 +6,10 @@ import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
 import { pageScale } from "./pdfBounds.ts";
 import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
+import { openPreviewReference } from "../../lib/previewNavigation.ts";
+import { noFilters, visibleAssets, type Scope } from "../../lib/filter.ts";
+import { resolveSelection } from "../../lib/selection.ts";
+import type { Asset } from "../../types";
 
 const doc = "Kit/docs/README.md";
 assert.equal(localPath(doc, "../Sprites/%E8%8A%B1.png"), "Kit/Sprites/花.png");
@@ -61,3 +65,31 @@ await assert.rejects(previewImport(Promise.reject(new Error("chunk missing"))), 
 assert.equal(previewRecovery(new TypeError("Importing a module script failed.")), "reload");
 assert.equal(previewRecovery(new Error("Missing texture")), "retry");
 console.log("Recovery distinguishes cached import rejection from a retryable decoder error");
+
+for (const full of [false, true]) {
+  const target = { id: 6, rootId: 2, path: "/kit/Art/a.png", relPath: "Art/a.png", ext: "png", kind: "image", mtime: 7 } as Asset;
+  const scope: Scope = {
+    view: full ? "favorites" : "collections", folder: { rootId: 2, path: "Docs" }, subfolders: false, kinds: ["audio"],
+    query: "notes", filters: { ...noFilters, exts: ["md"] }, collection: null, notes: {}, similar: [4],
+  };
+  let selected: number | null = null;
+  let mode = "";
+  const browser: Parameters<typeof openPreviewReference>[0] = {
+    full, activeId: 4, assets: [target],
+    go: (view, extra) => { Object.assign(scope, extra, { view, similar: null }); },
+    setFilters: (filters) => { scope.filters = { ...scope.filters, ...filters }; },
+    select: (id) => { selected = id; },
+    setFull: (open) => { if (open) mode = "full"; },
+    setPeek: (open) => { if (open) mode = "peek"; },
+  };
+  openPreviewReference(browser, 3, target);
+  assert.throws(() => openPreviewReference(browser, 4, { ...target, mtime: 8 }));
+  assert.equal(selected, null);
+  assert.deepEqual(visibleAssets(browser.assets, scope, null), []);
+  openPreviewReference(browser, 4, target);
+  const order = visibleAssets(browser.assets, scope, null);
+  assert.deepEqual(scope.folder, { rootId: 2, path: "Art" });
+  assert.equal(resolveSelection(order, new Set([6]), selected).active, target);
+  assert.equal(mode, full ? "full" : "peek");
+}
+console.log("Linked previews survive folder, search, collection and extension changes");
