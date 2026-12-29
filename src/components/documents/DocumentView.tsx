@@ -3,6 +3,7 @@ import { lazy, Suspense, useEffect, useMemo, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
 import { t } from "../../lib/i18n";
+import { previewImport } from "../../lib/previewRecovery";
 import { useStore } from "../../store";
 import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
@@ -16,9 +17,9 @@ export type DocumentLinks = {
 };
 
 export type ReaderProps = { text: string; ext: string; full: boolean; query: string; links: DocumentLinks };
-const Markdown = lazy(() => import("./Markdown"));
-const Structured = lazy(() => import("./Structured"));
-const SourceCode = lazy(() => import("./SourceCode"));
+const Markdown = lazy(() => previewImport(import("./Markdown")));
+const Structured = lazy(() => previewImport(import("./Structured")));
+const SourceCode = lazy(() => previewImport(import("./SourceCode")));
 const code = new Set([
   "py", "pyw", "js", "jsx", "mjs", "cjs", "ts", "tsx", "cs", "gd", "lua", "rs", "java", "c", "cpp", "h", "hpp",
   "glsl", "hlsl", "hlsli", "frag", "vert", "shader", "gdshader", "wgsl", "cginc", "compute", "comp",

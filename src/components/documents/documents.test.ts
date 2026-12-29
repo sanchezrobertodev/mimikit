@@ -5,6 +5,7 @@ import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
 import { pageScale } from "./pdfBounds.ts";
+import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
 
 const doc = "Kit/docs/README.md";
 assert.equal(localPath(doc, "../Sprites/%E8%8A%B1.png"), "Kit/Sprites/花.png");
@@ -55,3 +56,8 @@ for (const thumb of [true, false]) {
 assert.throws(() => pageScale(0, 12, 10, 1, false));
 assert.throws(() => pageScale(2, Infinity, 10, 1, false));
 console.log("PDF canvas limits passed");
+assert.equal(await previewImport(Promise.resolve("viewer")), "viewer");
+await assert.rejects(previewImport(Promise.reject(new Error("chunk missing"))), (e) => previewRecovery(e) === "reload");
+assert.equal(previewRecovery(new TypeError("Importing a module script failed.")), "reload");
+assert.equal(previewRecovery(new Error("Missing texture")), "retry");
+console.log("Recovery distinguishes cached import rejection from a retryable decoder error");

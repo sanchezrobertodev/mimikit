@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Recarregar Mimikit",
+    "hint": "O visualizador não carregou. Salve suas alterações antes de recarregar o Mimikit."
+  },
   "workbench": {
     "cached": "Prévia de malha gerada",
     "create": "Criar imagem com o Blender",

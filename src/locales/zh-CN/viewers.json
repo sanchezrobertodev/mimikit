@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "重新加载 Mimikit",
+    "hint": "无法加载查看器。请先保存更改，再重新加载 Mimikit。"
+  },
   "workbench": {
     "cached": "已生成的网格预览",
     "create": "使用 Blender 生成静态图",
