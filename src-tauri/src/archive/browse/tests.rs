@@ -125,6 +125,7 @@ fn closing_a_view_cancels_all_visible_and_queued_requests() {
     let stop = Arc::<AtomicBool>::default();
     let requests: Vec<_> = (0..48).map(|_| Arc::<AtomicBool>::default()).collect();
     let session = Session {
+        plan: None,
         token: "one".into(),
         opened: None,
         stop: stop.clone(),

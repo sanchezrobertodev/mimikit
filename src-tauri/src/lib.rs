@@ -1468,6 +1468,8 @@ pub fn run() {
             archive::browse::archive_cancel_preview,
             archive::browse::archive_close,
             archive::browse::archive_valid,
+            archive::browse::extract::archive_plan,
+            archive::browse::extract::archive_extract,
             refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,

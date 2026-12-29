@@ -48,6 +48,18 @@ export interface ArchiveEntry {
   preview: "folder" | "image" | "unsupported" | "large";
 }
 
+export interface ExtractionPlan {
+  token: string;
+  rows: { ordinal: number; path: string; size: number; skip: "unsafe" | "conflict" | null }[];
+  total: number;
+  available: number;
+}
+
+export interface ExtractionResult {
+  completed: number[];
+  error: string | null;
+}
+
 export interface ArchiveFolder {
   revision: string;
   offset: number;
@@ -155,6 +167,10 @@ export const api = {
     invoke<ArchiveFolder>("archive_folder", { session, first, location }),
   archiveValid: (session: string) => invoke<boolean>("archive_valid", { session }),
   archiveClose: (session: string) => invoke<void>("archive_close", { session }),
+  archivePlan: (session: string, dest: string, ordinals: number[]) =>
+    invoke<ExtractionPlan>("archive_plan", { session, dest, ordinals }),
+  archiveExtract: (session: string, token: string) =>
+    invoke<ExtractionResult>("archive_extract", { session, token }),
   archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
     invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
   archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
