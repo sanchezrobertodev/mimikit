@@ -1,4 +1,8 @@
 {
+  "code": {
+    "wrap": "Wrap lines",
+    "fold": "Toggle block at line {{line}}"
+  },
   "data": {
     "empty": "No matching rows",
     "resize": "Resize {{name}}"

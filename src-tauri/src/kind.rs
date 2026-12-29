@@ -9,6 +9,7 @@ pub fn kind_of(ext: &str) -> &'static str {
         "glb" | "gltf" | "obj" | "fbx" | "stl" | "vox" | "dae" | "3ds" | "ply" | "blend" => "model",
         "ttf" | "otf" | "woff" | "woff2" => "font",
         "mp4" | "webm" | "mov" | "m4v" => "video",
+        "py" | "pyw" | "js" | "jsx" | "mjs" | "cjs" | "ts" | "rs" | "java" | "c" | "cpp" | "h" | "hpp" => "text",
         "txt" | "md" | "markdown" | "json" | "csv" | "tsv" | "xml" | "yaml" | "yml" | "toml" | "ini" | "cfg"
         | "glsl" | "hlsl" | "frag" | "vert" | "shader" | "gdshader" | "wgsl" | "lua" | "cs" | "gd" | "tres"
         | "tscn" | "mtl" | "atlas" | "tmx" | "tsx" => "text",
@@ -86,6 +87,9 @@ mod tests {
     #[test]
     fn kinds() {
         assert_eq!(kind_of("png"), "image");
+        for ext in ["py", "js", "ts", "cs", "md", "markdown", "tsv"] {
+            assert_eq!(kind_of(ext), "text");
+        }
         assert_eq!(kind_of("ogg"), "audio");
         assert_eq!(kind_of("fbx"), "model");
         assert_eq!(kind_of("woff2"), "font");

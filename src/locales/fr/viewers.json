@@ -1,4 +1,8 @@
 {
+  "code": {
+    "wrap": "Retour à la ligne",
+    "fold": "Basculer le bloc ligne {{line}}"
+  },
   "data": {
     "empty": "Aucune ligne correspondante",
     "resize": "Redimensionner {{name}}"

@@ -1,4 +1,8 @@
 {
+  "code": {
+    "wrap": "Ajustar líneas",
+    "fold": "Alternar bloque en la línea {{line}}"
+  },
   "data": {
     "empty": "No hay filas coincidentes",
     "resize": "Cambiar ancho de {{name}}"
