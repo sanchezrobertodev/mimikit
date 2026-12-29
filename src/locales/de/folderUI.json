@@ -41,5 +41,12 @@
   "reveal": "Aktuellen Ordner anzeigen",
   "parents": "Übergeordnete Ordner",
   "resize": "Breite der Seitenleiste ändern",
-  "noFolders": "Keine passenden Ordner"
+  "noFolders": "Keine passenden Ordner",
+  "back": "Zurück",
+  "forward": "Vorwärts",
+  "recent": "Zuletzt besucht",
+  "clearHistory": "Verlauf löschen",
+  "none": "Keine letzten Orte",
+  "locationChanged": "Dieser Ort ist nicht mehr verfügbar.",
+  "selectionChanged": "Einige ausgewählte Dateien sind hier nicht mehr verfügbar."
 }

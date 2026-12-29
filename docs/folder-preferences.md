@@ -9,3 +9,11 @@ A library backup includes the folder identities, appearance, pin order and first
 - Assets already in the library before 1.2 have an unknown first observation date. A rescan keeps the recorded date when available.
 
 Schema 12 adds the folder table and a nullable first observation time. To return to 1.1.0, preserve the current library and restore the automatic schema 11 copy made before upgrading.
+
+## Return to a location
+
+Use **Back** or **Forward** in the header, or press Alt+Left or Alt+Right. Inside a ZIP, these keys move between archive pages. After closing it, Forward can reopen your last location if the ZIP is still the same version.
+
+Open **Recently visited** to jump to an earlier location. **Clear history** clears both navigation stacks and the recent folder list. Pins and appearance stay unchanged.
+
+Each stack holds up to 24 locations. The session keeps recent views, filters, sort order and up to 128 selected files per location. Only the option to resume your workspace saves the full navigation history between launches. It stays on this device, separate from backups.

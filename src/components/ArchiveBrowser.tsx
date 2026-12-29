@@ -13,6 +13,8 @@ type Position = { location: ArchiveLocation; row: number; scroll: number };
 type History = { past: Position[]; next: Position[] };
 const close = () => useStore.setState({ archive: null });
 const changed = () => {
+  // Invalidated revisions must not enter the library's Forward history.
+  useStore.setState((s) => ({ archive: s.archive && { ...s.archive, revision: null } }));
   close();
   useStore.getState().showToast(t("palette.browse.changed"));
 };

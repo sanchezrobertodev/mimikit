@@ -41,5 +41,12 @@
   "reveal": "Mostrar pasta atual",
   "parents": "Pastas anteriores neste caminho",
   "resize": "Redimensionar barra lateral",
-  "noFolders": "Nenhuma pasta encontrada"
+  "noFolders": "Nenhuma pasta encontrada",
+  "back": "Voltar",
+  "forward": "Avançar",
+  "recent": "Visitados recentemente",
+  "clearHistory": "Limpar histórico",
+  "none": "Nenhum local recente",
+  "locationChanged": "Esse local não está mais disponível.",
+  "selectionChanged": "Alguns arquivos selecionados não estão mais disponíveis aqui."
 }

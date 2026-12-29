@@ -41,5 +41,12 @@
   "reveal": "現在のフォルダーを表示",
   "parents": "このパスの上位フォルダー",
   "resize": "サイドバーの幅を変更",
-  "noFolders": "該当するフォルダーがありません"
+  "noFolders": "該当するフォルダーがありません",
+  "back": "戻る",
+  "forward": "進む",
+  "recent": "最近開いた場所",
+  "clearHistory": "履歴を消去",
+  "none": "最近開いた場所はありません",
+  "locationChanged": "この場所は利用できなくなりました。",
+  "selectionChanged": "選択したファイルの一部はここで利用できなくなりました。"
 }

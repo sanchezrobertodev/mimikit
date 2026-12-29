@@ -41,5 +41,12 @@
   "reveal": "Reveal current folder",
   "parents": "Earlier folders in this path",
   "resize": "Resize sidebar",
-  "noFolders": "No matching folders"
+  "noFolders": "No matching folders",
+  "back": "Back",
+  "forward": "Forward",
+  "recent": "Recently visited",
+  "clearHistory": "Clear history",
+  "none": "No recent locations",
+  "locationChanged": "That location is no longer available.",
+  "selectionChanged": "Some selected files are no longer available here."
 }

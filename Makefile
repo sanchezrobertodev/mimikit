@@ -36,6 +36,7 @@ ui-test:
 	node --experimental-strip-types src/lib/delta.test.ts
 	node --experimental-strip-types src/lib/folderState.test.ts
 	node --experimental-strip-types src/lib/folderViewport.test.ts
+	node --experimental-strip-types src/lib/navigation.test.ts
 	node --experimental-strip-types src/lib/mtl.test.ts
 	node --experimental-strip-types src/lib/ply.test.ts
 	node --experimental-strip-types src/lib/latest.test.ts

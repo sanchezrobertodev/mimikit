@@ -2,11 +2,12 @@ import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { focusAssets } from "./components/ui";
 import { parseQuery, rulesWantColors } from "./lib/filter";
 import { pathTo, treeFor } from "./lib/folders";
+import { t } from "./lib/i18n";
 import { cursorLooks, resolveCursor, saveWorkspace, waitingForLooks } from "./lib/workspace";
 import { useStore } from "./store";
 import type { Asset, FolderFilter } from "./types";
 
-function visibleAnchor() {
+export function visibleAnchor() {
   const list = document.querySelector<HTMLElement>("[data-assets]");
   if (!list) return null;
   const bounds = list.getBoundingClientRect();
@@ -51,6 +52,9 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
     }
     restoredFolder.current = s.folder;
     const { selected, activeId, scroll } = resolveCursor(s.resume, order);
+    if (s.navigationReplay && (selected.size < s.resume.selected.length || (s.resume.active && activeId === null))) {
+      s.showToast(t("folderUI.selectionChanged"));
+    }
     useStore.setState({ resume: null, selected, activeId, resumeScroll: scroll });
     if (document.activeElement === document.body && document.querySelector("[data-assets]")) focusAssets();
   }, [s.resume, s.opening, s.activeId, waiting, s.palettes, triedColors, order]);

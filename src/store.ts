@@ -12,6 +12,7 @@ import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import { rootChecks, startupIds, type Checks } from "./lib/startup";
 import { clearWorkspace, readWorkspace, type Cursor } from "./lib/workspace";
+import type { restoreVisit } from "./lib/navigation";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
@@ -30,6 +31,9 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  /** Changes only when replaying a saved location, so folder defaults do not override it. */
+  navigationReplay: number;
+  replay: (visit: NonNullable<ReturnType<typeof restoreVisit>>, pack: State["shown"]) => void;
   folderState: FolderState | null;
   rememberFolder: (f: FolderFilter) => Promise<FolderPreference>;
   editFolder: (f: FolderFilter, edit: FolderEdit) => Promise<FolderPreference>;
@@ -443,6 +447,12 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    navigationReplay: 0,
+    replay: (visit, pack) => set((s) => ({
+      ...noSimilar(), ...visit, ...folderState(visit.folder),
+      shown: pack, selected: new Set(), activeId: null, resumeScroll: null, full: false, palette: false,
+      navigationReplay: s.navigationReplay + 1,
+    })),
     folderState: null,
     rememberFolder: (f) => get().editFolder(f, { type: "remember" }),
     editFolder: async (f, edit) => {
