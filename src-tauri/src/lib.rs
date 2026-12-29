@@ -1551,6 +1551,7 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             document::read_text,
+            document::read_pdf,
             document::document_reference,
             inspection::environment_pixels,
             inspection::layers::inspect_layers,

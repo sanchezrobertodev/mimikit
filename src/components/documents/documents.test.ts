@@ -4,6 +4,7 @@ import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
+import { pageScale } from "./pdfBounds.ts";
 
 const doc = "Kit/docs/README.md";
 assert.equal(localPath(doc, "../Sprites/%E8%8A%B1.png"), "Kit/Sprites/花.png");
@@ -46,3 +47,11 @@ assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
 assert.throws(() => parseCode("x".repeat(8193), "ts"));
 assert.throws(() => parseCode("\n".repeat(20001), "py"));
 console.log("Source highlighting, fold boundaries and line caps passed");
+for (const thumb of [true, false]) {
+  const scale = pageScale(9000, 24000, 6000, 3, thumb);
+  assert(9000 * 24000 * scale ** 2 <= (thumb ? 100001 : 6000001));
+  assert(24000 * scale <= (thumb ? 301 : 5000));
+}
+assert.throws(() => pageScale(0, 12, 10, 1, false));
+assert.throws(() => pageScale(2, Infinity, 10, 1, false));
+console.log("PDF canvas limits passed");

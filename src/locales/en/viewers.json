@@ -1,4 +1,14 @@
 {
+  "pdf": {
+    "page": "Page {{page}}",
+    "prev": "Previous page",
+    "next": "Next page",
+    "in": "Zoom in",
+    "out": "Zoom out",
+    "fit": "Fit width",
+    "password": "Password required. Open in your PDF app.",
+    "large": "PDF previews support up to 32 MiB and 2,000 pages."
+  },
   "archive": {
     "invalid": "This file could not be previewed.",
     "large": "This file exceeds the preview limits.",

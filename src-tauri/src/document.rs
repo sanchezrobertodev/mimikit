@@ -38,6 +38,44 @@ pub(crate) fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPrevi
     Ok(preview)
 }
 
+const MAX_PDF: u64 = 32 * 1024 * 1024;
+
+fn pdf_bytes(reader: impl std::io::Read, limit: u64) -> Result<Vec<u8>, String> {
+    use std::io::Read;
+    let mut data = Vec::new();
+    reader.take(limit + 1).read_to_end(&mut data).map_err(err)?;
+    if data.len() as u64 > limit {
+        return Err("large".into());
+    }
+    if !data[..data.len().min(1024)].windows(5).any(|s| s == b"%PDF-") {
+        return Err("invalid".into());
+    }
+    Ok(data)
+}
+
+#[tauri::command(async)]
+pub(crate) fn read_pdf(state: State<'_, AppState>, id: i64) -> Result<tauri::ipc::Response, String> {
+    let a = asset(&state, id)?;
+    if a.ext != "pdf" {
+        return Err("type".into());
+    }
+    if a.size as u64 > MAX_PDF {
+        return Err("large".into());
+    }
+    check(&state, &a)?;
+    let data = pdf_bytes(std::fs::File::open(&a.path).map_err(err)?, MAX_PDF)?;
+    check(&state, &a)?;
+    Ok(tauri::ipc::Response::new(data))
+}
+
+#[test]
+fn pdf_read_needs_a_header_and_observes_cap_even_if_size_changes() {
+    let bytes = b"%PDF-1.4";
+    assert_eq!(pdf_bytes(&bytes[..], 8).unwrap(), bytes);
+    assert_eq!(pdf_bytes(&bytes[..], 7).unwrap_err(), "large");
+    assert_eq!(pdf_bytes(&b"not a pdf"[..], 100).unwrap_err(), "invalid");
+}
+
 #[tauri::command(async)]
 pub(crate) fn document_reference(state: State<'_, AppState>, id: i64, relative: String) -> Result<Asset, String> {
     let a = asset(&state, id)?;

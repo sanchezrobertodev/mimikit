@@ -1,4 +1,14 @@
 {
+  "pdf": {
+    "page": "Página {{page}}",
+    "prev": "Página anterior",
+    "next": "Próxima página",
+    "in": "Ampliar",
+    "out": "Reduzir",
+    "fit": "Ajustar à largura",
+    "password": "Senha necessária. Abra no seu leitor de PDF.",
+    "large": "A prévia de PDF aceita até 32 MiB e 2.000 páginas."
+  },
   "archive": {
     "invalid": "Não foi possível exibir este arquivo.",
     "large": "O arquivo excede os limites da prévia.",

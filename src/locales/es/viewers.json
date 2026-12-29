@@ -1,4 +1,14 @@
 {
+  "pdf": {
+    "page": "Página {{page}}",
+    "prev": "Página anterior",
+    "next": "Página siguiente",
+    "in": "Acercar",
+    "out": "Alejar",
+    "fit": "Ajustar al ancho",
+    "password": "El archivo requiere contraseña. Ábrelo en tu aplicación de PDF.",
+    "large": "La vista previa de PDF admite hasta 32 MiB y 2000 páginas."
+  },
   "archive": {
     "invalid": "No se pudo mostrar este archivo.",
     "large": "El archivo supera los límites de vista previa.",

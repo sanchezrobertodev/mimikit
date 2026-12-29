@@ -1,4 +1,14 @@
 {
+  "pdf": {
+    "page": "Page {{page}}",
+    "prev": "Page précédente",
+    "next": "Page suivante",
+    "in": "Agrandir",
+    "out": "Réduire",
+    "fit": "Ajuster à la largeur",
+    "password": "Mot de passe requis. Ouvrez le fichier dans votre lecteur PDF.",
+    "large": "L’aperçu PDF accepte jusqu’à 32 Mio et 2 000 pages."
+  },
   "archive": {
     "invalid": "Aperçu du fichier impossible.",
     "large": "Ce fichier dépasse les limites de l’aperçu.",

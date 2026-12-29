@@ -8,7 +8,7 @@ import { Button, IconButton } from "./ui";
 
 // Match the native policy. Code is readable but a default association could run it.
 export function hasDefault(a: Asset) {
-  return a.kind !== "other" && !/^(pyw?|[mc]?js|jsx|tsx?|cs|lua|gd|rs|java|c|cpp|h|hpp)$/.test(a.ext);
+  return (a.ext === "pdf" || a.kind !== "other") && !/^(pyw?|[mc]?js|jsx|tsx?|cs|lua|gd|rs|java|c|cpp|h|hpp)$/.test(a.ext);
 }
 
 export async function openAsset(a: Asset) {
