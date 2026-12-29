@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "Aperçu",
+    "source": "Source",
+    "find": "Rechercher",
+    "next": "Résultat suivant",
+    "outline": "Sommaire",
+    "blocked": "Lien indisponible",
+    "fallback": "Impossible d’afficher cet aperçu dans les limites prévues. Affichage de la source."
+  },
   "apps": {
     "retry": "Réessayer",
     "default": "Ouvrir dans l’application par défaut",

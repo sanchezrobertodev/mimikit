@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "Vorschau",
+    "source": "Quelltext",
+    "find": "Suchen",
+    "next": "Nächster Treffer",
+    "outline": "Gliederung",
+    "blocked": "Link nicht verfügbar",
+    "fallback": "Vorschau nicht möglich. Der Quelltext wird angezeigt."
+  },
   "apps": {
     "retry": "Erneut versuchen",
     "default": "Mit Standard-App öffnen",

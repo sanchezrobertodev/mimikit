@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Read Markdown with headings, lists, code, tables, search, an outline and local images.
 - Preview actions distinguish unavailable files and support retry, reveal and choosing an external app for a format.
 - Folder gallery shows child folders with cached mosaics, file counts and sizes alongside loose files.
 - Group by dimensions, storage size, format, date, creator, license review, rating or color palette.

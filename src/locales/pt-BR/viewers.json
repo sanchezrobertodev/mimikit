@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "Prévia",
+    "source": "Fonte",
+    "find": "Buscar",
+    "next": "Próximo resultado",
+    "outline": "Índice",
+    "blocked": "Link indisponível",
+    "fallback": "O documento excede os limites da prévia. Exibindo a fonte."
+  },
   "apps": {
     "retry": "Tentar de novo",
     "default": "Abrir no aplicativo padrão",

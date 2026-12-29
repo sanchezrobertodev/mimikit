@@ -1,0 +1,87 @@
+import { convertFileSrc } from "@tauri-apps/api/core";
+import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { api, errorText } from "../../api";
+import { bytes } from "../../lib/fmt";
+import { t } from "../../lib/i18n";
+import { useStore } from "../../store";
+import type { Asset, TextPreview } from "../../types";
+import { Note, toggleChip, usePreviewFailure } from "../Viewers";
+import { markdown } from "./paths";
+import "./documents.css";
+
+export type DocumentLinks = {
+  path: string;
+  image: (relative: string) => Promise<string>;
+  open: (relative: string) => Promise<void>;
+};
+
+export type ReaderProps = { text: string; ext: string; full: boolean; query: string; links: DocumentLinks };
+const Markdown = lazy(() => import("./Markdown"));
+
+export default function AssetDocument({ asset, full }: { asset: Asset; full: boolean }) {
+  const [value, setValue] = useState<TextPreview>();
+  const fail = usePreviewFailure();
+  useEffect(() => {
+    let live = true;
+    api.readText(asset.id).then(
+      (res) => live && setValue(res),
+      (e) => live && fail(errorText(e)),
+    );
+    return () => { live = false; };
+  }, [asset.id, asset.mtime, asset.cacheStamp, fail]);
+  const links: DocumentLinks = useMemo(() => ({
+    path: asset.relPath,
+    async image(relative) {
+      const target = await api.documentReference(asset.id, relative);
+      if (!["png", "jpg", "jpeg", "webp", "gif"].includes(target.ext)) throw Error("image");
+      return convertFileSrc(await api.preview(target.id));
+    },
+    async open(relative) {
+      const target = await api.documentReference(asset.id, relative);
+      useStore.getState().select(target.id);
+    },
+  }), [asset.id, asset.relPath]);
+  return value ? <DocumentView {...value} full={full} links={links} size={asset.size} ext={asset.ext} /> : <Note busy>{t("viewers.text.reading")}</Note>;
+}
+
+export function RawText({ text }: { text: string }) {
+  return <pre className="m-0 p-3 font-mono text-xs whitespace-pre-wrap [overflow-wrap:anywhere]">{text}</pre>;
+}
+
+export function ReaderError({ text }: { text: string }) {
+  return <>
+    <p role="status" className="border-b border-line p-3 text-muted">{t("viewers.doc.fallback")}</p>
+    <RawText text={text} />
+  </>;
+}
+
+export function DocumentView({ text, truncated, links, size, ext, full }: TextPreview & {
+  links: DocumentLinks; size: number; ext: string; full: boolean;
+}) {
+  const [source, setSource] = useState(false);
+  const [query, setQuery] = useState("");
+  const Reader = markdown(ext) ? Markdown : null;
+  const rich = Reader && !source && !truncated;
+  return (
+    <section className="document-view" aria-label={links.path} onKeyDown={(e) => {
+      if (e.key !== "Escape") e.stopPropagation();
+    }}>
+      {Reader && !truncated && (
+        <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
+          <button type="button" className={toggleChip(!source)} aria-pressed={!source} onClick={() => setSource(false)}>{t("viewers.doc.preview")}</button>
+          <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => setSource(true)}>{t("viewers.doc.source")}</button>
+          {!source && <input type="search" className="min-w-16 flex-1 rounded-md border border-line bg-bg px-2 py-1 text-xs"
+            placeholder={t("viewers.doc.find")} aria-label={t("viewers.doc.find")} maxLength={128} value={query} onChange={(e) => setQuery(e.target.value)} />}
+        </div>
+      )}
+      {truncated && <p role="status" className="border-b border-line p-2 text-muted">{t("viewers.text.truncated", { size: bytes(size) })}</p>}
+      <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={0}>
+        {rich ? (
+          <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+            <Reader text={text} ext={ext} links={links} query={query} full={full} />
+          </Suspense>
+        ) : <RawText text={text} />}
+      </div>
+    </section>
+  );
+}

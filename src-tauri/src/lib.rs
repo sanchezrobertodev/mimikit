@@ -9,6 +9,7 @@ mod blend;
 mod bridge;
 mod copy;
 mod db;
+mod document;
 mod dupes;
 mod folder_state;
 mod kind;
@@ -566,11 +567,6 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<TextPreview, String
         text: String::from_utf8_lossy(&buf).into_owned(),
         truncated,
     })
-}
-
-#[tauri::command]
-fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String> {
-    read_capped(Path::new(&asset(&state, id)?.path), TEXT_LIMIT)
 }
 
 #[tauri::command]
@@ -1552,7 +1548,8 @@ pub fn run() {
             preview,
             playable_audio,
             aseprite_frames,
-            read_text,
+            document::read_text,
+            document::document_reference,
             set_favorite,
             set_rating,
             list_licenses,
