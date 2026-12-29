@@ -48,6 +48,7 @@ import { sidebarRail, useStore } from "../store";
 import { KINDS, type Asset, type ViewName } from "../types";
 import { api } from "../api";
 import { MissingFiles } from "./MissingFiles";
+import { ContextMenu } from "./ContextMenu";
 import { Packs } from "./Packs";
 import { Projects } from "./Projects";
 import { Beta, Button, IconButton, Label, Modal, T } from "./ui";
@@ -317,6 +318,11 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
 /** Expandable folder tree: roots at the top level, then their folders. Only open branches are rendered. */
 function FolderTree() {
   const s = useStore();
+  const [menu, setMenu] = useState<{ node: FolderNode; trigger: HTMLButtonElement; x: number; y: number } | null>(null);
+  const closeMenu = () => {
+    setMenu(null);
+    menu?.trigger.focus({ preventScroll: true });
+  };
   const tree = treeFor(s.assets, s.roots);
   const rows: { node: FolderNode; depth: number }[] = [];
   const walk = (n: FolderNode, depth: number) => {
@@ -354,7 +360,12 @@ function FolderTree() {
     const Icon = active ? FolderOpen : Folder;
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
-      <div key={n.key} role="listitem" className="group relative flex items-center">
+      <div key={n.key} role="listitem" className="group relative flex items-center"
+        onContextMenu={(e) => {
+          e.preventDefault();
+          const trigger = e.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
+          setMenu({ node: n, trigger, x: e.clientX, y: e.clientY });
+        }}>
         <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 14 }}>
           {n.children.length > 0 && (
             <button
@@ -373,6 +384,15 @@ function FolderTree() {
           title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n")) : n.path}
           onClick={() => s.go("library", { folder: { rootId: n.rootId, path: n.path } })}
           onDoubleClick={() => n.children.length && s.toggleExpanded(n.key)}
+          aria-haspopup="menu"
+          aria-expanded={menu?.node.key === n.key}
+          onKeyDown={(e) => {
+            if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+            e.preventDefault();
+            e.stopPropagation();
+            const box = e.currentTarget.getBoundingClientRect();
+            setMenu({ node: n, trigger: e.currentTarget, x: box.left + 20, y: box.bottom });
+          }}
           aria-current={active ? "page" : undefined}
           className={clsx(
             "flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-lg pr-3 pl-1 text-left -outline-offset-2",
@@ -424,6 +444,18 @@ function FolderTree() {
       <div role="list" aria-label={t("sidebar.folders")} className="flex flex-col gap-px">
         {items}
       </div>
+      {menu && (
+        <ContextMenu at={menu} label={menu.node.name} close={closeMenu}>
+          <bdi className="max-w-64 truncate px-2.5 py-1 text-xs text-muted">{menu.node.name}</bdi>
+          <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
+            onClick={() => {
+              closeMenu();
+              void api.revealFolder(menu.node.rootId, menu.node.path).catch(s.setError);
+            }}>
+            <FolderOpen aria-hidden className="size-4" />{t("peek.showInFolder")}
+          </Button>
+        </ContextMenu>
+      )}
       {relink && (
         <Modal
           title={t(relink.found ? "sidebar.relink.someTitle" : "sidebar.relink.noneTitle", { name: relink.name })}

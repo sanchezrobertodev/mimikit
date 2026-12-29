@@ -313,6 +313,7 @@ export const api = {
   trashDuplicates: (keep: number, remove: number[]) => invoke<number>("trash_duplicates", { keep, remove }),
   reveal: (id: number) => invoke<void>("reveal", { id }),
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
+  revealFolder: (rootId: number, relative: string) => invoke<void>("reveal_folder", { rootId, relative }),
   openDefault: (id: number) => invoke<void>("open_default", { id }),
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */
