@@ -794,6 +794,8 @@ pub fn rename_path(
 
 /// Moves rows in place so a renamed file or folder keeps edits.
 fn rename_rows(conn: &Connection, root_id: i64, from_rel: &str, to_rel: &str, touched: &mut Vec<i64>) -> Result<()> {
+    // A watched empty directory can still have a saved appearance or pin.
+    crate::folder_state::rename(conn, root_id, from_rel, to_rel)?;
     // Editors commonly rename a short-lived, unindexed temp file over a saved
     // asset. With no indexed source this is an in-place edit, or a replayed event.
     if !conn.prepare(
@@ -801,7 +803,6 @@ fn rename_rows(conn: &Connection, root_id: i64, from_rel: &str, to_rel: &str, to
     )?.exists(params![root_id, from_rel])? {
         return Ok(());
     }
-    crate::folder_state::rename(conn, root_id, from_rel, to_rel)?;
     // An overwrite must not destroy the displaced file's metadata.
     mark_missing(conn, root_id, to_rel, touched)?;
     conn.execute(

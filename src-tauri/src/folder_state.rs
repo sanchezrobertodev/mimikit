@@ -309,6 +309,24 @@ mod tests {
     }
 
     #[test]
+    fn paired_rename_keeps_a_pin_even_without_indexed_children() {
+        let (_temp, db, root) = fixture();
+        let old = root.join("other");
+        let new = root.join("moved");
+        let pin = save(&db, 1, "other/nested", Edit::Pin).unwrap();
+        fs::rename(&old, &new).unwrap();
+        let mut touched = vec![];
+        crate::scan::rename_path(&db.lock().unwrap(), 1, &root, &old, &new, &mut touched).unwrap();
+        assert!(touched.is_empty());
+        let state = read(&db).unwrap();
+        let moved = &state.folders[0];
+        assert_eq!(moved.path, "moved/nested");
+        assert_eq!(moved.status, Status::Online);
+        assert_eq!(moved.id, pin.id);
+        assert_eq!(moved.pinned, pin.pinned);
+    }
+
+    #[test]
     fn remembers_identity_across_confirmed_moves_and_relinks_only() {
         let (_temp, db, root) = fixture();
         let a = save(&db, 1, "art/nested", Edit::Pin).unwrap();
