@@ -18,6 +18,7 @@ import type duplicatesView from "../locales/en/duplicatesView.json";
 import type errors from "../locales/en/errors.json";
 import type filterPanel from "../locales/en/filterPanel.json";
 import type fmt from "../locales/en/fmt.json";
+import type folderUI from "../locales/en/folderUI.json";
 import type fullView from "../locales/en/fullView.json";
 import type header from "../locales/en/header.json";
 import type homeView from "../locales/en/homeView.json";
@@ -53,6 +54,7 @@ interface Resources {
   errors: typeof errors;
   filterPanel: typeof filterPanel;
   fmt: typeof fmt;
+  folderUI: typeof folderUI;
   fullView: typeof fullView;
   header: typeof header;
   homeView: typeof homeView;
