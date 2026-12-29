@@ -20,6 +20,7 @@ import { markSeen, seenVersion } from "./lib/news";
 import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
+import type { GalleryLocation } from "./lib/gallery";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
 
 import { filmstripOrigin } from "./lib/browsing";
@@ -36,6 +37,7 @@ export interface Toast {
 interface State extends Prefs {
   /** Changes only when replaying a saved location, so folder defaults do not override it. */
   navigationReplay: number;
+  galleryLocation: GalleryLocation | null;
   replay: (visit: NonNullable<ReturnType<typeof restoreVisit>>, pack: State["shown"]) => void;
   folderState: FolderState | null;
   rememberFolder: (f: FolderFilter) => Promise<FolderPreference>;
@@ -283,7 +285,7 @@ let looksAgain: ReturnType<typeof setTimeout> | null = null;
 /** Ends "Find similar" and search by meaning, including a request still on its way, and an agent's `show`. */
 const noSimilar = () => {
   similarAsk.cancel();
-  return { similar: null, shown: null, ...noMeaning() };
+  return { similar: null, shown: null, galleryLocation: null, ...noMeaning() };
 };
 
 export const useStore = create<State>((set, get, store) => {
@@ -449,6 +451,7 @@ export const useStore = create<State>((set, get, store) => {
   return {
     ...prefs,
     navigationReplay: 0,
+    galleryLocation: null,
     replay: (visit, pack) => set((s) => ({
       ...noSimilar(), ...visit, ...folderState(visit.folder),
       shown: pack, selected: new Set(), activeId: null, resumeScroll: null, full: false, palette: false,

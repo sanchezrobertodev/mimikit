@@ -1,8 +1,21 @@
-import type { Asset, FolderFilter, Root } from "../types";
+import type { Asset, FolderFilter, Root, ViewName } from "../types";
 import type { Pack } from "../api";
 import { rootLabel } from "./format.ts";
 import { folderKey } from "./folders.ts";
 import { collator } from "./nameOrder.ts";
+
+export type GalleryLocation = { scope: string; folder: FolderFilter };
+type Scope = { view: ViewName; shown: { packId?: number } | null; colSel: number | null };
+
+export function galleryScope({ view, shown, colSel }: Scope) {
+  if (view === "library" && shown?.packId) return "pack:" + shown.packId;
+  return view === "collections" && colSel ? "collection:" + colSel : null;
+}
+
+// A subfolder within a pack or collection never changes the library folder filter.
+export function galleryFolder(s: Scope & { galleryLocation?: GalleryLocation | null }) {
+  return s.galleryLocation?.scope === galleryScope(s) ? s.galleryLocation.folder : null;
+}
 
 export interface FolderCard extends FolderFilter {
   name: string;

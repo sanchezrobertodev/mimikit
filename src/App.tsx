@@ -64,7 +64,7 @@ function ownsKey(target: EventTarget | null, key: string) {
   if (!el || el === document.body || el.closest("[data-assets]")) return false;
   if (key === " " || key === "Enter")
     return el.matches("button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=radio], [role=option], [role^=menuitem]");
-  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details");
+  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details, button[data-folder-index]");
 }
 
 /** The letter of a letter key: the typed one on Latin layouts (Dvorak too), the key's place on others (Cyrillic, Greek). */
@@ -318,9 +318,14 @@ export default function App() {
         st.setPalette(true);
         return;
       }
-      if (e.altKey && e.key === "ArrowUp" && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
-        e.preventDefault();
-        st.setFolder(parentOf(st.folder));
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && e.key === "ArrowUp") {
+        if (gallery?.up) {
+          e.preventDefault();
+          gallery.up();
+        } else if (!gallery && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
+          e.preventDefault();
+          st.setFolder(parentOf(st.folder));
+        }
         return;
       }
       if (e.key === "Escape") {
@@ -403,7 +408,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable, selection, active, details, peekOn, inline]);
+  }, [order, groups, navigable, selection, active, details, peekOn, inline, gallery]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
