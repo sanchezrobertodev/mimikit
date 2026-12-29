@@ -7,6 +7,9 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Choose **Review as a pack** when extracting ZIP files. Review suggested credits and
+  source documents, resume from Packs, and save a private purchase note. Only verified
+  extracted files join the pack. License review stays a separate step.
 - Right-click a sidebar folder or press Shift+F10 to show it in your system file manager.
 - Select files across ZIP folders and review their destinations, space requirements
   and conflicts before extracting. Mimikit keeps subfolders and skips existing files.

@@ -58,6 +58,26 @@ export interface ExtractionPlan {
 export interface ExtractionResult {
   completed: number[];
   error: string | null;
+  batch: string | null;
+}
+
+export interface PendingImport { batch: string; archive: string }
+export interface PackOrigin { archive: string; revision: string; purchase: string }
+export interface ImportReview {
+  archive: string;
+  revision: string;
+  folder: string;
+  items: { ordinal: number; name: string; id: number | null; image: boolean }[];
+  documents: { ordinal: number; name: string; license: boolean; text: string | null }[];
+  incomplete: boolean;
+}
+export interface ImportChoice {
+  details: PackDetails;
+  ids: number[];
+  purchase: string;
+  license: string;
+  attribution: string;
+  documentId: number | null;
 }
 
 export interface ArchiveFolder {
@@ -169,8 +189,13 @@ export const api = {
   archiveClose: (session: string) => invoke<void>("archive_close", { session }),
   archivePlan: (session: string, dest: string, ordinals: number[]) =>
     invoke<ExtractionPlan>("archive_plan", { session, dest, ordinals }),
-  archiveExtract: (session: string, token: string) =>
-    invoke<ExtractionResult>("archive_extract", { session, token }),
+  archiveExtract: (session: string, token: string, review: boolean) =>
+    invoke<ExtractionResult>("archive_extract", { session, token, review }),
+  pendingImports: () => invoke<PendingImport[]>("pending_imports"),
+  reviewImport: (batch: string) => invoke<ImportReview>("review_import", { batch }),
+  dismissImport: (batch: string) => invoke<void>("dismiss_import", { batch }),
+  acceptImport: (batch: string, input: ImportChoice) => invoke<number>("accept_import", { batch, input }),
+  packOrigin: (id: number) => invoke<PackOrigin | null>("pack_origin", { id }),
   archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
     invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
   archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
@@ -194,7 +219,8 @@ export const api = {
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
-  updatePack: (id: number, details: PackDetails) => invoke<void>("update_pack", { id, details }),
+  updatePack: (id: number, details: PackDetails, purchase?: string) =>
+    invoke<void>("update_pack", { id, details, purchase: purchase ?? null }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
   workspaceId: () => invoke<string>("workspace_id"),

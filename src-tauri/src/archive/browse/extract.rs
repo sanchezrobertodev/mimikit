@@ -23,7 +23,7 @@ const SPACE: &str = "space";
 const LIMIT: &str = "limit";
 const FAILED: &str = "failed";
 const MAX_FILES: usize = 512;
-static WORKER: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
+pub(super) static WORKER: tokio::sync::Semaphore = tokio::sync::Semaphore::const_new(1);
 
 fn random() -> Result<String, String> {
     let mut b = [0u8; 16];
@@ -216,6 +216,7 @@ fn plan(zip: &Archive, ordinals: &[usize], dest: &Path, stop: &AtomicBool) -> Re
 pub(crate) struct Outcome {
     completed: Vec<usize>,
     error: Option<&'static str>,
+    batch: Option<String>,
 }
 
 fn ready(preview: &Preview, free: u64) -> Result<(), &'static str> {
@@ -228,8 +229,9 @@ fn ready(preview: &Preview, free: u64) -> Result<(), &'static str> {
     Ok(())
 }
 
+#[cfg(test)]
 fn execute(opened: &Opened, plan: &mut Plan, stop: &AtomicBool, current: impl FnMut() -> bool) -> Outcome {
-    transfer(opened, plan, stop, current, |file, bytes| file.write_all(bytes))
+    transfer(opened, plan, stop, current, None, |file, bytes| file.write_all(bytes))
 }
 
 fn transfer(
@@ -237,10 +239,12 @@ fn transfer(
     plan: &mut Plan,
     stop: &AtomicBool,
     mut current: impl FnMut() -> bool,
+    journal: Option<&Mutex<rusqlite::Connection>>,
     mut write: impl FnMut(&mut fs::File, &[u8]) -> io::Result<()>,
 ) -> Outcome {
     let mut report = Outcome::default();
     for row in plan.preview.rows.iter().filter(|r| r.skip.is_none()) {
+        let mut digest = journal.map(|_| blake3::Hasher::new());
         let result = (|| {
             if stop.load(Ordering::Relaxed) {
                 return Err(CANCELLED);
@@ -253,7 +257,13 @@ fn transfer(
             let mut temp = dir.create(&random().map_err(|_| FAILED)?).map_err(|_| FAILED)?;
             opened
                 .zip
-                .read_members(&[row.ordinal], stop, |_, bytes| write(&mut temp.file, bytes))
+                .read_members(&[row.ordinal], stop, |_, bytes| {
+                    write(&mut temp.file, bytes)?;
+                    if let Some(h) = &mut digest {
+                        h.update(bytes);
+                    }
+                    Ok(())
+                })
                 .and_then(|_| temp.file.sync_all())
                 .map_err(|e| match e.kind() {
                     io::ErrorKind::StorageFull => SPACE,
@@ -277,6 +287,23 @@ fn transfer(
             break;
         }
         report.completed.push(row.ordinal);
+        if let (Some(db), Some(h)) = (journal, digest) {
+            if imports::record(
+                db,
+                &plan.preview.token,
+                opened,
+                &plan.root,
+                &plan.dest,
+                row.ordinal,
+                h.finalize(),
+            )
+            .is_err()
+            {
+                report.error = Some("record");
+                break;
+            }
+            report.batch = Some(plan.preview.token.clone());
+        }
     }
     report
 }
@@ -320,7 +347,12 @@ pub(crate) async fn archive_plan(
 }
 
 #[tauri::command]
-pub(crate) async fn archive_extract(app: AppHandle, session: String, token: String) -> Result<Outcome, String> {
+pub(crate) async fn archive_extract(
+    app: AppHandle,
+    session: String,
+    token: String,
+    review: Option<bool>,
+) -> Result<Outcome, String> {
     let job = app.state::<AppState>().copies.start(Some(&token))?;
     let _permit = WORKER.acquire().await.map_err(err)?;
     tauri::async_runtime::spawn_blocking(move || {
@@ -330,7 +362,7 @@ pub(crate) async fn archive_extract(app: AppHandle, session: String, token: Stri
             s.requests.insert(token.clone(), job.cancel.clone());
             Ok((s.opened.clone().ok_or(CHANGED)?, p))
         })?;
-        let result = confirm(&app, &state, &opened, &mut p, &job.cancel);
+        let result = confirm(&app, &state, &opened, &mut p, &job.cancel, review.unwrap_or(false));
         let _ = state.archive_view.with(&session, |s| {
             s.requests.remove(&token);
             Ok(())
@@ -347,6 +379,7 @@ fn confirm(
     opened: &Opened,
     p: &mut Plan,
     stop: &AtomicBool,
+    review: bool,
 ) -> Result<Outcome, String> {
     opened.current(state, stop)?;
     let root = destination(roots(state)?, &p.dest)?;
@@ -359,10 +392,17 @@ fn confirm(
         return Err(CHANGED.into());
     }
     ready(&fresh, fresh.available)?;
-    let outcome = execute(opened, p, stop, || {
-        opened.current(state, stop).is_ok()
-            && db::root(&state.db.lock().unwrap(), root.id).is_ok_and(|r| r.path == root.path)
-    });
+    let outcome = transfer(
+        opened,
+        p,
+        stop,
+        || {
+            opened.current(state, stop).is_ok()
+                && db::root(&state.db.lock().unwrap(), root.id).is_ok_and(|r| r.path == root.path)
+        },
+        review.then_some(&state.db),
+        |file, bytes| file.write_all(bytes),
+    );
     if !outcome.completed.is_empty() {
         let events = outcome
             .completed

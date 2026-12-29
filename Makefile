@@ -26,6 +26,7 @@ ui-test:
 	node --experimental-strip-types src/lib/filter.test.ts
 	node --experimental-strip-types src/lib/tags.test.ts
 	node --experimental-strip-types src/lib/credits.test.ts
+	node --experimental-strip-types src/lib/packImport.test.ts
 	node --experimental-strip-types src/lib/ask.test.ts
 	node --experimental-strip-types src/lib/tagging.test.ts
 	node --experimental-strip-types src/lib/folders.test.ts

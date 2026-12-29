@@ -34,6 +34,35 @@ fn prepare(root: &Path, data: &[u8], ordinals: &[usize]) -> (Opened, Plan) {
 }
 
 #[test]
+fn opt_in_records_only_published_members_and_hashes_the_stream() {
+    let tmp = tempdir().unwrap();
+    let data = fixture(&[("coin", b"gold", STORE), ("coin", b"skipped", STORE)]);
+    let (source, mut p) = prepare(tmp.path(), &data, &[0, 1]);
+    let db = Mutex::new(db::open_memory());
+    db.lock().unwrap().execute_batch("INSERT INTO roots VALUES(1,'base');
+        INSERT INTO assets(id,root_id,rel_path,name,ext,kind,size,mtime) VALUES(1,1,'pack.zip','pack.zip','zip','other',10,1);").unwrap();
+    let result = transfer(
+        &source,
+        &mut p,
+        &AtomicBool::new(false),
+        || true,
+        Some(&db),
+        |f, b| f.write_all(b),
+    );
+    assert_eq!(result.completed, [0]);
+    let conn = db.lock().unwrap();
+    let (count, digest): (i64, String) = conn
+        .query_row(
+            "SELECT count(*),digest FROM archive_members WHERE batch=?1",
+            [result.batch.unwrap()],
+            |r| Ok((r.get(0)?, r.get(1)?)),
+        )
+        .unwrap();
+    assert_eq!(count, 1);
+    assert_eq!(digest, blake3::hash(b"gold").to_hex().as_str());
+}
+
+#[test]
 fn preserves_source_and_existing_files_and_skips_aliases() {
     let temp = tempdir().unwrap();
     let root = temp.path();
@@ -126,6 +155,7 @@ fn disk_full_during_write_discards_only_the_partial_file() {
         &mut p,
         &AtomicBool::new(false),
         || true,
+        None,
         |file, chunk| {
             file.write_all(&chunk[..10])?;
             Err(io::ErrorKind::StorageFull.into())

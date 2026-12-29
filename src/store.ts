@@ -41,6 +41,7 @@ interface State extends Prefs {
   roots: Root[];
   assets: Asset[];
   collections: Collection[];
+  packRevision: number;
   /** Tag groups in their order, each with its tags. */
   tagGroups: TagGroup[];
   /** Files indexed so far, per root being scanned. */
@@ -439,6 +440,7 @@ export const useStore = create<State>((set, get, store) => {
     roots: [],
     assets: [],
     collections: [],
+    packRevision: 0,
     tagGroups: [],
     scanning: {},
     firstImportRoot: null,

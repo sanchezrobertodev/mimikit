@@ -1,4 +1,20 @@
 {
+  "importPack": {
+    "review": "Examiner comme pack",
+    "private": "Note d’achat privée",
+    "privacy": "Conservée dans la bibliothèque et ses sauvegardes. Exclue des crédits et des exports.",
+    "record": "Fichiers extraits, mais le dernier n’a pas pu être ajouté à la vérification.",
+    "changed": "Fichiers modifiés ou indisponibles. Vérifiez la destination et relancez l’analyse.",
+    "waiting": "Indexation en attente. S’il manque des fichiers, relancez l’analyse de la destination.",
+    "saved": "Pack enregistré. Vérifiez la licence dans Packs avant d’exporter les crédits.",
+    "members": "Fichiers extraits · {{n}}",
+    "evidence": "Documents sources",
+    "incomplete": "Certains documents sont indisponibles ou tronqués. Consultez les originaux.",
+    "conflict": "Plusieurs sources de licence. Vérifiez les conditions.",
+    "discard": "Abandonner la vérification",
+    "discardHint": "Abandonner la vérification ? Les fichiers extraits resteront dans la bibliothèque.",
+    "later": "Vérifier plus tard"
+  },
   "savedLibrary": "Bibliothèque enregistrée",
   "loadingLibrary": "Chargement de la bibliothèque complète…",
   "availability": {

@@ -1,4 +1,20 @@
 {
+  "importPack": {
+    "review": "Review as a pack",
+    "private": "Private purchase note",
+    "privacy": "Stored in the library and its backups. Excluded from credits and exports.",
+    "record": "Files were extracted, but the last file could not be added to the review.",
+    "changed": "Files changed or are unavailable. Check the destination and rescan.",
+    "waiting": "Waiting for indexing. Rescan the destination if files are missing.",
+    "saved": "Pack saved. Review the license under Packs before exporting credits.",
+    "members": "Extracted files · {{n}}",
+    "evidence": "Source documents",
+    "incomplete": "Some documents are unavailable or truncated. Check the originals.",
+    "conflict": "Multiple license sources. Check the terms before reviewing rights.",
+    "discard": "Discard review",
+    "discardHint": "Discard this review? Extracted files will stay in the library.",
+    "later": "Review later"
+  },
   "savedLibrary": "Saved library",
   "loadingLibrary": "Loading the full library…",
   "availability": {

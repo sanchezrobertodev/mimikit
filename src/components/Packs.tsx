@@ -1,6 +1,7 @@
 import { Package, Pencil, Plus } from "lucide-react";
 import { useEffect, useMemo, useState } from "react";
-import { api, errorText, type Pack, type PackDetails } from "../api";
+import { api, errorText, type Pack, type PackDetails, type PackOrigin, type PendingImport } from "../api";
+import { ImportReviewDialog, PurchaseNote } from "./ImportReviewDialog";
 import { folderKey, treeFor, type FolderNode } from "../lib/folders";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
@@ -15,6 +16,9 @@ export function Packs() {
   const [packs, setPacks] = useState<Pack[]>([]);
   const [editing, setEditing] = useState<Pack | "new" | null>(null);
   const [revision, setRevision] = useState(0);
+  const imports = useStore((s) => s.packRevision);
+  const [pending, setPending] = useState<PendingImport[]>([]);
+  const [batch, setBatch] = useState<string>();
   const byId = useMemo(() => new Map(packs.length ? assets.map((a) => [a.id, a] as const) : []), [assets, packs.length]);
 
   useEffect(() => {
@@ -23,7 +27,13 @@ export function Packs() {
       if (live) setPacks(rows);
     }, useStore.getState().setError);
     return () => { live = false; };
-  }, [collections, revision]);
+  }, [collections, revision, imports]);
+
+  useEffect(() => {
+    let live = true;
+    api.pendingImports().then((rows) => { if (live) setPending(rows); }, useStore.getState().setError);
+    return () => { live = false; };
+  }, [imports]);
 
   function saved(id: number, details: PackDetails | null) {
     setEditing(null);
@@ -40,6 +50,12 @@ export function Packs() {
         <Plus className="size-4" />
       </IconButton>
     </div>
+    {pending.map((p) => <button key={p.batch} type="button" onClick={() => setBatch(p.batch)}
+      title={p.archive} className="flex min-w-0 items-center gap-2 rounded-lg px-3 py-2 text-left hover:bg-hover">
+      <Package className="size-4 shrink-0 text-accent" />
+      <span className="min-w-0 truncate"><small className="block text-accent">{t("sidebar.importPack.review")}</small>{p.archive}</span>
+    </button>)}
+    {batch && <ImportReviewDialog batch={batch} close={() => setBatch(undefined)} />}
     {packs.map((p) => {
       const cover = p.coverId && byId.get(p.coverId);
       const count = p.assetIds.reduce((n, id) => n + Number(byId.has(id)), 0);
@@ -85,6 +101,12 @@ function PackEditor({ pack, saved, onClose }: {
     version: pack?.version ?? "", coverId: pack?.coverId ?? null,
   }));
   const [removing, setRemoving] = useState(false);
+  const [origin, setOrigin] = useState<PackOrigin | null>(null);
+  useEffect(() => {
+    let live = true;
+    if (pack) api.packOrigin(pack.id).then((o) => { if (live) setOrigin(o); }, useStore.getState().setError);
+    return () => { live = false; };
+  }, [pack?.id]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const images = useMemo(() => {
@@ -103,7 +125,7 @@ function PackEditor({ pack, saved, onClose }: {
         await api.deletePack(pack.id);
         saved(pack.id, null);
       } else if (pack) {
-        await api.updatePack(pack.id, details);
+        await api.updatePack(pack.id, details, origin?.purchase);
         saved(pack.id, details);
       } else if (folder && ready) {
         saved(await api.createPack(folder.rootId, folder.path, details), details);
@@ -140,6 +162,10 @@ function PackEditor({ pack, saved, onClose }: {
             onChange={(e) => setDetails({ ...details, [k]: e.target.value })} />
         </label>
       ))}
+      {origin && <>
+        <p className="truncate text-xs text-muted" title={origin.revision}>{origin.archive} · {origin.revision.slice(0, 12)}</p>
+        <PurchaseNote value={origin.purchase} onChange={(purchase) => setOrigin({ ...origin, purchase })} />
+      </>}
       <div className="flex items-end gap-3">
         {cover && <Thumb asset={cover} className="size-14 shrink-0 rounded-lg" />}
         <label className="grid min-w-0 flex-1 gap-1 text-muted">{t("sidebar.packCover")}

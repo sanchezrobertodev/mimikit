@@ -16,11 +16,11 @@ assert.deepEqual(upgradeBaseline("1.0.2", "release/1.0.3", false, true), staged)
 assert.throws(() => upgradeBaseline("1.0.3", "release/1.0.3", true, true), /without legacy/);
 assert.throws(() => upgradeBaseline("1.0.2", "release/1.0.2", false, true), /reviewed direct/);
 const archive = upgradeBaseline("1.1.0");
-assert.deepEqual([archive.version, archive.schema, archive.targetSchema], ["1.0.3", 10, 10]);
+assert.deepEqual([archive.version, archive.schema, archive.targetSchema], ["1.0.3", 10, 11]);
 for (const version of ["1.0.3", "1.1.0"]) {
   assert.deepEqual(upgradeBaseline(version, "release/1.1.0"), archive);
-  assert.deepEqual(upgradeBaseline(version, "release/1.1.0", false, true), next);
-  assert.deepEqual(upgradeBaseline(version, "release/1.1.0", true), legacy);
+  assert.deepEqual(upgradeBaseline(version, "release/1.1.0", false, true), { ...next, targetSchema: 11 });
+  assert.deepEqual(upgradeBaseline(version, "release/1.1.0", true), { ...legacy, targetSchema: 11 });
   assert.throws(() => upgradeBaseline(version, "release/1.1.0", true, true), /without legacy/);
 }
 assert.throws(() => upgradeBaseline("1.0.2", "release/1.1.0"), /Unexpected build/);
