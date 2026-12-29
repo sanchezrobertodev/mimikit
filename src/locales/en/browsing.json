@@ -39,5 +39,7 @@
   "width": "Width of {{name}}",
   "preview": "Preview",
   "reset": "Reset columns",
-  "narrow": "List shown while space is limited"
+  "narrow": "List shown while space is limited",
+  "masonry": "Masonry",
+  "contact": "Contact sheet"
 }

@@ -39,5 +39,7 @@
   "width": "Largeur de {{name}}",
   "preview": "Aperçu",
   "reset": "Réinitialiser les colonnes",
-  "narrow": "Liste affichée faute de place"
+  "narrow": "Liste affichée faute de place",
+  "masonry": "Mosaïque",
+  "contact": "Planche-contact"
 }

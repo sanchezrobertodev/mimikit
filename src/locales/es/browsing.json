@@ -39,5 +39,7 @@
   "width": "Ancho de {{name}}",
   "preview": "Vista previa",
   "reset": "Restablecer columnas",
-  "narrow": "Lista por falta de espacio"
+  "narrow": "Lista por falta de espacio",
+  "masonry": "Mosaico",
+  "contact": "Hoja de contactos"
 }

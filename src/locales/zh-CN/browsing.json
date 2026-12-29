@@ -39,5 +39,7 @@
   "width": "{{name}}宽度",
   "preview": "预览",
   "reset": "重置列",
-  "narrow": "空间不足，切换到列表"
+  "narrow": "空间不足，切换到列表",
+  "masonry": "瀑布流",
+  "contact": "联系表"
 }
