@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "Vista de malla generada",
+    "create": "Crear imagen con Blender",
+    "explain": "Blender local usa una copia temporal con la ejecución automática de scripts desactivada. Solo se muestran mallas. Sin aislamiento de seguridad.",
+    "trust": "Confío en {{name}}",
+    "cancel": "Cancelar renderizado",
+    "generate": "Generar vista previa",
+    "empty": "No hay mallas visibles en esta escena.",
+    "large": "Demasiado grande para previsualizar la malla.",
+    "unsupported": "Usa Blender de 4.2 a 5.x.",
+    "timeout": "El renderizado se detuvo a los 45 segundos.",
+    "busy": "Otra vista previa está en curso.",
+    "failed": "Blender no pudo generar la imagen. Prueba la vista guardada o una exportación 3D.",
+    "unavailable": "Se necesita un archivo local estable de hasta 256 MiB."
+  },
   "pdf": {
     "page": "Página {{page}}",
     "prev": "Página anterior",

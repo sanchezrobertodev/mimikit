@@ -7,6 +7,7 @@ import type { Asset } from "../types";
 import { Note, usePreviewFailure } from "./Viewers";
 import { PreviewBoundary } from "./Peek";
 import { Button } from "./ui";
+import { WorkbenchControls } from "./WorkbenchControls";
 
 const ModelView = lazy(() => import("./ModelView"));
 
@@ -17,6 +18,7 @@ const stamp = (a: Asset) => a.cacheStamp ?? a.mtime;
 export default function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
   const [details, setDetails] = useState<Details>();
   const [image, setImage] = useState<string | null>();
+  const [generated, setGenerated] = useState<string | null>(null);
   const [dimensions, setDimensions] = useState("");
   const [linked, link] = useState<Asset>();
   const [handler, setHandler] = useState(false);
@@ -102,17 +104,24 @@ export default function BlendView({ asset, full }: { asset: Asset; full: boolean
         </div>
       </> : (
         <figure className="flex min-h-[96px] flex-1 flex-col items-center justify-center gap-2 rounded-xl bg-card p-2">
-          {image ? <>
-            <img src={image} alt={asset.name} draggable={false} onError={() => fail(t("viewers.image.cantDisplay"))}
-              className="min-h-0 w-64 max-w-full flex-1 object-contain"
+          {generated || image ? <>
+            <img src={generated ? convertFileSrc(generated) : image!} alt={asset.name} draggable={false}
+              onError={() => generated ? setGenerated(null) : fail(t("viewers.image.cantDisplay"))}
+              className={generated ? "min-h-0 max-w-full flex-1 object-contain" : "min-h-0 w-64 max-w-full flex-1 object-contain"}
               onLoad={(e) => setDimensions(e.currentTarget.naturalWidth + " × " + e.currentTarget.naturalHeight)} />
-            <figcaption className="text-center text-muted">{t("viewers.blendPreview")} · {dimensions}</figcaption>
+            <figcaption className="text-center text-muted">{t(generated ? "viewers.workbench.cached" : "viewers.blendPreview")} · {dimensions}</figcaption>
           </> : (
             <figcaption className="max-w-sm text-center text-muted">{t("viewers.blendNoPreview")} {t("viewers.blender.save")}</figcaption>
           )}
         </figure>
       )}
       {changed && <p role="status" className="text-muted">{t("viewers.apps.changed")}</p>}
+      {!linked && details.workbench && <WorkbenchControls asset={asset} revision={details.workbench.revision}
+        cached={details.workbench.cached} enabled={handler} showing={!!generated} show={(path) => {
+          setGenerated(path);
+          if (path && details.workbench) setDetails({ ...details, workbench: { ...details.workbench, cached: path } });
+        }} />}
+      {!linked && handler && !details.workbench && <p className="text-muted">{t("viewers.workbench.unavailable")}</p>}
       {!!details.related.length && (
         <div className="max-h-44 shrink-0 overflow-auto">
           <p className="mb-1 text-muted">{t("viewers.blender.related")}</p>

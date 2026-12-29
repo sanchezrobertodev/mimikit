@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "Aperçu du maillage généré",
+    "create": "Créer un aperçu avec Blender",
+    "explain": "Blender utilise une copie temporaire sans exécution automatique de scripts. Seuls les maillages sont visibles. Sans bac à sable.",
+    "trust": "Je fais confiance à {{name}}",
+    "cancel": "Annuler le rendu",
+    "generate": "Générer l’aperçu",
+    "empty": "Aucun maillage visible dans la scène.",
+    "large": "Trop volumineux pour cet aperçu.",
+    "unsupported": "Utilisez Blender 4.2 à 5.x.",
+    "timeout": "Rendu interrompu après 45 secondes.",
+    "busy": "Un autre aperçu est en cours.",
+    "failed": "Échec du rendu. Essayez l’aperçu enregistré ou un export 3D.",
+    "unavailable": "Un fichier local stable de 256 Mio au plus est requis."
+  },
   "pdf": {
     "page": "Page {{page}}",
     "prev": "Page précédente",

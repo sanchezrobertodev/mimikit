@@ -361,7 +361,10 @@ export const api = {
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   revealFolder: (rootId: number, relative: string) => invoke<void>("reveal_folder", { rootId, relative }),
   openDefault: (id: number) => invoke<void>("open_default", { id }),
-  blendInfo: (id: number) => invoke<{ version: string; related: Asset[] }>("blend_info", { id }),
+  blendInfo: (id: number) => invoke<{ version: string; related: Asset[]; workbench: {revision: string; cached: string | null} | null }>("blend_info", { id }),
+  generateBlendPreview: (id: number, request: string, revision: string, trusted: boolean) =>
+    invoke<string>("generate_blend_preview", { id, request, revision, trusted }),
+  cancelBlendPreview: (request: string) => invoke<void>("cancel_blend_preview", { request }),
   blendCompanion: (id: number, other: number) => invoke<Asset>("blend_companion", { id, other }),
   previewApp: (id: number, action: "get" | "open" | "choose" | "clear" | "blender" | "choose-blender") =>
     invoke<string | null>("preview_app", { id, action }),

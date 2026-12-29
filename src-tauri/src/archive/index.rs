@@ -35,14 +35,14 @@ pub(super) fn reader(path: &Path) -> rusqlite::Result<Connection> {
 // Both the file identity and the OS change time must be available before we
 // reuse an index. mtime alone misses in-place writes and restored timestamps.
 #[cfg(unix)]
-pub(super) fn identity(file: &File) -> Option<String> {
+pub(crate) fn identity(file: &File) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     let m = file.metadata().ok()?;
     (m.ino() != 0 && m.ctime() != 0).then(|| format!("{}:{}:{}:{}", m.dev(), m.ino(), m.ctime(), m.ctime_nsec()))
 }
 
 #[cfg(windows)]
-pub(super) fn identity(file: &File) -> Option<String> {
+pub(crate) fn identity(file: &File) -> Option<String> {
     use std::os::windows::io::AsRawHandle;
     use windows_sys::Win32::Storage::FileSystem::{
         BY_HANDLE_FILE_INFORMATION, FILE_BASIC_INFO, FileBasicInfo, GetFileInformationByHandle,

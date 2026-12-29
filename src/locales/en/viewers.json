@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "Generated mesh preview",
+    "create": "Create a still with Blender",
+    "explain": "Runs local Blender on a temporary copy. Script auto-run is disabled. Only raw meshes are shown. This is not a sandbox.",
+    "trust": "I trust {{name}}",
+    "cancel": "Cancel rendering",
+    "generate": "Generate preview",
+    "empty": "No visible meshes in this scene.",
+    "large": "Too large for a mesh preview.",
+    "unsupported": "Use Blender 4.2 through 5.x.",
+    "timeout": "Rendering stopped after 45 seconds.",
+    "busy": "Another preview is running.",
+    "failed": "Blender could not create a still. Try a saved preview or 3D export.",
+    "unavailable": "A stable local file up to 256 MiB is required."
+  },
   "pdf": {
     "page": "Page {{page}}",
     "prev": "Previous page",

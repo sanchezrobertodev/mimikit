@@ -79,6 +79,11 @@ fn key(name: &str, thumb: bool) -> bool {
     digest(stem)
         && (ext == "png"
             || (!thumb && matches!(ext, "strip.png" | "wav"))
+            || (!thumb
+                && ext
+                    .strip_prefix("blend.")
+                    .and_then(|s| s.strip_suffix(".png"))
+                    .is_some_and(digest))
             || ext
                 .strip_prefix("zip.")
                 .and_then(|s| s.strip_suffix(".png"))
@@ -285,16 +290,15 @@ fn catalog(
 ) -> Result<HashMap<String, bool>, String> {
     let mut keys = HashMap::new();
     // A container prefix alone is not proof that the app created a file.
-    let mut archives: HashMap<&str, Vec<&str>> = HashMap::new();
+    let mut variants: HashMap<(&str, &str), Vec<&str>> = HashMap::new();
     for e in entries {
-        if let Some((prefix, _)) = e
-            .path
-            .file_name()
-            .and_then(|s| s.to_str())
-            .and_then(|s| s.split_once(".zip."))
-            && records.contains_key(&e.token)
+        if let Some((prefix, kind)) = e.path.file_name().and_then(|s| s.to_str()).and_then(|s| {
+            s.split_once(".zip.")
+                .map(|(stem, _)| (stem, "zip"))
+                .or_else(|| s.split_once(".blend.").map(|(stem, _)| (stem, "blend")))
+        }) && records.contains_key(&e.token)
         {
-            archives.entry(prefix).or_default().push(&e.token);
+            variants.entry((prefix, kind)).or_default().push(&e.token);
         }
     }
     let needed: HashMap<_, _> = entries
@@ -336,8 +340,8 @@ fn catalog(
         if kind::needs_wav(&ext) {
             accept(false, &format!("{}.wav", &name[..32]));
         }
-        if ext == "zip"
-            && let Some(tokens) = archives.get(&name[..32])
+        if matches!(ext.as_str(), "zip" | "blend")
+            && let Some(tokens) = variants.get(&(&name[..32], ext.as_str()))
         {
             for token in tokens {
                 keys.insert((*token).to_owned(), missing);

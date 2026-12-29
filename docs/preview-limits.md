@@ -14,6 +14,14 @@ Text reads stop at 1 MiB. ZIP text must fit that limit and be UTF-8. Markdown an
 
 The PDF reader accepts up to 32 MiB and 2,000 pages. Visible thumbnails and the current page have separate canvas budgets of 100,000 and six million pixels. Large embedded images can be omitted. Rendering uses the locally bundled PDF.js worker, without downloading fonts, scripts or codecs.
 
+## Optional Blender stills
+
+Mimikit normally shows the small picture saved in a .blend file. A GLB in the same pack can be viewed separately. To create a larger still, choose a trusted local Blender installation, select **Create a still with Blender**, confirm that you trust this file and choose **Generate preview**. Scanning and browsing never start Blender. Use **Cancel rendering** to stop an active job. Choosing another file also cancels it. **Forget app** removes the local application preference.
+
+Blender 4.2 through 5.x runs with factory settings, offline mode and automatic scripts disabled. Mimikit passes it a temporary copy. A fixed preview script renders visible mesh geometry into a new scene. The resulting picture uses plain shading and omits modifiers, external textures and animation. Use only trusted files. The subprocess has the permissions of your account and runs without OS sandboxing.
+
+The job accepts files up to 256 MiB on filesystems that supply a stable identity. One render runs at a time with a 45-second deadline. The resulting 768 × 768 PNG is kept in the ordinary preview cache. Clearing previews removes it. Changed files require another explicit render. If the installed Blender version, graphics driver or scene is unsupported, the saved thumbnail and companion files remain available.
+
 ## Bundled libraries
 
 The viewer loads Marked for Markdown tokens, YAML for YAML documents and PDF.js for PDFs on demand. The bundled licenses are [Marked](../public/licenses/marked.txt), [YAML](../public/licenses/yaml.txt) and [PDF.js](../public/licenses/pdfjs-dist.txt).

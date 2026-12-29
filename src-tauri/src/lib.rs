@@ -1623,6 +1623,8 @@ pub fn run() {
             preview_app::preview_app,
             blend::blend_info,
             blend::blend_companion,
+            blend::workbench::generate_blend_preview,
+            blend::workbench::cancel_blend_preview,
             drag_icon,
             app_updates_supported,
             ignored_folders,
