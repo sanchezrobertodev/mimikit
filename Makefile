@@ -24,6 +24,7 @@ ui-test:
 	node --experimental-strip-types src/store.test.ts
 	node --experimental-strip-types src/appUpdate.test.ts
 	node --experimental-strip-types src/lib/filter.test.ts
+	node --experimental-strip-types src/lib/browsing.test.ts
 	node --experimental-strip-types src/lib/tags.test.ts
 	node --experimental-strip-types src/lib/credits.test.ts
 	node --experimental-strip-types src/lib/packImport.test.ts

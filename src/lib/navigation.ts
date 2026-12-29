@@ -2,8 +2,9 @@ import { captureWorkspace, restoreWorkspace, type Saved } from "./workspace.ts";
 import { isSameFolder, type FolderState } from "./folderState.ts";
 import type { Asset, Root, Collection } from "../types";
 import type { Prefs } from "./prefs";
+import { readGroupBy, readLayout, readCollapsed } from "./browsing.ts";
 
-type Position = Parameters<typeof captureWorkspace>[1] & Pick<Prefs, "layout" | "grouped" | "thumbSize" | "subfolders"> & {
+type Position = Parameters<typeof captureWorkspace>[1] & Pick<Prefs, "layout" | "groupBy" | "collapsedGroups" | "thumbSize" | "subfolders"> & {
   folderState: FolderState | null;
   peek: boolean;
   shown: { packId?: number; by: string } | null;
@@ -11,7 +12,9 @@ type Position = Parameters<typeof captureWorkspace>[1] & Pick<Prefs, "layout" | 
 export interface Visit {
   saved: Saved;
   layout: Prefs["layout"];
-  grouped: boolean;
+  grouped?: boolean;
+  groupBy?: Prefs["groupBy"];
+  collapsedGroups?: string[];
   thumbSize: number;
   subfolders: boolean;
   peek: boolean;
@@ -38,7 +41,7 @@ export function visit(library: string, s: Position, order: Asset[], anchor: { id
   if (!saved || (s.shown && !s.shown.packId)) return null;
   const folderId = saved.folder && s.folderState?.folders.find((item) => isSameFolder(item, saved.folder!) &&
     (item.status === "online" || item.status === "offline"))?.id;
-  const entry = { saved, layout: s.layout, grouped: s.grouped, thumbSize: s.thumbSize, subfolders: s.subfolders,
+  const entry = { saved, layout: s.layout, groupBy: s.groupBy, collapsedGroups: s.collapsedGroups, thumbSize: s.thumbSize, subfolders: s.subfolders,
     peek: s.peek, packId: s.shown?.packId ?? null, folderId: folderId ?? null, title: title.slice(0, 240) };
   return JSON.stringify(entry).length <= 64 * 1024 ? entry : null;
 }
@@ -48,13 +51,13 @@ export function restoreVisit(entry: Visit, library: string, assets: Asset[], roo
   const restored = restoreWorkspace(entry.saved, library, assets, roots, collections, state);
   if (!restored || (entry.saved.archive && !restored.archive) ||
     (restored.archive && !assets.some((a) => a.id === restored.archive!.assetId && a.ext === "zip")) ||
-    typeof entry.peek !== "boolean" || typeof entry.grouped !== "boolean" || typeof entry.subfolders !== "boolean" ||
+    typeof entry.peek !== "boolean" || typeof entry.subfolders !== "boolean" ||
     !Number.isFinite(entry.thumbSize) || entry.thumbSize < 110 || entry.thumbSize > 320 ||
-    (entry.layout !== "grid" && entry.layout !== "list") ||
     (entry.packId !== null && (!Number.isSafeInteger(entry.packId) || entry.packId <= 0))) return null;
   if (entry.folderId && !state?.folders.some((f) => f.id === entry.folderId && restored.folder &&
     isSameFolder(f, restored.folder) && (f.status === "online" || f.status === "offline"))) return null;
-  return { ...restored, grouped: entry.grouped, subfolders: entry.subfolders, layout: entry.layout,
+  return { ...restored, groupBy: readGroupBy(entry.groupBy, entry.grouped), collapsedGroups: readCollapsed(entry.collapsedGroups),
+    subfolders: entry.subfolders, layout: readLayout(entry.layout),
     thumbSize: entry.thumbSize, peek: entry.peek };
 }
 

@@ -12,6 +12,7 @@ import type app from "../locales/en/app.json";
 import type appUpdate from "../locales/en/appUpdate.json";
 import type assetBrowser from "../locales/en/assetBrowser.json";
 import type audioView from "../locales/en/audioView.json";
+import type browsing from "../locales/en/browsing.json";
 import type collectionsView from "../locales/en/collectionsView.json";
 import type colors from "../locales/en/colors.json";
 import type duplicatesView from "../locales/en/duplicatesView.json";
@@ -48,6 +49,7 @@ interface Resources {
   appUpdate: typeof appUpdate;
   assetBrowser: typeof assetBrowser;
   audioView: typeof audioView;
+  browsing: typeof browsing;
   collectionsView: typeof collectionsView;
   colors: typeof colors;
   duplicatesView: typeof duplicatesView;

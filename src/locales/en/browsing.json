@@ -1,0 +1,11 @@
+{
+  "groupBy": "Group by",
+  "none": "All together",
+  "folder": "Folder",
+  "kind": "Asset type",
+  "pack": "Pack",
+  "multiple": "Multiple packs",
+  "unassigned": "Unassigned",
+  "ranked": "Results ranked by relevance",
+  "pending": "Pending"
+}

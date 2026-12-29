@@ -25,7 +25,7 @@ function read(key: string | null) {
 export function useSavedView() {
   const s = useStore();
   const { key, location } = scope(s);
-  const replay = "navigationReplay" in s ? s.navigationReplay : 0;
+  const replay = s.navigationReplay;
   const previous = useRef(replay);
   useLayoutEffect(() => {
     const restoring = previous.current !== replay;

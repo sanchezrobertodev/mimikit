@@ -9,7 +9,7 @@ const folder = { rootId: 1, path: "assets" };
 const assets = [1,2,3].map((id) => ({ id, rootId: 1, path: "/pack/assets/" + id, relPath: "assets/" + id,
   ext: id === 3 ? "zip" : "png", size: 100 }) as Asset);
 const selection = { view: "library" as const, folder, roots, colSel: null, sort: { key: "size" as const, desc: true },
-  query: "sprite", kinds: [], filters: { ...noFilters, exts: ["png"] }, subfolders: false, grouped: false, layout: "list" as const,
+  query: "sprite", kinds: [], filters: { ...noFilters, exts: ["png"] }, subfolders: false, groupBy: "kind" as const, collapsedGroups: ["audio"], layout: "list" as const,
   thumbSize: 150, shown: null, peek: true, activeId: 2, selected: new Set([2, 1]), folderState: null };
 const a = visit("a", selection, assets, { id: 1, top: -9 }, "Search")!;
 const b = visit("a", { ...selection, folder: null }, assets, null, "Library")!;
@@ -26,6 +26,8 @@ assert.deepEqual(step({ back: [a, b, zip], forward: [] }, "back", b, 3), { back:
 const restored = restoreVisit(a, "a", assets, roots, [], null)!;
 assert.deepEqual(restored.sort, selection.sort);
 assert.equal(restored.layout, "list");
+assert.equal(restored.groupBy, "kind");
+assert.deepEqual(restored.collapsedGroups, ["audio"]);
 assert.equal(restored.query, "sprite");
 assert.equal(restored.subfolders, false);
 assert.deepEqual(restored.filters, selection.filters);

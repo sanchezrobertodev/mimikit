@@ -372,6 +372,7 @@ export interface Group {
   label: string;
   items: Asset[];
   bytes: number;
+  collapsed?: boolean;
 }
 
 /**

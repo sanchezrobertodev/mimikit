@@ -183,9 +183,9 @@ export function CollectionsView({ items, selected, groups, scopeAssets, smart }:
               <p className="leading-relaxed">{t("collectionsView.deleteConfirm.body", { count: all.length })}</p>
             </Modal>
           )}
-          {all.length > 0 && <BrowseBar count={items.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
+          {all.length > 0 && <BrowseBar count={groups?.reduce((n, g) => n + g.items.length, 0) ?? items.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
           <div className="min-h-0 flex-1">
-            {items.length > 0 ? (
+            {items.length > 0 || !!groups?.length ? (
               <AssetBrowser assets={items} selected={selected} groups={groups} />
             ) : all.length > 0 ? (
               <Hint title={t("collectionsView.noMatch.title")} body={t("collectionsView.noMatch.body")}>

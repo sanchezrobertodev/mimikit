@@ -17,7 +17,7 @@ import type { restoreVisit } from "./lib/navigation";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
-import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
+import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
@@ -141,7 +141,8 @@ interface State extends Prefs {
   clearFilters: () => void;
   setSort: (key: SortKey) => void;
   setLayout: (l: Layout) => void;
-  setGrouped: (g: boolean) => void;
+  setGroupBy: (g: GroupBy) => void;
+  toggleGroup: (key: string) => void;
   setSubfolders: (on: boolean) => void;
   toggleExpanded: (key: string) => void;
   setThumbSize: (n: number) => void;
@@ -284,8 +285,8 @@ const noSimilar = () => {
 
 export const useStore = create<State>((set, get, store) => {
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -770,8 +771,14 @@ export const useStore = create<State>((set, get, store) => {
       set({ layout });
       persist();
     },
-    setGrouped: (grouped) => {
-      set({ grouped });
+    setGroupBy: (groupBy) => {
+      set({ groupBy });
+      persist();
+    },
+    toggleGroup: (key) => {
+      set(({ collapsedGroups: keys }) => ({
+        collapsedGroups: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys.slice(-511), key],
+      }));
       persist();
     },
     setSubfolders: (subfolders) => {
