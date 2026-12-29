@@ -190,7 +190,6 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
   const restoring = useStore((s) => s.resume !== null);
   const groupBy = useStore((s) => s.groupBy);
   const sort = useStore((s) => s.sort);
-  const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
     if (!ready || restoring) return;
     const anchor = useStore.getState().resumeScroll;
@@ -199,8 +198,14 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
     if (i >= 0) scrollTo(lineOf(i), anchor?.top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, ready, restoring, groupBy, sort]);
+  useRankedReset(ready, () => scrollTo(0));
+}
+
+/** Jump to the strongest match once per query, without jumping on background score updates. */
+function useRankedReset(ready: boolean, reset: () => void) {
+  const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
-    if (ready && ranked !== undefined) scrollTo(0);
+    if (ready && ranked !== undefined) reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ranked, ready]);
 }
@@ -453,6 +458,10 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
     setOffset(el.scrollTop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, activeId, restoring, groupBy, sort]);
+  useRankedReset(ready, () => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+    setOffset(0);
+  });
 
   const viewport = mosaicWindow(layout, offset - 100, offset + size.height + 100);
   const focused = active >= 0 && viewport.items.includes(active);

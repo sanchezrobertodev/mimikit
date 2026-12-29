@@ -6,6 +6,7 @@ import { filmstripOrigin, GROUPS, orderReady, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
+import { rowStep } from "./grid.ts";
 import { constrain, fitBoth, replacements, replaceSide, type Pair } from "./compare.ts";
 import { readEnvironment, renderEnvironment } from "./environment.ts";
 import { changeVisibility, frameSequence, readSheet } from "./layerSheet.ts";
@@ -126,6 +127,22 @@ const contact = mosaic(displayOrder(assets, folded), folded, 400, 140, true);
 assert.equal(contact.heads.length, groups.length);
 assert.equal(contact.height.length, 3);
 assert.equal(contact.height[0], contact.height[1]);
+const short = mosaic(assets, null, 300, 140, true);
+assert.equal(short.lanes.length, 4);
+assert.equal(mosaicStep(short, 1, 1), 4);
+assert.equal(mosaicStep(short, 4, -1), 0);
+for (const sections of [groups, folded, null]) {
+  const order = displayOrder(assets, sections);
+  const sizes = sections?.map((g) => g.collapsed ? 0 : g.items.length) ?? [order.length];
+  for (const width of [160, 300, 800]) {
+    const sheet = mosaic(order, sections, width, 140, true);
+    for (let i = 0; i < order.length; i++) {
+      for (const direction of [-1, 1] as const) {
+        assert.equal(mosaicStep(sheet, i, direction), rowStep(sizes, sheet.lanes.length, i, direction));
+      }
+    }
+  }
+}
 
 const pair: Pair = [1, 2];
 assert.equal(replaceSide(pair, 0, 2), pair);
