@@ -48,6 +48,16 @@ assert.deepEqual(visibleLines(sampleCode, new Set([0]), ""), [0]);
 assert.deepEqual(visibleLines(sampleCode, new Set([0]), "return"), [2]);
 assert.equal(parseCode("def f():\n    if x:\n        return 1\npass", "py")[0].end, 2);
 assert.equal(parseCode("public void Test() {\n}", "cs")[0].end, 1);
+for (const ext of ["js", "mjs", "cjs", "jsx", "ts", "tsx"]) {
+  const template = parseCode([
+    "function f() {", "  const s = \x60hello", "  } literal", "  escaped \\\x60 }",
+    "  end\x60; return s;", "}",
+  ].join("\n"), ext);
+  assert.equal(template[0].end, 5);
+  assert.deepEqual(visibleLines(template, new Set([0]), ""), [0]);
+  for (const line of template.slice(2, 4)) assert.deepEqual(line.spans, [[0, line.raw.length, "string"]]);
+  assert.deepEqual(template[4].spans, [[0, 6, "string"], [8, 14, "keyword"]]);
+}
 assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
 assert.throws(() => parseCode("x".repeat(8193), "ts"));
 assert.throws(() => parseCode("\n".repeat(20001), "py"));
