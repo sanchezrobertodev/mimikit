@@ -4,12 +4,13 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { randomUUID } from "node:crypto";
 import { once } from "node:events";
-import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, renameSync, statSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
+import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
 import { build, preview } from "vite";
 
-const dir = mkdtempSync(join(tmpdir(), "mimikit-"));
+// Extraction refuses linked ancestors, including macOS's /var alias.
+const dir = realpathSync(mkdtempSync(join(tmpdir(), "mimikit-")));
 const identifier = "dev.sanchezroberto.validation." + randomUUID();
 const source = join(dir, "Pack");
 const projects = ["First project", "Second project"].map((name) => join(dir, name));
@@ -31,6 +32,23 @@ writeFileSync(join(source, "Tile.obj"), [
   "usemtl oak", "f 1 2 3", "usemtl pine", "f 1 3 4", "",
 ].join("\n"));
 writeFileSync(join(source, "Tile.mtl"), "newmtl oak\nmap_Kd Oak/wood.png\nnewmtl pine\nmap_Kd Pine/wood.png\n");
+
+// One selectable image, one unselected document, one collision with the model.
+const archive = join(source, "Extras.zip");
+const fixture = join(dir, "fixture");
+const leaf = readFileSync("src-tauri/icons/128x128.png");
+const material = readFileSync(join(source, "Tile.mtl"));
+mkdirSync(join(fixture, "Sprites"), { recursive: true });
+writeFileSync(join(fixture, "Sprites", "leaf.png"), leaf);
+writeFileSync(join(fixture, "README.md"), "Creator: Studio Pine");
+writeFileSync(join(fixture, "Tile.mtl"), "must not overwrite");
+const members = ["Sprites/leaf.png", "README.md", "Tile.mtl"];
+if (process.platform === "win32") {
+  execFileSync(join(process.env.SystemRoot, "System32", "tar.exe"), ["-a", "-cf", archive, ...members], { cwd: fixture });
+} else {
+  execFileSync("zip", ["-q", archive, ...members], { cwd: fixture });
+}
+const originalZip = readFileSync(archive);
 
 // Runs in the platform webview. Exercise the rendered grid as well as the
 // native commands so a broken snapshot decoder cannot give a passing result.
@@ -57,6 +75,9 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     ensure(root.missing, "source still available");
     ensure((await invoke("list_notes"))[id] === "before backup", "note did not restore");
     ensure((await invoke("list_packs"))[0].assetIds.includes(id), "lost pack membership");
+    const pending = await invoke("pending_imports");
+    ensure(pending.length === 1 && pending[0].archive === "Extras.zip" && pending[0].batch === previous.batch,
+      "ZIP review did not survive offline restore");
     await invoke("relink_project", { project: previous.ids[0], path: moved });
     const receipts = [];
     for (const [index, project] of previous.ids.entries()) {
@@ -211,10 +232,40 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 5, "fixture rescan incomplete");
+  ensure((await completed).count === 6, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
+
+  // Follow an indexed result into the unopened ZIP, then leave the import pending for restore.
+  let hit;
+  for (let i = 0; i < 100 && !hit; i++) {
+    if (!(await invoke("archive_status")).busy) {
+      const page = await invoke("archive_search", { query: "leaf.png", filter: "image", after: null });
+      hit = page.hits.find((h) => h.container === "Extras.zip" && h.path === "Sprites/leaf.png");
+    }
+    if (!hit) await wait();
+  }
+  ensure(hit, "missing ZIP search result");
+  const session = "validation";
+  const location = { assetId: hit.assetId, revision: hit.revision, folder: "", offset: 0, focus: null };
+  const top = await invoke("archive_folder", { session, first: true, location });
+  const collision = top.entries.find((e) => e.name === "Tile.mtl");
+  ensure(collision && top.entries.some((e) => e.name === "Sprites" && e.preview === "folder"), "bad ZIP root");
+  const sprites = await invoke("archive_folder", { session, first: false,
+    location: { ...location, folder: "Sprites/", focus: hit.ordinal } });
+  ensure(sprites.entries.some((e) => e.ordinal === hit.ordinal && e.preview === "image"), "missing ZIP image");
+  ensure(await invoke("archive_preview", { session, request: "leaf", ordinal: hit.ordinal, large: true }), "ZIP preview failed");
+  const plan = await invoke("archive_plan", { session, dest: root.path, ordinals: [hit.ordinal, collision.ordinal] });
+  ensure(plan.rows[1].skip === "conflict", "ZIP overwrite not blocked");
+  const result = await invoke("archive_extract", { session, token: plan.token, review: true });
+  await invoke("archive_close", { session });
+  ensure(!result.error && result.batch && result.completed.length === 1 && result.completed[0] === hit.ordinal,
+    "unexpected ZIP extraction " + JSON.stringify(result));
+  const review = await invoke("review_import", { batch: result.batch });
+  ensure(review.items.length === 1 && review.items[0].name === hit.path &&
+    review.documents.some((d) => d.text === "Creator: Studio Pine"), "incorrect ZIP review");
+
   await invoke("set_note", { id, note: "before backup" });
   const workspace = await invoke("workspace_id");
   const backup = await invoke("backup_library", { dest: dir });
@@ -231,7 +282,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure((await active).canceled, "copy finished before cancellation");
   const retry = await copy();
   ensure(retry.copied === 1 && !retry.failed.length, "retry with the same preview failed");
-  return { ids, backup, workspace, backups: await invoke("backups_folder") };
+  return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder") };
 }
 
 const html = readFileSync("dist/index.html", "utf8");
@@ -317,6 +368,11 @@ try {
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
+  assert.deepEqual(readFileSync(archive), originalZip);
+  assert.deepEqual(readFileSync(join(source, "Tile.mtl")), material);
+  assert.deepEqual(readFileSync(join(source, "Sprites", "leaf.png")), leaf);
+  assert.equal(statSync(join(source, "README.md"), { throwIfNoEntry: false }), undefined);
+  console.log("ZIP search, preview, selective extraction, collision and pending review passed");
   console.log("Unchanged rescan completed without a duplicate request");
   assert.equal(statSync(partial).size, statSync(large).size);
   unlinkSync(partial);

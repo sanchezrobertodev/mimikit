@@ -1,6 +1,6 @@
 [package]
 name = "mimikit"
-version = "1.0.3"
+version = "1.1.0"
 description = "Browse, preview and tag the game assets in your folders"
 authors = ["Roberto Sanchez"]
 license = "MIT"

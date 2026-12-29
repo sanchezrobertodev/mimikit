@@ -7,6 +7,8 @@ and the material points to a texture. This walkthrough shows how to keep those l
 
 ## 1. Import the sample
 
+If your model is in a ZIP, [extract the model, materials and textures together](zip-browsing.md) first.
+
 Use the [Harbor Props sample](first-export/harbor-props) from this repository, or make a folder called
 `Harbor Props` and download the three files below. On GitHub, use **Download raw file** for each one.
 Keep the texture in a subfolder named `textures`.
