@@ -30,7 +30,7 @@ fn catalog(db: &Connection, input: &Input, stop: &AtomicBool) -> Result<Vec<Row>
         Input::Pack { id } => (
             *id,
             "",
-            "SELECT r.path,a.rel_path,a.missing_path,p.folder
+            "SELECT r.path,coalesce(a.missing_path,a.rel_path),a.missing_path,p.folder
           FROM pack_assets m JOIN packs p ON p.id=m.pack_id JOIN assets a ON a.id=m.asset_id
           JOIN roots r ON r.id=a.root_id WHERE p.id=?1 ORDER BY a.id LIMIT 100001",
         ),
@@ -389,6 +389,28 @@ mod tests {
             result.iter().map(|d| d.kind).collect::<Vec<_>>(),
             ["equal", "renamed", "changed", "right", "right"]
         );
+    }
+
+    #[test]
+    fn missing_pack_rows_keep_the_original_display_name_without_reading_a_replacement() {
+        let tmp = tempfile::tempdir().unwrap();
+        let root = tmp.path().canonicalize().unwrap();
+        fs::create_dir(root.join("Art")).unwrap();
+        fs::write(root.join("Art/tile.png"), b"replacement").unwrap();
+        let conn = db::open_memory();
+        conn.execute("INSERT INTO roots(path) VALUES(?1)", [root.to_str().unwrap()])
+            .unwrap();
+        conn.execute_batch(
+            "INSERT INTO assets (root_id,rel_path,name,ext,kind,size,mtime,missing_path)
+             VALUES (1,'/missing/1','tile.png','png','image',10,0,'Art/tile.png');
+             INSERT INTO packs (title,creator,source_url,version,root_id,folder) VALUES ('Demo','','','',1,'Art');
+             INSERT INTO pack_assets (pack_id,asset_id) VALUES (1,1);",
+        )
+        .unwrap();
+        let side = Side::load(&Mutex::new(conn), &Input::Pack { id: 1 }, &AtomicBool::new(false)).unwrap();
+        assert_eq!(side.items[0].name, "tile.png");
+        assert!(!side.items[0].readable);
+        assert!(side.stamps[0].is_none());
     }
 
     #[test]
