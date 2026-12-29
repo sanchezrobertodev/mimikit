@@ -20,5 +20,11 @@
   "unknown": "Desconocido",
   "unrated": "Sin puntuar",
   "reviewed": "Revisada",
-  "conflicting": "Varios autores"
+  "conflicting": "Varios autores",
+  "gallery": "Galería de carpetas",
+  "up": "Carpeta superior",
+  "folders": "Carpetas",
+  "direct": "Archivos aquí",
+  "offline": "Sin conexión",
+  "noMatch": "No hay coincidencias en esta carpeta"
 }

@@ -20,5 +20,11 @@
   "unknown": "不明",
   "unrated": "未評価",
   "reviewed": "確認済み",
-  "conflicting": "複数の制作者"
+  "conflicting": "複数の制作者",
+  "gallery": "フォルダーギャラリー",
+  "up": "親フォルダー",
+  "folders": "フォルダー",
+  "direct": "この場所のファイル",
+  "offline": "オフライン",
+  "noMatch": "このフォルダーに一致するファイルはありません"
 }

@@ -33,6 +33,7 @@ import { Welcome } from "./components/Welcome";
 import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
 import { displayOrder } from "./lib/browsing";
 import { useAssetGroups } from "./components/useAssetGroups";
+import { useGallery } from "./components/useGallery";
 import { ViewCache } from "./lib/viewCache";
 import { extensionSource } from "./lib/extensionOptions";
 import { ExtensionSource } from "./components/ExtensionFilter";
@@ -235,13 +236,15 @@ export default function App() {
   }, [wantsColors]);
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
-  const groups = useAssetGroups(visible, ranked, browse);
+  const gallery = useGallery(visible, ranked, browse);
+  const displayed = gallery?.loose ?? visible;
+  const groups = useAssetGroups(displayed, ranked, browse);
   // In Duplicates, full screen steps through the copies of the open group.
   const copies = useMemo(() => {
     const g = s.view === "duplicates" ? s.dups?.find((d) => d.hash === s.dupSel) : null;
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
-  const order = useMemo(() => copies ?? displayOrder(visible, groups), [copies, groups, visible]);
+  const order = useMemo(() => copies ?? displayOrder(displayed, groups), [copies, groups, displayed]);
   useWorkspace(s, order);
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
@@ -468,7 +471,7 @@ export default function App() {
               <BrowseBar count={visible.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />
               <div className="min-h-0 flex-1">
                 {visible.length ? (
-                  <AssetBrowser assets={order} selected={selection.items} groups={groups} />
+                  <AssetBrowser assets={order} selected={selection.items} groups={groups} gallery={gallery} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.view === "library" && !s.assets.length && !s.roots.some((root) => s.missing[root.id]) ? (
@@ -501,7 +504,7 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} gallery={gallery} matchCount={visible.length} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
           {s.view === "home" && s.roots.length > 0 && <HomeView smart={smart} />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}

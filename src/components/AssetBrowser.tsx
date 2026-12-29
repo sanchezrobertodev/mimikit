@@ -14,6 +14,8 @@ import type { Asset } from "../types";
 import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
 import { AssetActions } from "./AssetActions";
+import { FolderGallery } from "./FolderGallery";
+import type { Gallery } from "./useGallery";
 import { KindPill, ThumbBadges } from "./ui";
 
 const GAP = 16;
@@ -142,12 +144,14 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 }
 
 /** `assets` contains just the visible, expanded groups in display order. */
-export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null }) {
+export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups, gallery }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null; gallery: Gallery | null }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
   return (
     <AssetActions order={assets} selected={selected}>
-      {layout === "grid" ? <Grid assets={assets} groups={groups} /> : <List assets={assets} groups={groups} />}
+      {gallery ? <FolderGallery gallery={gallery}>
+        {gallery.loose.length > 0 && <Grid assets={assets} groups={groups} />}
+      </FolderGallery> : layout === "list" ? <List assets={assets} groups={groups} /> : <Grid assets={assets} groups={groups} />}
     </AssetActions>
   );
 });

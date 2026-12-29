@@ -20,5 +20,11 @@
   "unknown": "Unknown",
   "unrated": "Unrated",
   "reviewed": "Reviewed",
-  "conflicting": "Conflicting creators"
+  "conflicting": "Conflicting creators",
+  "gallery": "Folder gallery",
+  "up": "Parent folder",
+  "folders": "Folders",
+  "direct": "Files here",
+  "offline": "Offline",
+  "noMatch": "No matching files in this folder"
 }
