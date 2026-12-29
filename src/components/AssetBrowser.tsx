@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
 import type { Group } from "../lib/filter";
+import { orderReady } from "../lib/browsing";
 import { cardTargets } from "../lib/selection";
 import { bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -219,7 +220,7 @@ function Filmstrip({ assets, groups }: { assets: Asset[]; groups: Group[] | null
   });
   useLayoutEffect(() => v.measure(), [items, v]);
   useActiveScroll(assets, (i) => items.findIndex((l) => l.type === "items" && l.items[0].id === assets[i].id),
-    (line) => { if (line >= 0) v.scrollToIndex(line, { align: "auto" }); });
+    (line) => { if (line >= 0) v.scrollToIndex(line, { align: "auto" }); }, orderReady(groups));
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
   return <div className="flex h-full min-h-0 flex-col gap-2 px-7 pb-4">
     <div className="min-h-0 flex-1"><InlinePreview asset={active} strip /></div>
@@ -337,7 +338,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       }
     },
     // Until the first measure the grid has one column of zero width, so a line number would land elsewhere.
-    width > 0,
+    width > 0 && orderReady(groups),
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId, cols);
 
@@ -436,7 +437,7 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
     }
     previous.current = { layout, assets, offset: el.scrollTop, active, height: size.height };
   }, [layout, assets, active, size]);
-  const ready = size.width > 0;
+  const ready = size.width > 0 && orderReady(groups);
   useLayoutEffect(() => {
     if (restoring || !ready) return;
     const el = scroll.current!;
@@ -552,6 +553,7 @@ function List({ assets, groups, details = false, compact = false }: { assets: As
         v.scrollToOffset(v.measurementsCache[line].start - top);
       }
     },
+    orderReady(groups),
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
 

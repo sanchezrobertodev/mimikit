@@ -19,7 +19,7 @@ export function visibleAnchor() {
   return null;
 }
 
-export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Asset[]) {
+export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Asset[], ready: boolean) {
   const restoredFolder = useRef<FolderFilter | null>(null);
   const [triedColors, setTriedColors] = useState(false);
   const [failedLooks, setFailedLooks] = useState(false);
@@ -43,7 +43,7 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
       useStore.setState({ resume: null });
       return;
     }
-    if (waiting) return;
+    if (waiting || !ready) return;
     // A color search has no matches until the first palette read finishes.
     if (!s.palettes && !triedColors && (s.filters.color || parseQuery(s.query).colors.length ||
       (s.view === "collections" && rulesWantColors(s.collections.filter((c) => c.id === s.colSel))))) {
@@ -57,7 +57,7 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
     }
     useStore.setState({ resume: null, selected, activeId, resumeScroll: scroll });
     if (document.activeElement === document.body && document.querySelector("[data-assets]")) focusAssets();
-  }, [s.resume, s.opening, s.activeId, waiting, s.palettes, triedColors, order]);
+  }, [s.resume, s.opening, s.activeId, waiting, s.palettes, triedColors, order, ready]);
 
   useEffect(() => {
     // The first background scan can remove the last row of a saved subfolder.
@@ -71,7 +71,7 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
 
   const temporary = !!(s.meaningQuery || s.similar || s.shown);
   useEffect(() => {
-    if (!s.workspaceId || s.opening || s.resume || temporary) return;
+    if (!s.workspaceId || s.opening || s.resume || temporary || !ready) return;
     let timer: ReturnType<typeof setTimeout>;
     const save = () => {
       clearTimeout(timer);
@@ -97,5 +97,5 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
       window.removeEventListener("beforeunload", save);
     };
   }, [s.workspaceId, s.opening, s.resume, s.view, s.folder, s.colSel, s.query, s.kinds, s.filters,
-    s.sort, s.selected, s.activeId, s.roots, s.archive, temporary, order]);
+    s.sort, s.selected, s.activeId, s.roots, s.archive, temporary, order, ready]);
 }

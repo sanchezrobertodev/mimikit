@@ -32,7 +32,7 @@ import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
 import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
-import { displayOrder } from "./lib/browsing";
+import { displayOrder, orderReady } from "./lib/browsing";
 import { useAssetGroups } from "./components/useAssetGroups";
 import { useGallery } from "./components/useGallery";
 import { leaveFilmstrip } from "./components/InlinePreview";
@@ -249,7 +249,7 @@ export default function App() {
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
   const order = useMemo(() => copies ?? displayOrder(displayed, groups), [copies, groups, displayed]);
-  useWorkspace(s, order);
+  useWorkspace(s, order, orderReady(groups));
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
   const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];

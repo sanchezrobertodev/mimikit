@@ -2,7 +2,7 @@ import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import type { Pack } from "../api";
 import { licenseIndex } from "./credits.ts";
-import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
+import { filmstripOrigin, GROUPS, orderReady, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
@@ -50,6 +50,15 @@ const licenses = licenseIndex(packs.map((p) => ({ ...p, creator: "Studio " + p.i
   tags: "", documentId: null, documentSize: null, documentStamp: null, stale: false,
 }]);
 const context = { ...ctx, licenses, palettes: new Map<number, [number, number, number, number, number][]>([[1, [[0, 0, 0, 10, 0], [0, 0, 0, 90, 5]]]]) };
+for (const by of ["pack", "creator", "license"] as const) {
+  const pending = groupAssets(sample, by, false, { ...ctx, packs: null });
+  assert.equal(orderReady(pending), false);
+  assert.equal(orderReady(collapseGroups(pending, [by + ":pending"])), false);
+  assert.equal(orderReady(groupAssets(sample, by, false, context)), true);
+  assert.equal(orderReady(groupAssets(sample, by, true, ctx)), true);
+}
+assert.equal(orderReady(null), true); // failed membership requests fall back to the sorted list
+assert.equal(orderReady(groupAssets(sample, "color", false, ctx)), true);
 for (const by of GROUPS) {
   const sections = groupAssets(sample, by, false, context);
   assert.deepEqual(displayOrder(sample, sections).map((a) => a.id).sort(), [1, 2, 3, 4, 5]);

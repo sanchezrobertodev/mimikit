@@ -138,6 +138,14 @@ export function collapseGroups(groups: Group[] | null, collapsed: string[]) {
   return groups.map((g) => keys.has(g.key) ? { ...g, collapsed: true } : g);
 }
 
+/** Waiting for the membership index puts every result in one temporary bucket.
+ * Its row positions are invalid for scroll restoration, even when the bucket is collapsed.
+ * Color analysis, in contrast, can continue in the background indefinitely. */
+export function orderReady(groups: Group[] | null) {
+  const key = groups?.[0]?.key;
+  return key !== "pack:pending" && key !== "creator:pending" && key !== "license:pending";
+}
+
 /** One order drives keyboard, shift range, drag, multi-edit and fullscreen navigation. */
 export function displayOrder(assets: Asset[], groups: Group[] | null) {
   return groups ? groups.flatMap((g) => g.collapsed ? [] : g.items) : assets;
