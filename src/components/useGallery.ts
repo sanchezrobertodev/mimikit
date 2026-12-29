@@ -9,8 +9,8 @@ const noPacks: never[] = [];
 
 export function useGallery(visible: Asset[], ranked: boolean, browse: boolean) {
   const { roots, layout, folder, setFolder, view, shown, colSel } = useStore();
-  const enabled = !ranked && (browse || view === "collections") && layout === "gallery";
-  const packs = usePackRows(enabled);
+  const enabled = !ranked && (browse || view === "collections") && (layout === "gallery" || layout === "columns");
+  const packs = usePackRows(enabled && layout === "gallery");
   // Local paths within a collection or pack must never clear that scope.
   const inside = shown?.packId ? "pack:" + shown.packId : view === "collections" ? "collection:" + colSel : "";
   const [local, setLocal] = useState<{ scope: string; folder: FolderFilter | null }>();

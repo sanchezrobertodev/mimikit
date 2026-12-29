@@ -29,5 +29,15 @@
   "noMatch": "Nenhum arquivo correspondente nesta pasta",
   "filmstrip": "Tira de miniaturas",
   "choose": "Selecione um arquivo para visualizar",
-  "leave": "Voltar ao layout anterior (Esc)"
+  "leave": "Voltar ao layout anterior (Esc)",
+  "columns": "Colunas",
+  "details": "Detalhes",
+  "fields": "Escolher colunas",
+  "tags": "Tags",
+  "earlier": "Mover {{name}} para a esquerda",
+  "later": "Mover {{name}} para a direita",
+  "width": "Largura de {{name}}",
+  "preview": "Prévia",
+  "reset": "Redefinir colunas",
+  "narrow": "Lista por falta de espaço"
 }

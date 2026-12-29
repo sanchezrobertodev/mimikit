@@ -321,12 +321,12 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
         </IconButton>
         <label className="flex items-center gap-1.5 text-muted">
           {t("header.layout")}
-          <select value={ranked && s.layout === "gallery" ? "grid" : s.layout} onChange={(e) => {
+          <select value={ranked && (s.layout === "gallery" || s.layout === "columns") ? "grid" : s.layout} onChange={(e) => {
             s.setLayout(readLayout(e.target.value));
             if (e.target.value === "filmstrip") requestAnimationFrame(focusAssets);
           }}
             className="h-[30px] max-w-36 rounded-lg border border-line-strong bg-field px-1.5 text-fg">
-            {LAYOUTS.map((key) => <option key={key} value={key} disabled={ranked && key === "gallery"}>
+            {LAYOUTS.map((key) => <option key={key} value={key} disabled={ranked && (key === "gallery" || key === "columns")}>
               {key === "grid" || key === "list" ? t(`header.${key}`) : t(`browsing.${key}`)}
             </option>)}
           </select>

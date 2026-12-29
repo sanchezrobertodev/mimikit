@@ -4,6 +4,7 @@ import type { Pack } from "../api";
 import { licenseIndex } from "./credits.ts";
 import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
+import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -85,3 +86,14 @@ assert.equal(filmstripOrigin("filmstrip", "list"), "list");
 assert.equal(filmstripOrigin("filmstrip", "filmstrip"), "grid");
 assert.notEqual(previewKey(sample[0]), previewKey({ ...sample[0], cacheStamp: 6 }));
 assert.notEqual(previewKey(sample[0]), previewKey({ ...sample[0], path: "moved.png" }));
+
+const fields = readColumns({ order: ["rating", "format", "rating", "bad"] as never, hidden: ["type", "type"] });
+assert.deepEqual(fields.order.slice(0, 2), ["rating", "format"]);
+assert.equal(fields.order.length, 9);
+assert.deepEqual(fields.hidden, ["type"]);
+assert.deepEqual(moveField(fields.order, "format", -1).slice(0, 2), ["format", "rating"]);
+assert.equal(moveField(fields.order, "rating", -1), fields.order);
+assert.equal(splitColumns(759, [250, 440]).narrow, true);
+const split = splitColumns(870, [500, 600]);
+assert.ok(split.left + split.right + 268 <= 870);
+assert.equal(split.narrow, false);

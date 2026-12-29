@@ -29,5 +29,15 @@
   "noMatch": "No matching files in this folder",
   "filmstrip": "Filmstrip",
   "choose": "Select a file to preview it",
-  "leave": "Return to previous layout (Esc)"
+  "leave": "Return to previous layout (Esc)",
+  "columns": "Columns",
+  "details": "Details",
+  "fields": "Choose columns",
+  "tags": "Tags",
+  "earlier": "Move {{name}} left",
+  "later": "Move {{name}} right",
+  "width": "Width of {{name}}",
+  "preview": "Preview",
+  "reset": "Reset columns",
+  "narrow": "List shown while space is limited"
 }
