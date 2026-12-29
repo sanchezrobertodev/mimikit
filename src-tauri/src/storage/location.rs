@@ -91,7 +91,7 @@ impl Config {
 }
 
 #[cfg(windows)]
-pub(super) fn available(path: &Path) -> Result<u64, String> {
+pub(crate) fn available(path: &Path) -> Result<u64, String> {
     use std::os::windows::ffi::OsStrExt;
     let name: Vec<u16> = path.as_os_str().encode_wide().chain([0]).collect();
     let mut bytes = 0;
@@ -111,7 +111,7 @@ pub(super) fn available(path: &Path) -> Result<u64, String> {
 }
 
 #[cfg(unix)]
-pub(super) fn available(path: &Path) -> Result<u64, String> {
+pub(crate) fn available(path: &Path) -> Result<u64, String> {
     use std::os::unix::ffi::OsStrExt;
     let name = std::ffi::CString::new(path.as_os_str().as_bytes()).map_err(err)?;
     let mut stats = std::mem::MaybeUninit::uninit();

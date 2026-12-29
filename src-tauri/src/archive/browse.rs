@@ -1,5 +1,5 @@
-//! One read-only archive view. The webview supplies an asset ID, virtual
-//! folder and directory ordinal. Only the catalog can supply an OS path.
+//! One archive view. The webview supplies an asset ID, virtual
+//! folder and directory ordinal. Only the catalog can supply the ZIP's OS path.
 use super::{Archive, Kind, Member, index::identity};
 use crate::{AppState, asset, db, err, kind, preview_cache, thumbs};
 use image::{DynamicImage, ImageDecoder, ImageFormat, ImageReader};
@@ -14,6 +14,8 @@ use std::{
     },
 };
 use tauri::{AppHandle, Manager, State};
+
+pub(crate) mod extract;
 
 const PAGE: usize = 48;
 const INPUT_LIMIT: u64 = 24 * super::MIB;
@@ -86,6 +88,7 @@ pub(crate) struct Browser {
 }
 
 struct Session {
+    plan: Option<extract::Plan>,
     token: String,
     stop: Arc<AtomicBool>,
     opened: Option<Arc<Opened>>,
@@ -245,6 +248,7 @@ pub(crate) async fn archive_folder(
 ) -> Result<Page, String> {
     if first {
         *app.state::<AppState>().archive_view.session.lock().unwrap() = Some(Session {
+            plan: None,
             token: session.clone(),
             stop: Arc::default(),
             opened: None,

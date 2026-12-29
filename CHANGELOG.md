@@ -7,6 +7,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Select files across ZIP folders and review their destinations, space requirements
+  and conflicts before extracting. Mimikit keeps subfolders and skips existing files.
 - Double-click a ZIP or press Enter to browse its folders and preview PNG, JPEG and
   WebP images without extracting anything. Back and Forward remember your place.
 - Choose **Inside ZIPs** in search to find files by name, folder and type. Select a match

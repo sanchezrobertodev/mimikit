@@ -38,7 +38,7 @@ pub struct Storage {
     fallback: bool,
 }
 
-fn linked(m: &fs::Metadata) -> bool {
+pub(crate) fn linked(m: &fs::Metadata) -> bool {
     #[cfg(windows)]
     {
         use std::os::windows::fs::MetadataExt;
@@ -49,7 +49,7 @@ fn linked(m: &fs::Metadata) -> bool {
     m.is_symlink()
 }
 
-fn directory(path: &Path) -> Result<(), String> {
+pub(crate) fn directory(path: &Path) -> Result<(), String> {
     if !path.is_absolute() || path.components().any(|c| c == std::path::Component::ParentDir) {
         return Err(UNSAFE.into());
     }

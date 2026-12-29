@@ -7,6 +7,7 @@ import { t } from "../lib/i18n";
 import { useStore } from "../store";
 import type { ArchiveLocation } from "../types";
 import { Button, IconButton, Modal } from "./ui";
+import { ArchiveExtraction } from "./ArchiveExtraction";
 
 type Position = { location: ArchiveLocation; row: number; scroll: number };
 type History = { past: Position[]; next: Position[] };
@@ -74,6 +75,18 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
   const [history, setHistory] = useState<History>({ past: [], next: [] });
   const [page, setPage] = useState<ArchiveFolder>();
   const [row, setRow] = useState(0);
+  const [selected, setSelected] = useState(new Set<number>());
+  const [review, setReview] = useState(false);
+  const reviewButton = useRef<HTMLButtonElement>(null);
+  const reviewScroll = useRef(0);
+  function toggle(ordinal: number) {
+    const next = new Set(selected);
+    if (!next.delete(ordinal)) {
+      if (next.size >= 512) return useStore.getState().showToast(t("palette.extract.limit"));
+      next.add(ordinal);
+    }
+    setSelected(next);
+  }
   const grid = useRef<HTMLDivElement>(null);
   const session = useRef("");
   const { folder } = position.location;
@@ -111,7 +124,7 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
   }, [position, origin]);
 
   useEffect(() => {
-    if (!page) return;
+    if (!page || review) return;
     const id = session.current;
     let timer: number;
     let stopped = false;
@@ -123,7 +136,7 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
     }
     timer = window.setTimeout(check, 2500);
     return () => { stopped = true; clearTimeout(timer); };
-  }, [page]);
+  }, [page, review]);
 
   useLayoutEffect(() => {
     if (!page || !grid.current) return;
@@ -175,6 +188,15 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
     s.select(origin.assetId);
   };
 
+  if (review) return <ArchiveExtraction session={session.current} assetId={origin.assetId} selected={selected} onBack={(completed) => {
+    setSelected(new Set([...selected].filter((id) => !completed.includes(id))));
+    setReview(false);
+    requestAnimationFrame(() => {
+      if (grid.current) grid.current.scrollTop = reviewScroll.current;
+      (reviewButton.current?.disabled ? grid.current?.querySelector<HTMLElement>('[tabindex="0"]') : reviewButton.current)?.focus();
+    });
+  }} />;
+
   return (
     <Modal title={t("palette.browse.title")} pages onClose={close}>
       <div className="flex min-h-0 min-w-0 flex-1 flex-col" onKeyDown={(e) => {
@@ -205,6 +227,11 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
         <div className="flex min-h-0 flex-1 flex-col min-[680px]:flex-row">
           <div ref={grid} className="min-h-0 flex-1 overflow-y-auto p-3" onKeyDown={(e) => {
             if (e.altKey || !grid.current) return;
+            if (e.key === " " && item?.ordinal != null) {
+              e.preventDefault();
+              if (!e.repeat) toggle(item.ordinal);
+              return;
+            }
             const cells = grid.current.querySelectorAll("button");
             const cols = getComputedStyle(grid.current.firstElementChild!).gridTemplateColumns.split(" ").length;
             const delta = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -cols, ArrowDown: cols }[e.key];
@@ -217,19 +244,31 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
               : !entries.length ? <div className="p-5 text-muted">{t("palette.browse.empty")}</div>
               : <div className="grid grid-cols-[repeat(auto-fill,minmax(110px,1fr))] gap-2">
                 {entries.map((entry, i) => (
-                  <button type="button" key={entry.ordinal ?? `dir-${entry.name}`} title={entry.name}
-                    tabIndex={row === i ? 0 : -1} aria-pressed={row === i}
-                    className={clsx("flex min-w-0 flex-col gap-1.5 rounded-xl p-1.5 text-left hover:bg-hover",
-                      row === i && "bg-active ring-2 ring-accent")}
-                    onFocus={() => setRow(i)} onClick={() => {
-                      if (entry.ordinal === null) go(folder + entry.name + "/");
-                      else setRow(i);
-                    }}>
-                    <span className="aspect-square w-full overflow-hidden rounded-lg">
-                      <Picture session={session.current} item={entry} />
-                    </span>
-                    <bdi className="w-full truncate px-0.5 text-xs font-medium">{entry.name}</bdi>
-                  </button>
+                  <div className="relative min-w-0" key={entry.ordinal ?? `dir-${entry.name}`}>
+                    <button type="button" title={entry.name}
+                      tabIndex={row === i ? 0 : -1} aria-pressed={entry.ordinal === null ? undefined : selected.has(entry.ordinal)}
+                      aria-keyshortcuts={entry.ordinal === null ? undefined : "Space"}
+                      className={clsx("flex w-full min-w-0 flex-col gap-1.5 rounded-xl p-1.5 text-left hover:bg-hover",
+                        entry.ordinal !== null && selected.has(entry.ordinal) && "bg-accent/15",
+                        row === i && "bg-active ring-2 ring-accent")}
+                      onFocus={() => setRow(i)} onClick={() => {
+                        if (entry.ordinal === null) go(folder + entry.name + "/");
+                        else setRow(i);
+                      }}>
+                      <span className="aspect-square w-full overflow-hidden rounded-lg">
+                        <Picture session={session.current} item={entry} />
+                      </span>
+                      <bdi className="w-full truncate px-0.5 text-xs font-medium">{entry.name}</bdi>
+                    </button>
+                    {entry.ordinal !== null && <input type="checkbox" tabIndex={-1}
+                      aria-label={t("palette.extract.select", { name: entry.name })}
+                      className="absolute top-3 left-3 size-5 cursor-pointer rounded accent-accent"
+                      checked={selected.has(entry.ordinal)}
+                      onChange={(e) => {
+                        toggle(entry.ordinal!);
+                        e.currentTarget.parentElement?.querySelector("button")?.focus();
+                      }} />}
+                  </div>
                 ))}
               </div>}
           </div>
@@ -251,6 +290,9 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
             {!!page.skipped && <span>{t("palette.zip.skipped", { n: page.skipped })}</span>}
           </>}
           <Button size="sm" className="ml-auto" onClick={showZip}>{t("palette.browse.locate")}</Button>
+          {!!selected.size && <Button size="sm" variant="ghost" onClick={() => setSelected(new Set())}>{t("palette.extract.clear")}</Button>}
+          <Button ref={reviewButton} size="sm" variant="accent" disabled={!selected.size || !page}
+            onClick={() => { reviewScroll.current = grid.current?.scrollTop ?? 0; setReview(true); }}>{t("palette.extract.review", { n: selected.size })}</Button>
         </div>
       </div>
     </Modal>

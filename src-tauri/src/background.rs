@@ -290,9 +290,10 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
     let mut changed = Vec::new();
     if current() {
         let manual = state.background.lock().unwrap().mode == Mode::Manual;
-        if manual {
+        // Explicit imports supply their own exact list of published files.
+        if manual && !job.explicit {
             job.events.clear();
-            if !job.explicit && job.scan {
+            if job.scan {
                 job.stop.store(true, Ordering::Release);
             }
         }
