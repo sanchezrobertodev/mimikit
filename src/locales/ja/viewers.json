@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "Blender で開く",
+    "choose": "Blender を選択…",
+    "back": "保存済みプレビュー",
+    "linked": "3D 書き出し · {{name}}",
+    "save": "Blender でプレビューを有効にして保存し直してください。",
+    "related": "同じパック内。書き出し内容は異なる場合があります。",
+    "older": "元ファイルより古い"
+  },
   "code": {
     "wrap": "行を折り返す",
     "fold": "{{line}} 行目のブロックを切り替え"

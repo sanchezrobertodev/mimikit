@@ -80,6 +80,16 @@ fn preference(data: &Path, ext: &str, change: Option<Option<PathBuf>>) -> Result
     Ok(apps.remove(ext))
 }
 
+fn is_blender(path: &Path) -> bool {
+    path.file_stem().is_some_and(|s| s.eq_ignore_ascii_case("blender")) && app_path(path)
+}
+
+pub(crate) fn blender_path(data: &Path) -> Result<PathBuf, String> {
+    preference(data, "blend", None)?
+        .filter(|p| is_blender(p))
+        .ok_or_else(|| "invalid-app".into())
+}
+
 #[tauri::command(async)]
 pub(crate) fn preview_app(
     app: AppHandle,
@@ -93,22 +103,27 @@ pub(crate) fn preview_app(
         return Err("extension".into());
     }
     let change = match action.as_str() {
-        "choose" => {
+        "choose" | "choose-blender" if action == "choose" || ext == "blend" => {
             let Some(picked) = app.dialog().file().blocking_pick_file() else {
                 return preference(&state.data_dir, &ext, None);
             };
             let path = picked.into_path().map_err(err)?;
-            if !app_path(&path) {
+            if !app_path(&path) || (action == "choose-blender" && !is_blender(&path)) {
                 return Err("invalid-app".into());
             }
             Some(Some(path))
         }
         "clear" => Some(None),
+        "blender" if ext == "blend" => None,
         "open" | "get" => None,
         _ => return Err("action".into()),
     };
-    let path = preference(&state.data_dir, &ext, change)?;
-    if action == "open" {
+    let path = if action == "blender" {
+        Some(blender_path(&state.data_dir)?)
+    } else {
+        preference(&state.data_dir, &ext, change)?
+    };
+    if action == "open" || action == "blender" {
         let program = path.as_deref().filter(|p| app_path(p)).ok_or("invalid-app")?;
         let file = checked_source(a).map_err(|_| "changed")?;
         #[cfg(target_os = "macos")]
@@ -119,6 +134,11 @@ pub(crate) fn preview_app(
         };
         #[cfg(not(target_os = "macos"))]
         let mut command = Command::new(program);
+        if action == "blender" {
+            #[cfg(target_os = "macos")]
+            command.args(["-n", "--args"]);
+            command.arg("--disable-autoexec");
+        }
         let mut child = command.arg(file).spawn().map_err(err)?;
         std::thread::spawn(move || {
             let _ = child.wait();

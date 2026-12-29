@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "在 Blender 中打开",
+    "choose": "选择 Blender…",
+    "back": "已保存的预览",
+    "linked": "3D 导出 · {{name}}",
+    "save": "请在 Blender 中启用文件预览并重新保存。",
+    "related": "来自同一资源包，导出内容可能不同。",
+    "older": "早于源文件"
+  },
   "code": {
     "wrap": "自动换行",
     "fold": "折叠或展开第 {{line}} 行的代码块"

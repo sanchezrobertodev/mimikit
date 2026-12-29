@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "Abrir no Blender",
+    "choose": "Escolher Blender…",
+    "back": "Prévia salva",
+    "linked": "Exportação 3D · {{name}}",
+    "save": "Ative as prévias no Blender e salve novamente.",
+    "related": "Do mesmo pacote. As exportações podem ser diferentes.",
+    "older": "Anterior à origem"
+  },
   "code": {
     "wrap": "Quebrar linhas",
     "fold": "Alternar bloco na linha {{line}}"

@@ -1616,6 +1616,8 @@ pub fn run() {
             reveal_folder,
             open_default,
             preview_app::preview_app,
+            blend::blend_info,
+            blend::blend_companion,
             drag_icon,
             app_updates_supported,
             ignored_folders,

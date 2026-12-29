@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "In Blender öffnen",
+    "choose": "Blender auswählen…",
+    "back": "Gespeicherte Vorschau",
+    "linked": "3D-Export · {{name}}",
+    "save": "Dateivorschau in Blender aktivieren und erneut speichern.",
+    "related": "Aus demselben Paket. Exporte können abweichen.",
+    "older": "Älter als die Quelle"
+  },
   "code": {
     "wrap": "Zeilenumbruch",
     "fold": "Block in Zeile {{line}} umschalten"

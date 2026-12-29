@@ -480,36 +480,7 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
 
 const AssetDocument = lazy(() => import("./documents/DocumentView"));
 
-/** A .blend has no 3D view here: the preview picture Blender saved in it, if it has one. */
-function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
-  // undefined while it loads, null when the file has none.
-  const [src, setSrc] = useState<string | null>();
-  useEffect(() => {
-    let live = true;
-    api.preview(asset.id).then(
-      (p) => live && setSrc(convertFileSrc(p)),
-      () => live && setSrc(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [asset.id, asset.mtime, asset.cacheStamp]);
-
-  if (src === undefined) return <Note busy>{t("viewers.image.decoding")}</Note>;
-  if (src === null)
-    return (
-      <Note>
-        <span className={clsx("font-mono text-fg", full ? "text-[28px]" : "text-xl")}>.blend</span>
-        {t("viewers.blendNoPreview")}
-      </Note>
-    );
-  return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3">
-      <img src={src} alt={asset.name} draggable={false} className="min-h-0 w-64 max-w-full flex-1 object-contain" />
-      <span className={chip}>{t("viewers.blendPreview")}</span>
-    </div>
-  );
-}
+const BlendView = lazy(() => import("./BlendView"));
 
 // three.js and wavesurfer are most of the bundle, so these load on first use.
 const AudioView = lazy(() => import("./AudioView"));
@@ -529,7 +500,11 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
         </Suspense>
       );
     case "model":
-      if (asset.ext === "blend") return <BlendView key={asset.id} asset={asset} full={full} />;
+      if (asset.ext === "blend") return (
+        <Suspense fallback={<Note busy>{t("viewers.image.decoding")}</Note>}>
+          <BlendView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+        </Suspense>
+      );
       return (
         <Suspense
           fallback={

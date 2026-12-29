@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "Ouvrir dans Blender",
+    "choose": "Choisir Blender…",
+    "back": "Aperçu enregistré",
+    "linked": "Export 3D · {{name}}",
+    "save": "Activez les aperçus dans Blender et enregistrez à nouveau.",
+    "related": "Du même pack. Les exports peuvent différer.",
+    "older": "Plus ancien que la source"
+  },
   "code": {
     "wrap": "Retour à la ligne",
     "fold": "Basculer le bloc ligne {{line}}"
