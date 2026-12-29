@@ -1,4 +1,20 @@
 {
+  "importPack": {
+    "review": "Revisar como pacote",
+    "private": "Nota de compra privada",
+    "privacy": "Salva na biblioteca e nos backups. Excluída dos créditos e das exportações.",
+    "record": "Arquivos extraídos, mas não foi possível adicionar o último à revisão.",
+    "changed": "Arquivos alterados ou indisponíveis. Confira o destino e verifique novamente.",
+    "waiting": "Aguardando indexação. Se faltarem arquivos, verifique o destino novamente.",
+    "saved": "Pacote salvo. Revise a licença em Pacotes antes de exportar os créditos.",
+    "members": "Arquivos extraídos · {{n}}",
+    "evidence": "Documentos de origem",
+    "incomplete": "Alguns documentos estão indisponíveis ou incompletos. Confira os originais.",
+    "conflict": "Várias fontes de licença. Confira os termos.",
+    "discard": "Descartar revisão",
+    "discardHint": "Descartar esta revisão? Os arquivos extraídos continuarão na biblioteca.",
+    "later": "Revisar depois"
+  },
   "savedLibrary": "Biblioteca salva",
   "loadingLibrary": "Carregando a biblioteca completa…",
   "availability": {

@@ -670,8 +670,23 @@ fn create_pack(
 }
 
 #[tauri::command]
-fn update_pack(state: State<'_, AppState>, id: i64, details: packs::Details) -> Result<(), String> {
-    packs::update(&state.db.lock().unwrap(), id, &details)
+fn update_pack(
+    state: State<'_, AppState>,
+    id: i64,
+    details: packs::Details,
+    purchase: Option<String>,
+) -> Result<(), String> {
+    let mut conn = state.db.lock().unwrap();
+    let tx = conn.transaction().map_err(err)?;
+    packs::update(&tx, id, &details)?;
+    if let Some(note) = purchase {
+        tx.execute(
+            "UPDATE archive_imports SET purchase=?1 WHERE pack_id=?2",
+            rusqlite::params![note.trim(), id],
+        )
+        .map_err(err)?;
+    }
+    tx.commit().map_err(err)
 }
 
 #[tauri::command]
@@ -1505,6 +1520,11 @@ pub fn run() {
             archive::browse::archive_valid,
             archive::browse::extract::archive_plan,
             archive::browse::extract::archive_extract,
+            archive::browse::imports::pending_imports,
+            archive::browse::imports::review_import,
+            archive::browse::imports::accept_import,
+            archive::browse::imports::dismiss_import,
+            archive::browse::imports::pack_origin,
             refresh::set_refresh_mode,
             prioritize_root,
             cancel_scan,

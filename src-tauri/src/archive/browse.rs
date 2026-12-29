@@ -16,6 +16,7 @@ use std::{
 use tauri::{AppHandle, Manager, State};
 
 pub(crate) mod extract;
+pub(crate) mod imports;
 
 const PAGE: usize = 48;
 const INPUT_LIMIT: u64 = 24 * super::MIB;
