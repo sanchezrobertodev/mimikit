@@ -84,7 +84,11 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   let finish;
   await invoke("plugin:event|listen", {
     event: "scan-progress", target: { kind: "Any" },
-    handler: transformCallback(({ payload }) => { if (payload.done) finish?.(payload); }),
+    handler: transformCallback(({ payload }) => {
+      // A completed startup scan can still have our explicit rescan queued.
+      // Older installers omit status, which also counts as a final event.
+      if (payload.done && payload.status !== "pending") finish?.(payload);
+    }),
   });
   async function scan(command, args) {
     const completed = new Promise((resolve) => { finish = resolve; });
@@ -133,8 +137,7 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   card().dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
   while (card()?.getAttribute("aria-selected") !== "true") await wait(1);
   const selection = performance.now() - before;
-  // The first request may join the automatic catch-up scan. Only time
-  // the second one, after the scan slot has definitely been released.
+  // Drain the automatic catch-up scan and any queued follow-up before timing.
   const args = { id: roots[0].id };
   await scan("rescan", args);
   const start = performance.now();
