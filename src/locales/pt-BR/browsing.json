@@ -1,0 +1,11 @@
+{
+  "groupBy": "Agrupar por",
+  "none": "Tudo junto",
+  "folder": "Pasta",
+  "kind": "Tipo de recurso",
+  "pack": "Pacote",
+  "multiple": "Vários pacotes",
+  "unassigned": "Sem pacote",
+  "ranked": "Resultados por relevância",
+  "pending": "Pendente"
+}

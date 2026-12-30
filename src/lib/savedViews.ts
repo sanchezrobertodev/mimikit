@@ -2,9 +2,10 @@ import type { CollectionRule, FolderFilter, Kind } from "../types";
 import type { Prefs } from "./prefs";
 import { KIND_NAMES, noFilters, parseQuery, type Filters } from "./filter.ts";
 import { isSameFolder, type FolderState } from "./folderState.ts";
+import { readGroupBy, readLayout, readCollapsed } from "./browsing.ts";
 
-export type ViewStyle = Pick<Prefs, "sort" | "layout" | "thumbSize" | "grouped" | "subfolders">;
-export const defaultStyle: ViewStyle = { sort: { key: "name", desc: false }, layout: "grid", thumbSize: 160, grouped: true, subfolders: true };
+export type ViewStyle = Pick<Prefs, "sort" | "layout" | "thumbSize" | "groupBy" | "collapsedGroups" | "subfolders">;
+export const defaultStyle: ViewStyle = { sort: { key: "name", desc: false }, layout: "grid", thumbSize: 160, groupBy: "folder", collapsedGroups: [], subfolders: true };
 export type Preset = { name: string; query: string; filters: Filters; kinds: Kind[] };
 type Settings = { presets: Preset[]; views: [string, ViewStyle][] };
 export const settingsKey = (libraryId: string) => "mimikit.views.v1." + libraryId;
@@ -25,13 +26,14 @@ export function searchRule({ query, kinds, filters }: Omit<Preset, "name">): Col
   return { query: [query.trim(), ...types].filter(Boolean).join(" "), filters };
 }
 
-export function viewStyle(input: Partial<ViewStyle>): ViewStyle {
+export function viewStyle(input: Partial<ViewStyle> & { grouped?: boolean }): ViewStyle {
   const sort = input.sort;
   return {
     sort: sort && ["name", "kind", "size", "mtime", "folder"].includes(sort.key) && typeof sort.desc === "boolean"
       ? { key: sort.key, desc: sort.desc } : defaultStyle.sort,
-    layout: input.layout === "list" ? "list" : "grid",
-    grouped: typeof input.grouped === "boolean" ? input.grouped : true,
+    layout: readLayout(input.layout),
+    groupBy: readGroupBy(input.groupBy, input.grouped),
+    collapsedGroups: readCollapsed(input.collapsedGroups),
     thumbSize: typeof input.thumbSize === "number" && input.thumbSize >= 64 && input.thumbSize <= 512 ? input.thumbSize : 160,
     subfolders: typeof input.subfolders === "boolean" ? input.subfolders : true,
   };

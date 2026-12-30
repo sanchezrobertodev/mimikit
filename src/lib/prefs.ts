@@ -2,11 +2,12 @@
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import type { FolderFilter } from "../types";
+import { readCollapsed, readGroupBy, readLayout, type GroupBy, type Layout } from "./browsing";
 import { ACCENTS, THEMES, accentById, themeById, type AccentId, type Scheme, type ThemeId } from "./themes";
 
 export type Theme = "system" | ThemeId;
 export type SortKey = "name" | "kind" | "size" | "mtime" | "folder";
-export type Layout = "grid" | "list";
+export type { GroupBy, Layout } from "./browsing";
 /** How a type shows on its filter chip and label: icon and name, icon only, or name only. */
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
@@ -38,8 +39,8 @@ export interface Prefs {
   startView: StartView;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
-  /** Group the library by folder, as in the design. */
-  grouped: boolean;
+  groupBy: GroupBy;
+  collapsedGroups: string[];
   /** With a folder open, also show its subfolders' files. */
   subfolders: boolean;
   /** Look for a new version of Mimikit shortly after launch. */
@@ -64,7 +65,8 @@ const defaults: Prefs = {
   kindLabels: "both",
   startView: "home",
   recentFolders: [],
-  grouped: true,
+  groupBy: "folder",
+  collapsedGroups: [],
   subfolders: true,
   checkUpdates: true,
   audioLoop: false,
@@ -79,8 +81,11 @@ export function loadPrefs(): Prefs {
   try {
     const raw = localStorage.getItem(KEY);
     if (!raw) return defaults;
-    const saved = JSON.parse(raw) as Partial<Prefs>;
+    const saved = JSON.parse(raw) as Partial<Prefs> & { grouped?: boolean };
     const p: Prefs = { ...defaults, ...saved };
+    p.groupBy = readGroupBy(saved.groupBy, saved.grouped);
+    p.collapsedGroups = readCollapsed(saved.collapsedGroups);
+    p.layout = readLayout(saved.layout);
     // A theme or accent from a newer or older version falls back rather than leaving the page without colours.
     if (p.theme !== "system" && !THEMES.some((t) => t.id === p.theme)) p.theme = defaults.theme;
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;

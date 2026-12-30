@@ -1,0 +1,11 @@
+{
+  "groupBy": "Agrupar por",
+  "none": "Todo junto",
+  "folder": "Carpeta",
+  "kind": "Tipo de recurso",
+  "pack": "Paquete",
+  "multiple": "Varios paquetes",
+  "unassigned": "Sin asignar",
+  "ranked": "Resultados por relevancia",
+  "pending": "Pendiente"
+}

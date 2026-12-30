@@ -1,0 +1,11 @@
+{
+  "groupBy": "分组依据",
+  "none": "全部一起",
+  "folder": "文件夹",
+  "kind": "资源类型",
+  "pack": "资源包",
+  "multiple": "多个资源包",
+  "unassigned": "未分配",
+  "ranked": "结果按相关性排序",
+  "pending": "待处理"
+}

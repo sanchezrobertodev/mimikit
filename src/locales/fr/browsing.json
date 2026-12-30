@@ -1,0 +1,11 @@
+{
+  "groupBy": "Grouper par",
+  "none": "Tout ensemble",
+  "folder": "Dossier",
+  "kind": "Type de ressource",
+  "pack": "Pack",
+  "multiple": "Plusieurs packs",
+  "unassigned": "Sans pack",
+  "ranked": "Résultats par pertinence",
+  "pending": "En attente"
+}

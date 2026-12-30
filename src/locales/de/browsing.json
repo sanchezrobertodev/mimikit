@@ -1,0 +1,11 @@
+{
+  "groupBy": "Gruppieren nach",
+  "none": "Alle zusammen",
+  "folder": "Ordner",
+  "kind": "Ressourcentyp",
+  "pack": "Paket",
+  "multiple": "Mehrere Pakete",
+  "unassigned": "Nicht zugewiesen",
+  "ranked": "Nach Relevanz sortiert",
+  "pending": "Ausstehend"
+}

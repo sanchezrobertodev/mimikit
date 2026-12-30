@@ -11,7 +11,7 @@ import { reducedMotion, type SortKey } from "../lib/prefs";
 import { thumbnailFor } from "../lib/thumbs";
 import { useStore } from "../store";
 import type { Asset } from "../types";
-import { Heart, Star } from "lucide-react";
+import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
 import { AssetActions } from "./AssetActions";
 import { KindPill, ThumbBadges } from "./ui";
@@ -136,12 +136,12 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
   else
     groups.forEach((g, i) => {
       out.push({ type: "head", group: g, first: i === 0 });
-      push(g.items);
+      if (!g.collapsed) push(g.items);
     });
   return out;
 }
 
-/** `assets` is the display order (already grouped); `groups` is null when not grouping by folder. */
+/** `assets` contains just the visible, expanded groups in display order. */
 export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null }) {
   const layout = useStore((s) => s.layout);
   useEffect(() => () => hoverPlay(null), []);
@@ -153,11 +153,16 @@ export const AssetBrowser = memo(function AssetBrowser({ assets, selected, group
 });
 
 function GroupHead({ group }: { group: Group }) {
+  const toggle = useStore((s) => s.toggleGroup);
   return (
-    <div className="flex h-[30px] items-baseline gap-2.5 pt-1">
-      <span className="text-sm font-semibold">{group.label}</span>
-      <span className="font-mono text-[11px] text-faint">{t("assetBrowser.groupInfo", { count: group.items.length, size: bytes(group.bytes) })}</span>
-    </div>
+    <button type="button" aria-expanded={!group.collapsed} title={group.label}
+      onClick={() => toggle(group.key)}
+      onKeyDown={(e) => { if (e.key === " " || e.key === "Enter") e.stopPropagation(); }}
+      className="flex h-[30px] max-w-full items-center gap-2 rounded-md px-1.5 text-left hover:bg-hover">
+      <ChevronRight aria-hidden className={clsx("size-3.5 flex-none text-muted", !group.collapsed && "rotate-90")} />
+      <span className="truncate text-sm font-semibold">{group.label}</span>
+      <span className="flex-none font-mono text-[11px] text-muted">{t("assetBrowser.groupInfo", { count: group.items.length, size: bytes(group.bytes) })}</span>
+    </button>
   );
 }
 
@@ -169,6 +174,8 @@ function GroupHead({ group }: { group: Group }) {
 function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scrollTo: (line: number, top?: number) => void, ready = true) {
   const activeId = useStore((s) => s.activeId);
   const restoring = useStore((s) => s.resume !== null);
+  const groupBy = useStore((s) => s.groupBy);
+  const sort = useStore((s) => s.sort);
   const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
     if (!ready || restoring) return;
@@ -177,7 +184,7 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
     const i = order.findIndex((a) => a.id === (anchor?.id ?? activeId));
     if (i >= 0) scrollTo(lineOf(i), anchor?.top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [activeId, ready, restoring]);
+  }, [activeId, ready, restoring, groupBy, sort]);
   useEffect(() => {
     if (ready && ranked !== undefined) scrollTo(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
@@ -275,7 +282,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
         {v.getVirtualItems().map((row) => {
           const l = items[row.index];
           return (
-            <div key={row.key} className="absolute left-0 w-full" style={{ top: row.start, paddingLeft: PAD, paddingRight: PAD }}>
+            <div key={l.type === "head" ? l.group.key : l.items[0].id} className="absolute left-0 w-full" style={{ top: row.start, paddingLeft: PAD, paddingRight: PAD }}>
               {l.type === "head" ? (
                 <div style={{ paddingTop: l.first ? 0 : GROUP_GAP }}>
                   <GroupHead group={l.group} />
@@ -409,7 +416,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
             const l = items[row.index];
             if (l.type === "head")
               return (
-                <div key={row.key} className="absolute left-0 w-full px-1" style={{ top: row.start, paddingTop: l.first ? 10 : GROUP_GAP + 10 }}>
+                <div key={l.group.key} className="absolute left-0 w-full px-1" style={{ top: row.start, paddingTop: l.first ? 10 : GROUP_GAP + 10 }}>
                   <GroupHead group={l.group} />
                 </div>
               );
@@ -417,7 +424,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
             const isSel = selected.has(a.id) || (!selected.size && a.id === activeId && peek);
             return (
               <div
-                key={row.key}
+                key={a.id}
                 id={`asset-${a.id}`}
                 role="option"
                 aria-selected={isSel}

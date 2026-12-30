@@ -30,7 +30,9 @@ import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
+import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
+import { displayOrder } from "./lib/browsing";
+import { useAssetGroups } from "./components/useAssetGroups";
 import { ViewCache } from "./lib/viewCache";
 import { extensionSource } from "./lib/extensionOptions";
 import { ExtensionSource } from "./components/ExtensionFilter";
@@ -233,17 +235,13 @@ export default function App() {
   }, [wantsColors]);
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
-  const groups = useMemo(
-    // "Find similar" and search by meaning results stay in one list, closest first.
-    () => ((browse || s.view === "collections") && s.grouped && !ranked ? groupByFolder(visible, s.roots, browse ? s.folder : null) : null),
-    [browse, s.view, s.grouped, ranked, visible, s.roots, s.folder],
-  );
+  const groups = useAssetGroups(visible, ranked, browse);
   // In Duplicates, full screen steps through the copies of the open group.
   const copies = useMemo(() => {
     const g = s.view === "duplicates" ? s.dups?.find((d) => d.hash === s.dupSel) : null;
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
-  const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
+  const order = useMemo(() => copies ?? displayOrder(visible, groups), [copies, groups, visible]);
   useWorkspace(s, order);
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
@@ -362,7 +360,7 @@ export default function App() {
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
         // ↑ ↓ go a row in the grid (the list has one column); full screen steps through one at a time.
         const cols = Number(document.querySelector<HTMLElement>("[data-assets]")?.dataset.cols ?? 1);
-        const sizes = groups ? groups.map((g) => g.items.length) : [order.length];
+        const sizes = groups ? groups.map((g) => g.collapsed ? 0 : g.items.length) : [order.length];
         const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full ? rowStep(sizes, cols, i, d) : (i + d + order.length) % order.length;
         const next = order[to].id;
         if (e.shiftKey && !st.full) {
