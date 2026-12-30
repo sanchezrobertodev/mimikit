@@ -1,4 +1,10 @@
 {
+  "findExtension": "Buscar extensión",
+  "showMore": "Mostrar {{count}} más",
+  "showLess": "Mostrar menos",
+  "noExt": "No hay extensiones coincidentes",
+  "scopeFiles": "Archivos en esta vista",
+  "counting": "Indexando… Las cantidades pueden cambiar.",
   "presets": {
     "tiny": "Diminutas ≤ 64px",
     "small": "Pequeñas ≤ 256px",

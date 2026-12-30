@@ -2,6 +2,7 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
+import { extensionOptions, extensionSource } from "./extensionOptions.ts";
 import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, tagWord, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
@@ -118,6 +119,34 @@ assert.equal(activeFilterCount(f({ color: "#ff8800" })), 1);
 
 // Views, sorting, grouping
 const scope = (o: Partial<Scope>): Scope => ({ view: "library", kinds: [], folder: null, subfolders: true, query: "", filters: noFilters, collection: null, notes: {}, ...o });
+{
+  const rows = [
+    asset({ id: 1, ext: "blend", relPath: "Art/rock.blend" }),
+    asset({ id: 2, ext: "md", relPath: "Art/info.md" }),
+    asset({ id: 3, ext: "md", relPath: "Other/info.md" }),
+    asset({ id: 4, ext: "md", relPath: "Art/detail.md", size: 12 }),
+    asset({ id: 5, ext: "pdf", relPath: "Art/book.pdf" }),
+  ];
+  const active = scope({ folder: { rootId: 1, path: "Art" }, filters: { ...noFilters, exts: ["md", "blend"], minBytes: 50 } });
+  const visible = visibleAssets(rows, active, null);
+  assert.deepEqual(visible.map((a) => a.id), [1, 2]);
+  const counts = extensionSource(rows, active, visible);
+  assert.equal(counts(), counts());
+  assert.deepEqual([...counts()], [["blend", 1], ["md", 1], ["pdf", 1]]);
+  const pack = extensionSource(rows, { ...active, within: (a) => a.id === 5 }, []);
+  assert.deepEqual([...pack()], [["pdf", 1]]);
+  assert.deepEqual(extensionOptions(pack(), ["md"], "", false).items, ["md", "pdf"]);
+  for (const n of [40, 500]) {
+    const formats = new Map(Array.from({ length: n - 2 }, (_, i) => ["ext" + i, n - i] as const));
+    formats.set("blend", 2);
+    formats.set("md", 1);
+    assert.equal(extensionOptions(formats, [], "", false).hidden, n - 6);
+    assert.equal(extensionOptions(formats, ["md"], "", false).items.length, 7);
+    assert.equal(extensionOptions(formats, ["md"], "", true).items.length, n);
+    assert.deepEqual(extensionOptions(formats, ["md"], ".BLEND", false).items, ["md", "blend"]);
+    assert.deepEqual(extensionOptions(formats, ["md"], ".xyz", true), { items: ["md"], hidden: 0, empty: true });
+  }
+}
 assert.deepEqual(visibleAssets(all, scope({ view: "favorites" }), { key: "name", desc: false }).map((a) => a.id), [1]);
 assert.deepEqual(visibleAssets(all, scope({ folder: { rootId: 1, path: "pack" } }), { key: "name", desc: false }).map((a) => a.id), [1]);
 assert.deepEqual(visibleAssets(all, scope({ view: "collections", collection: { id: 1, name: "c", assetIds: [3, 2], rule: null } }), { key: "name", desc: false }).map((a) => a.id), [3, 2]);

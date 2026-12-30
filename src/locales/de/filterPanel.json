@@ -1,4 +1,10 @@
 {
+  "findExtension": "Dateiendung suchen",
+  "showMore": "{{count}} weitere anzeigen",
+  "showLess": "Weniger anzeigen",
+  "noExt": "Keine passenden Dateiendungen",
+  "scopeFiles": "Dateien in dieser Ansicht",
+  "counting": "Index wird erstellt… Anzahl kann sich ändern.",
   "presets": {
     "tiny": "Winzig ≤ 64px",
     "small": "Klein ≤ 256px",
