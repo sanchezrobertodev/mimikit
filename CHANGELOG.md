@@ -5,41 +5,26 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
 ### Added
 
-- Rehearse folder navigation, saved views, ZIP reading and layout changes during Windows upgrade checks.
-- Optionally create cached previews with a local Blender installation after explicit approval.
-- Browse PDFs with page navigation, zoom and thumbnails.
-- Inspect PSD layers and Aseprite frames and tags without changing the original.
-- Preview SVG with zoom, backgrounds and source, and adjust exposure for HDR and EXR images.
-- Read supported text and data files directly inside ZIPs.
-- Compare two selected assets with swap, replacement, linked zoom and file information.
-- Masonry preserves asset proportions and Contact Sheet fits more thumbnails on screen.
-- Columns shows folders, files and a preview. Details lets you rearrange and resize metadata columns.
-- Filmstrip combines a large preview with a scrollable thumbnail rail.
-- Inspect saved Blender thumbnails, version information and related models, textures and documents.
-- Read source with syntax colors, folding, line numbers, wrapping and search.
-- Inspect CSV and TSV tables and explore JSON and YAML trees with search and source mode.
-- Read Markdown with headings, lists, code, tables, search, an outline and local images.
-- Preview actions distinguish unavailable files and support retry, reveal and choosing an external app for a format.
-- Folder gallery shows child folders with cached mosaics, file counts and sizes alongside loose files.
-- Group by dimensions, storage size, format, date, creator, license review, rating or color palette.
-- Group by folder, asset type or pack without changing the sorting or layout.
-- Compare two sources by content to find identical, renamed, changed, unique and unverified files.
-- Save reusable searches and filters, and remember how a folder, collection or pack should look.
-- More filters now shows the six most frequent extensions, searchable formats and localized file counts.
-- Back, Forward and Recently visited restore your previous scope, filters, selection and scroll position.
-- Search and resize the folder tree. The parents of the first visible folder stay in view as you scroll.
-- Pin folders above the tree and choose a custom icon, icon color and row highlight from the folder menu.
-- Library backups now include folder preferences and the first date Mimikit saw each new asset. Older files keep an unknown date.
+- Pin folders, give them icons and colors, and search or resize the sidebar. Parent folders keep their styles as you scroll.
+- Go Back or Forward, revisit recent locations and save searches or preferred views for folders, collections and packs.
+- Browse with Folder Gallery, Filmstrip, Columns, Details, Masonry or Contact Sheet. Group files by type, pack, date, dimensions, rating, license and more.
+- Compare two assets side by side with linked zoom, or compare entire sources to find identical, renamed, changed and unverified files.
+- Read Markdown, code, tables, JSON, YAML and PDFs. Preview supported text and data files inside ZIPs without extracting them.
+- Inspect PSD layers, Aseprite frames and tags, SVG source and HDR or EXR exposure. See [preview limits](docs/preview-limits.md).
+- Inspect Blender thumbnails and related files. Generating a new preview requires a local Blender installation and your approval.
 
 ### Changed
 
-- Windows upgrade checks now compare the new build with 1.1.0 and 1.0.3 and keep screenshots of the restored sample libraries.
+- More filters shows the six most common extensions with file counts. Expand the list or search for a rare format.
+- Large libraries reuse folder results across saved sort orders and extension counts while you change file types.
+- Backups now include folder preferences and the date Mimikit first saw each new asset. Existing assets keep an unknown date.
 
-### Fixed
-
-- Folder highlights and custom icons stay visible when parent folders stick to the top of the sidebar.
+**Upgrading** · 1.2.0 upgrades the library to schema 12. Keep the automatic pre-upgrade backup.
+To return to an older version, restore the [backup made with that version](docs/folder-preferences.md).
 
 ## [1.1.0] - 2026-12-29
 

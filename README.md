@@ -10,7 +10,7 @@ Find sprites, models and sounds across folders and ZIPs. Mimikit is a free, open
 
 ![Mimikit showing a pinned folder and a gallery of game assets](docs/library-review/library.png)
 
-*Sample library in the development build. Some features may be ahead of the latest download.*
+*Folder gallery with a sample library in Mimikit 1.2.0.*
 
 ## Try it
 
