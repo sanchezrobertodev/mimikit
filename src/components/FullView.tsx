@@ -9,7 +9,7 @@ import type { Asset } from "../types";
 import { DuplicateBanner, MetaRows, PreviewBoundary, revealAsset, Stars } from "./Peek";
 import { PreviewActions } from "./PreviewActions";
 import { Thumb } from "./Thumb";
-import { Button, IconButton, KindPill, Kbd, Label, trapTab } from "./ui";
+import { Button, IconButton, KindPill, Kbd, Label, modalOpen, trapTab } from "./ui";
 import { Viewer } from "./Viewers";
 
 /** How many filmstrip tiles to render on each side of the current one. */
@@ -28,7 +28,10 @@ export function FullView({ list }: { list: Asset[] }) {
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     dialog.current?.focus();
-    const onKey = (e: KeyboardEvent) => trapTab(e, dialog.current);
+    const onKey = (e: KeyboardEvent) => {
+      // A portal such as Inspect layers owns Tab until its modal closes.
+      if (!modalOpen()) trapTab(e, dialog.current);
+    };
     window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);

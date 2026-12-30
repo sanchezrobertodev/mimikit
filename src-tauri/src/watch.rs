@@ -8,7 +8,7 @@ use notify_debouncer_full::notify::event::{EventKind, ModifyKind, RenameMode};
 use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
 use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
 use rusqlite::Result as SqlResult;
-use tauri::{AppHandle, Manager};
+use tauri::{AppHandle, Emitter, Manager};
 
 use crate::AppState;
 use crate::{
@@ -45,7 +45,7 @@ pub fn apply(
     observe(root, kind, paths, &mut |mut c| {
         c.lookup(conn, id)?;
         c.verify(root);
-        c.apply(conn, id, &mut ids)
+        c.apply(conn, id, &mut ids).map(|_| ())
     })?;
     Ok(ids)
 }
@@ -75,8 +75,13 @@ pub fn process(
     if !std::fs::read_dir(path).is_ok_and(|mut entries| matches!(entries.next(), Some(Ok(_)))) {
         return Ok(false);
     }
-    let dirs = apply_events(&state.db, root, events, touched, stop, |conn, ids| {
+    let dirs = apply_events(&state.db, root, events, touched, stop, |conn, ids, folders_changed| {
         crate::emit_delta(app, conn, ids);
+        // Even an empty folder can have a pin or custom appearance. Keep
+        // this independent of the asset sequence and duplicate analysis.
+        if folders_changed {
+            let _ = app.emit("folders-changed", ());
+        }
     })?;
     if !touched.is_empty() {
         crate::audio::fill_audio(&state.db, root.id, path, &[], Some(touched), stop, |conn, ids| {
@@ -106,7 +111,7 @@ fn apply_events(
     events: Vec<DebouncedEvent>,
     touched: &mut Vec<i64>,
     stop: &std::sync::atomic::AtomicBool,
-    mut notify: impl FnMut(&rusqlite::Connection, &[i64]),
+    mut notify: impl FnMut(&rusqlite::Connection, &[i64], bool),
 ) -> SqlResult<Option<Vec<PathBuf>>> {
     let path = std::path::Path::new(&root.path);
     let mut dirs = Vec::new();
@@ -130,11 +135,14 @@ fn apply_events(
             return Ok(());
         }
         let start = touched.len();
+        let mut folders_changed = false;
         for item in batch.drain(..) {
-            item.apply(&tx, root.id, touched)?;
+            folders_changed |= item.apply(&tx, root.id, touched)?;
         }
         tx.commit()?;
-        notify(&conn, &touched[start..]);
+        if folders_changed || touched.len() > start {
+            notify(&conn, &touched[start..], folders_changed);
+        }
         Ok(())
     };
     // A full walk can repair membership, but cannot infer an edited file's
@@ -251,6 +259,56 @@ fn rescan_never_replays_a_rename_from_an_incomplete_delivery() {
 }
 
 #[test]
+fn empty_folder_moves_notify_once_after_commit_without_asset_ids() {
+    use crate::db;
+    use notify_debouncer_full::notify::Event;
+    use std::{fs, sync::Mutex, time::Instant};
+    let dir = tempfile::tempdir().unwrap();
+    let path = dir.path();
+    let conn = db::open_memory();
+    conn.execute("INSERT INTO roots(path) VALUES(?)", [path.to_string_lossy()])
+        .unwrap();
+    let root = db::root(&conn, conn.last_insert_rowid()).unwrap();
+    conn.execute(
+        "INSERT INTO folder_state(root_id,path,pinned,tint) VALUES (?1,'one/child',1,NULL), (?1,'two',NULL,'#123456')",
+        [root.id],
+    )
+    .unwrap();
+    fs::create_dir_all(path.join("one/child")).unwrap();
+    fs::create_dir(path.join("two")).unwrap();
+    let db = Mutex::new(conn);
+    let rename = |from: &str, to: &str| {
+        let event = Event::new(EventKind::Modify(ModifyKind::Name(RenameMode::Both)))
+            .add_path(path.join(from))
+            .add_path(path.join(to));
+        DebouncedEvent::new(event, Instant::now())
+    };
+    fs::rename(path.join("one"), path.join("art")).unwrap();
+    fs::rename(path.join("two"), path.join("tiles")).unwrap();
+    let events = vec![rename("one", "art"), rename("two", "tiles")];
+    let mut touched = vec![];
+    let mut notified = 0;
+    let mut notify = |conn: &rusqlite::Connection, ids: &[i64], folders: bool| {
+        assert!(folders && ids.is_empty() && conn.is_autocommit());
+        let saved: i64 = conn
+            .query_row(
+                "SELECT COUNT(*) FROM folder_state WHERE (path='art/child' AND pinned=1) OR (path='tiles' AND tint='#123456')",
+                [],
+                |r| r.get(0),
+            )
+            .unwrap();
+        assert_eq!(saved, 2);
+        notified += 1;
+    };
+    // A duplicate delivery must not start another preference refresh.
+    for delivery in [events.clone(), events] {
+        apply_events(&db, &root, delivery, &mut touched, &Default::default(), &mut notify).unwrap();
+    }
+    assert_eq!(notified, 1);
+    assert!(touched.is_empty());
+}
+
+#[test]
 fn edited_renames_survive_root_fallback() {
     use crate::db;
     use notify_debouncer_full::notify::Event;
@@ -287,7 +345,7 @@ fn edited_renames_survive_root_fallback() {
     let root_event = Event::new(EventKind::Modify(ModifyKind::Any)).add_path(path.into());
     events.insert(1, DebouncedEvent::new(root_event, Instant::now()));
     let mut touched = vec![];
-    let dirs = apply_events(&db, &root, events, &mut touched, &Default::default(), |_, _| {}).unwrap();
+    let dirs = apply_events(&db, &root, events, &mut touched, &Default::default(), |_, _, _| {}).unwrap();
     assert!(dirs.is_none());
     assert_eq!(scan(), Some(2));
     let conn = db.lock().unwrap();

@@ -23,6 +23,11 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 - Large libraries reuse folder results across saved sort orders and extension counts while you change file types.
 - Backups now include folder preferences and the date Mimikit first saw each new asset. Existing assets keep an unknown date.
 
+### Fixed
+
+- Renaming an empty pinned or customized folder updates the sidebar without a restart.
+- Tab and Shift+Tab reach the layer and playback controls when you inspect a file in full screen.
+
 **Upgrading** · 1.2.0 upgrades the library to schema 12. Keep the automatic pre-upgrade backup.
 To return to an older version, restore the [backup made with that version](docs/folder-preferences.md).
 

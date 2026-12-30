@@ -44,16 +44,16 @@ pub fn relink(conn: &Connection, root_id: i64, path: &str) -> rusqlite::Result<(
 
 // Called only in the same transaction as a paired watcher rename. A preexisting
 // destination preference never transfers to the object occupying it now.
-pub fn rename(conn: &Connection, root: i64, from: &str, to: &str) -> rusqlite::Result<()> {
+pub fn rename(conn: &Connection, root: i64, from: &str, to: &str) -> rusqlite::Result<bool> {
     if from.is_empty() || to.is_empty() || from == to || to.starts_with(&format!("{from}/")) {
-        return Ok(());
+        return Ok(false);
     }
-    conn.execute(
+    let moved = conn.execute(
         "UPDATE OR REPLACE folder_state SET path=?3 || substr(path,length(?2)+1)
         WHERE root_id=?1 AND (path=?2 OR substr(path,1,length(?2)+1)=?2||'/')",
         params![root, from, to],
     )?;
-    Ok(())
+    Ok(moved != 0)
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]

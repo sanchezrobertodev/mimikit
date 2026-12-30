@@ -427,6 +427,7 @@ export const api = {
   },
   /** Background changes drained. Only visibility transitions need notes, collections and counts. */
   onAssetsChanged: (cb: (metadataChanged: boolean) => void): Promise<UnlistenFn> => listen<boolean>("assets-changed", (e) => cb(e.payload)),
+  onFoldersChanged: (cb: () => void): Promise<UnlistenFn> => listen("folders-changed", cb),
   onAssetsDelta: (cb: (d: AssetsDelta) => void): Promise<UnlistenFn> => listen<AssetsDelta>("assets-delta", (e) => cb(e.payload)),
   /** Images were analysed (by a pass, or as their thumbnails were shown): their colours. */
   onImageFeatures: (cb: (colors: [number, Swatch[]][]) => void): Promise<UnlistenFn> =>
