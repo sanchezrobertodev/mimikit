@@ -48,7 +48,10 @@ const color = (s: string | null | undefined): s is string => !!s && /^#[0-9a-f]{
 
 /** Keep the requested hue, but shift its brightness until the icon contrasts with the row. */
 export function folderColors(appearance: FolderAppearance | undefined, background: string) {
-  if (!appearance || !color(background)) return {};
+  if (!appearance) return {};
+  // The production CSS optimizer shortens theme backgrounds such as #000000 to #000.
+  if (/^#[0-9a-f]{3}$/i.test(background)) background = background.replace(/[0-9a-f]/gi, "$&$&");
+  if (!color(background)) return {};
   const base = rgb(background);
   const row = color(appearance.tint) ? blend(base, rgb(appearance.tint), 0.15) : base;
   const backgroundColor = row === base ? undefined : hex(row);

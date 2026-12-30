@@ -28,4 +28,7 @@ for (const bg of ["#000000", "#ffffff", "#f7f5f0", "#131210", "#766862"]) {
 }
 assert.equal(folderColors({ ...a, iconColor: "url(x)" }, "#ffffff").iconColor, undefined);
 assert.equal(folderColors(a, "#131210").iconColor, a.iconColor);
+for (const [short, full] of [["#000", "#000000"], ["#fff", "#ffffff"], ["#3aC", "#33aaCC"]]) {
+  assert.deepEqual(folderColors(a, short), folderColors(a, full));
+}
 console.log("Folder colors, pin ordering, stale identities and unpin passed");

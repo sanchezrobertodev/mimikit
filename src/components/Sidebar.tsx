@@ -367,22 +367,34 @@ function FolderTree() {
     }
   };
 
-  const folderRow = (n: FolderNode, depth: number, shortcut = false) => {
-    const isRoot = !shortcut && depth === 0;
-    const open = !!search.trim() || s.expanded.has(n.key);
+  const folderPresentation = (n: FolderNode, isRoot = !n.path) => {
     const active = s.view === "library" && s.folder?.rootId === n.rootId && s.folder.path === n.path;
     const scanning = isRoot ? s.scanning[n.rootId] : undefined;
     const missing = isRoot && s.missing[n.rootId];
     const status = scanning !== undefined ? "pending" : s.checks[n.rootId]?.status;
     const label = status && t(`sidebar.availability.${status}`);
     const appearance = saved.get(n.key);
-    const colors = folderColors(appearance, background);
+    const { backgroundColor, iconColor } = folderColors(appearance, background);
     const Icon = folderIcon(appearance?.icon, active);
+    const icon = status === "incomplete" && isRoot ? (
+      <TriangleAlert role="img" aria-label={label} className="size-3.5 flex-none text-warn-fg" />
+    ) : missing ? (
+      <FolderX role="img" aria-label={t("sidebar.folder.unreachable")} className="size-3.5 flex-none text-warn-fg" />
+    ) : (
+      <Icon style={{ color: iconColor }} aria-label={isRoot ? label : undefined} aria-hidden={!isRoot} className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
+    );
+    return { active, scanning, missing, label, appearance, backgroundColor, icon };
+  };
+
+  const folderRow = (n: FolderNode, depth: number, shortcut = false) => {
+    const isRoot = !shortcut && depth === 0;
+    const open = !!search.trim() || s.expanded.has(n.key);
+    const { active, scanning, missing, label, appearance, backgroundColor, icon } = folderPresentation(n, isRoot);
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
       <div key={n.key} role="listitem" className={clsx("group relative flex items-center rounded-lg",
         active ? "bg-active font-medium text-fg" : "hover:bg-hover")}
-        style={{ backgroundColor: colors.backgroundColor }}
+        style={{ backgroundColor }}
         onContextMenu={(e) => {
           e.preventDefault();
           const trigger = e.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
@@ -425,15 +437,9 @@ function FolderTree() {
             isRoot && !active && "font-medium",
           )}
         >
-          {status === "incomplete" && isRoot ? (
-            <TriangleAlert role="img" aria-label={label} className="size-3.5 flex-none text-warn-fg" />
-          ) : missing ? (
-            <FolderX role="img" aria-label={t("sidebar.folder.unreachable")} className="size-3.5 flex-none text-warn-fg" />
-          ) : (
-            <Icon style={{ color: colors.iconColor }} aria-label={isRoot ? label : undefined} aria-hidden={!isRoot} className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
-          )}
+          {icon}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
-          {!shortcut && <span className={clsx("flex items-center gap-1 font-mono text-[11px]", colors.backgroundColor ? "text-fg-2" : "text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
+          {!shortcut && <span className={clsx("flex items-center gap-1 font-mono text-[11px]", backgroundColor ? "text-fg-2" : "text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
             {scanning !== undefined && <LoaderCircle role="img" aria-label={t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
             {num(scanning || n.count)}
           </span>}
@@ -525,7 +531,7 @@ function FolderTree() {
             }} />
         </label>
         {!rows.length && <p role="status" className="px-2 py-1 text-xs text-muted">{t("folderUI.noFolders")}</p>}
-        <FolderViewport rows={rows} renderRow={folderRow} request={request} search={search} />
+        <FolderViewport rows={rows} renderRow={folderRow} presentation={folderPresentation} request={request} search={search} />
       </>}
       {customize && <AppearanceDialog node={customize} initial={saved.get(customize.key)} close={() => setCustomize(null)} />}
       {menu && (
