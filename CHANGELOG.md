@@ -37,6 +37,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 - Windows upgrade checks now compare the new build with 1.1.0 and 1.0.3 and keep screenshots of the restored sample libraries.
 
+### Fixed
+
+- Folder highlights and custom icons stay visible when parent folders stick to the top of the sidebar.
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

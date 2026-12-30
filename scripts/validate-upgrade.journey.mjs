@@ -124,22 +124,40 @@ export async function journey(step) {
     await filters();
     zip().click();
     await closeFilters();
-    const row = await reveal(path);
-    async function action(name) {
+    async function action(row, name) {
       row.focus();
       key(row, "F10", { shiftKey: true });
       const item = await until("menu action " + name, () => get('[role="menu"]') && named(name, get('[role="menu"]')));
       item.click();
     }
-    await action("Pin to top");
+    async function customize(row) {
+      await action(row, "Customize…");
+      const forest = await until("icon picker", () => get('[role="dialog"] button[aria-label="Forest"]'));
+      forest.click();
+      await settle();
+      const colors = all('[role="dialog"] input[type="color"]');
+      await input(colors[0], tint);
+      await input(colors[1], iconColor);
+    }
+    // Compare the regular row with its sticky counterpart even after virtualization removes it.
+    const parent = await reveal("Regions/Art");
+    await customize(parent);
+    named("Save", get('[role="dialog"]')).click();
+    await until("custom parent", () => !get('[role="dialog"]') && get("svg", parent)?.style.color);
+    const background = parent.closest('[role="listitem"]').style.backgroundColor;
+    const icon = get("svg", parent);
+    const row = await reveal(path);
+    const list = row.closest('[role="list"]');
+    list.scrollTop = row.closest("[data-folder-index]").offsetTop;
+    const sticky = await until("sticky Art folder", () =>
+      list.previousElementSibling?.querySelector('button[title="Regions/Art"]'));
+    const symbol = all("svg", sticky).find((svg) => svg.innerHTML === icon.innerHTML);
+    if (!background || sticky.style.backgroundColor !== background || symbol?.style.color !== icon.style.color) {
+      throw new Error("Sticky folder lost its row highlight, icon or icon color");
+    }
+    await action(row, "Pin to top");
     await until("pinned folder", pinned);
-    await action("Customize…");
-    const forest = await until("icon picker", () => get('[role="dialog"] button[aria-label="Forest"]'));
-    forest.click();
-    await settle();
-    const colors = all('[role="dialog"] input[type="color"]');
-    await input(colors[0], tint);
-    await input(colors[1], iconColor);
+    await customize(row);
   } else if (step === "gallery") {
     named("Save", get('[role="dialog"]')).click();
     await until("saved customization", () => !get('[role="dialog"]'));

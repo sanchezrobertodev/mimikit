@@ -1,4 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import clsx from "clsx";
 import { ChevronRight, Ellipsis } from "lucide-react";
 import { t } from "../lib/i18n";
 import { clampSidebar, readWidth, rememberWidth, ROW, visibleFolders, type FolderRow } from "../lib/folderViewport";
@@ -46,9 +47,10 @@ export function SidebarGrip() {
   );
 }
 
-export function FolderViewport({ rows, renderRow, request, search }: {
+export function FolderViewport({ rows, renderRow, presentation, request, search }: {
   rows: FolderRow[];
   renderRow: (node: FolderNode, depth: number) => ReactNode;
+  presentation: (node: FolderNode) => { active: boolean; backgroundColor?: string; icon: ReactNode };
   request: { key: string } | null;
   search: string;
 }) {
@@ -57,6 +59,8 @@ export function FolderViewport({ rows, renderRow, request, search }: {
   const [height, setHeight] = useState(240);
   const [top, setTop] = useState(0);
   const { start, end, parents, hidden } = useMemo(() => visibleFolders(rows, top, height), [rows, top, height]);
+  const overflow = hidden.at(-1);
+  const sticky = overflow === undefined ? parents : [overflow, ...parents];
   const handled = useRef<typeof request>(null);
 
   useLayoutEffect(() => {
@@ -95,26 +99,39 @@ export function FolderViewport({ rows, renderRow, request, search }: {
   return (
     <div className="flex min-h-0 flex-col" ref={container}
       style={{ height: `min(${rows.length * ROW}px, clamp(140px, 40vh, 420px))` }}>
-      {(parents.length > 0 || hidden.length > 0) && (
-        <div className="shrink-0 border-b border-line-strong bg-bg">
-          {hidden.length > 0 && (
-            <label className="relative flex h-[30px] items-center gap-1 rounded-lg px-2 text-muted hover:bg-hover focus-within:outline-2 focus-within:outline-accent">
-              <Ellipsis className="size-4" aria-hidden /><span className="truncate">{rows[hidden.at(-1)!].node.name}</span>
-              <select className="absolute inset-0 w-full cursor-pointer opacity-0" value=""
-                aria-label={t("folderUI.parents")} onChange={(e) => focusRow(Number(e.currentTarget.value))}>
-                <option value="" disabled>{t("folderUI.parents")}</option>
-                {hidden.map((index) => <option key={index} value={index}>{rows[index].node.name}</option>)}
-              </select>
-            </label>
-          )}
-          {parents.map((index, i) => {
+      {sticky.length > 0 && (
+        <div className="flex shrink-0 flex-col gap-px border-b border-line-strong bg-bg">
+          {sticky.map((index, i) => {
             const node = rows[index].node;
-            return <button type="button" key={node.key} onClick={() => focusRow(index)}
-              title={node.path || node.name} className="flex h-[30px] w-full items-center gap-1 rounded-lg text-left font-medium text-fg-2 -outline-offset-2 hover:bg-hover"
-              style={{ paddingLeft: 6 + 12 * (i + (hidden.length ? 1 : 0)) }}>
-              <ChevronRight className="size-3.5 shrink-0 rotate-90 text-muted" aria-hidden />
+            const { active, backgroundColor, icon } = presentation(node);
+            const style = { backgroundColor, paddingLeft: 12 * i };
+            const className = clsx("relative flex h-[30px] w-full items-center gap-1.5 rounded-lg pr-3 text-left -outline-offset-2",
+              active ? "bg-active font-medium text-fg" : "hover:bg-hover",
+              !node.path ? "font-medium text-fg" : !active && "text-fg-2",
+              index === overflow && "focus-within:outline-2 focus-within:outline-accent");
+            const content = <>
+              {active && <span aria-hidden className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-accent" />}
+              <span className="-mr-0.5 flex w-6 flex-none justify-center text-muted">
+                {index === overflow ? <Ellipsis className="size-4" aria-hidden /> : <ChevronRight className="size-3.5 rotate-90" aria-hidden />}
+              </span>
+              {icon}
               <bdi className="truncate">{node.name}</bdi>
-            </button>;
+            </>;
+            return index === overflow ? (
+              <label key={node.key} className={className} style={style}>
+                {content}
+                <select className="absolute inset-0 w-full cursor-pointer opacity-0" value=""
+                  aria-label={t("folderUI.parents")} onChange={(e) => focusRow(Number(e.currentTarget.value))}>
+                  <option value="" disabled>{t("folderUI.parents")}</option>
+                  {hidden.map((parent) => <option key={parent} value={parent}>{rows[parent].node.name}</option>)}
+                </select>
+              </label>
+            ) : (
+              <button type="button" key={node.key} onClick={() => focusRow(index)}
+                title={node.path || node.name} className={className} style={style}>
+                {content}
+              </button>
+            );
           })}
         </div>
       )}
