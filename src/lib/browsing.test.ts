@@ -5,6 +5,7 @@ import { licenseIndex } from "./credits.ts";
 import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
+import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -97,3 +98,19 @@ assert.equal(splitColumns(759, [250, 440]).narrow, true);
 const split = splitColumns(870, [500, 600]);
 assert.ok(split.left + split.right + 268 <= 870);
 assert.equal(split.narrow, false);
+
+const art = Array.from({ length: 10000 }, (_, i) => ({ ...assets[0], id: i, width: i % 3 ? 100 : null, height: i % 2 ? 50 : 180 }));
+const tiled = mosaic(art, null, 840, 160, false);
+for (const lane of tiled.lanes) {
+  for (let i = 1; i < lane.length; i++) {
+    assert.ok(tiled.top[lane[i]] >= tiled.top[lane[i - 1]] + tiled.height[lane[i - 1]]);
+    assert.equal(mosaicStep(tiled, lane[i], -1), lane[i - 1]);
+  }
+}
+const mids = mosaicWindow(tiled, 1600, 2200).items;
+assert.ok(mids.length > 0 && mids.length < 64);
+assert.deepEqual(mids, art.filter((_, i) => tiled.top[i] <= 2200 && tiled.top[i] + tiled.height[i] >= 1600).map((a) => a.id));
+const contact = mosaic(displayOrder(assets, folded), folded, 400, 140, true);
+assert.equal(contact.heads.length, groups.length);
+assert.equal(contact.height.length, 3);
+assert.equal(contact.height[0], contact.height[1]);

@@ -331,7 +331,7 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
             </option>)}
           </select>
         </label>
-        {(s.layout === "grid" || s.layout === "gallery") && (
+        {(["grid", "gallery", "masonry", "contact"].includes(s.layout)) && (
           <input
             type="range"
             aria-label={t("header.thumbSize")}

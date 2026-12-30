@@ -366,9 +366,13 @@ export default function App() {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
         // ↑ ↓ go a row in the grid (the list has one column); full screen steps through one at a time.
-        const cols = Number(document.querySelector<HTMLElement>("[data-assets]")?.dataset.cols ?? 1);
+        const grid = document.querySelector<HTMLElement>("[data-assets]")?.dataset;
+        const cols = Number(grid?.cols ?? 1);
+        const adjacent = Number(d === 1 ? grid?.below : grid?.above);
         const sizes = groups ? groups.map((g) => g.collapsed ? 0 : g.items.length) : [order.length];
-        const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full ? rowStep(sizes, cols, i, d) : (i + d + order.length) % order.length;
+        const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full
+          ? Number.isInteger(adjacent) && adjacent >= 0 && adjacent < order.length ? adjacent : rowStep(sizes, cols, i, d)
+          : (i + d + order.length) % order.length;
         const next = order[to].id;
         if (e.shiftKey && !st.full) {
           // Shift selects everything from where it started to here; the active asset moves along.

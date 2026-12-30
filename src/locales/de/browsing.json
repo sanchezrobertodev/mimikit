@@ -39,5 +39,7 @@
   "width": "Breite von {{name}}",
   "preview": "Vorschau",
   "reset": "Spalten zurücksetzen",
-  "narrow": "Liste bei wenig Platz"
+  "narrow": "Liste bei wenig Platz",
+  "masonry": "Mosaik",
+  "contact": "Kontaktbogen"
 }

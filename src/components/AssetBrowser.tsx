@@ -18,6 +18,7 @@ import { InlinePreview } from "./InlinePreview";
 import { Columns, usePaneWidth } from "./Columns";
 import { DetailColumns, FieldValue, fieldLabel, useDetails } from "./Details";
 import type { Field } from "../lib/detailColumns";
+import { mosaic, mosaicStep, mosaicWindow } from "../lib/mosaic";
 import type { Gallery } from "./useGallery";
 import { KindPill, ThumbBadges } from "./ui";
 
@@ -153,7 +154,8 @@ export const AssetBrowser = memo(function AssetBrowser({ assets, selected, group
   useEffect(() => () => hoverPlay(null), [layout]);
   return (
     <AssetActions order={assets} selected={selected}>
-      {layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> :
+      {layout === "masonry" || layout === "contact" ? <Mosaic assets={assets} groups={groups} dense={layout === "contact"} /> :
+      layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> :
       gallery && layout === "columns" ? <Columns gallery={gallery} active={assets.find((a) => a.id === activeId)}>
         {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact />}
       </Columns> : gallery ? <FolderGallery gallery={gallery}>
@@ -397,6 +399,93 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       </div>
     </div>
   );
+}
+
+function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | null; dense: boolean }) {
+  const scroll = useRef<HTMLDivElement>(null);
+  const { thumbSize, selected, activeId, pixelated, peek, groupBy, sort } = useStore();
+  const handlers = useHandlers(assets);
+  const [size, setSize] = useState({ width: 0, height: 0 });
+  const [offset, setOffset] = useState(0);
+  const restoring = useStore((s) => s.resume !== null);
+  useLayoutEffect(() => {
+    const el = scroll.current!;
+    const update = () => setSize({ width: el.clientWidth, height: el.clientHeight });
+    const resize = new ResizeObserver(update);
+    update();
+    resize.observe(el);
+    return () => resize.disconnect();
+  }, []);
+  const layout = useMemo(() => mosaic(assets, groups, Math.max(0, size.width - PAD * 2), thumbSize, dense),
+    [assets, groups, size.width, thumbSize, dense]);
+  const active = useMemo(() => activeId === null ? -1 : assets.findIndex((a) => a.id === activeId), [assets, activeId]);
+  const previous = useRef<{ layout: typeof layout; assets: Asset[]; offset: number; active: number; height: number } | null>(null);
+  useLayoutEffect(() => {
+    const prev = previous.current;
+    if (!size.width) return;
+    const el = scroll.current!;
+    // Preserve the active tile's screen position. When it is offscreen, pin the first shown tile.
+    if (prev && prev.layout !== layout && prev.assets === assets) {
+      const i = prev.active;
+      const pin = i >= 0 && prev.layout.top[i] + prev.layout.height[i] >= prev.offset && prev.layout.top[i] < prev.offset + prev.height
+        ? i : mosaicWindow(prev.layout, prev.offset, prev.offset + prev.height).items[0];
+      if (pin !== undefined && pin >= 0 && pin < assets.length) {
+        el.scrollTop = layout.top[pin] - prev.layout.top[pin] + prev.offset;
+        setOffset(el.scrollTop);
+      }
+    }
+    previous.current = { layout, assets, offset: el.scrollTop, active, height: size.height };
+  }, [layout, assets, active, size]);
+  const ready = size.width > 0;
+  useLayoutEffect(() => {
+    if (restoring || !ready) return;
+    const el = scroll.current!;
+    const anchor = useStore.getState().resumeScroll;
+    if (anchor) useStore.setState({ resumeScroll: null });
+    const index = anchor ? assets.findIndex((a) => a.id === anchor.id) : active;
+    if (index < 0) return;
+    const top = layout.top[index];
+    const end = top + layout.height[index] + 48;
+    if (anchor) el.scrollTop = top - anchor.top;
+    else if (top < el.scrollTop || layout.height[index] > el.clientHeight) el.scrollTop = top;
+    else if (end > el.scrollTop + el.clientHeight) el.scrollTop = end - el.clientHeight;
+    setOffset(el.scrollTop);
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [ready, activeId, restoring, groupBy, sort]);
+
+  const viewport = mosaicWindow(layout, offset - 100, offset + size.height + 100);
+  const focused = active >= 0 && viewport.items.includes(active);
+  return <div ref={scroll} role="listbox" data-assets="" data-cols={layout.lanes.length} tabIndex={0}
+    data-above={mosaicStep(layout, active, -1)} data-below={mosaicStep(layout, active, 1)}
+    aria-multiselectable aria-label={t("assetBrowser.assets")}
+    aria-activedescendant={focused ? `asset-${activeId}` : undefined}
+    className={clsx("group/list h-full overflow-y-auto", focused && "focus-visible:outline-none")}
+    onScroll={(e) => {
+      if (previous.current) previous.current.offset = e.currentTarget.scrollTop;
+      setOffset(e.currentTarget.scrollTop);
+    }}>
+    <div className="relative" style={{ height: layout.total }}>
+      {viewport.heads.map(({ group, top }) =>
+        <div key={group.key} className="absolute inset-x-7" style={{ top }}><GroupHead group={group} /></div>)}
+      {viewport.items.map((i) => {
+        const a = assets[i];
+        const chosen = selected.has(a.id) || (!selected.size && i === active && peek);
+        return <div key={a.id} id={`asset-${a.id}`} role="option" aria-selected={chosen} aria-label={assetLabel(a)}
+          draggable {...handlers(a)} title={a.relPath}
+          className="group/tile absolute flex cursor-pointer flex-col select-none"
+          style={{ top: layout.top[i], left: PAD + layout.lane[i] * (layout.cardWidth + layout.gap), width: layout.cardWidth, height: layout.height[i] }}>
+          <div className={clsx("relative min-h-0 flex-1 overflow-hidden outline-offset-1", dense ? "rounded-md" : "rounded-xl",
+            chosen && "outline-2 outline-accent", i === active && activeRing)}>
+            <Thumb asset={a} pixelated={pixelated} className="h-full w-full"
+              visible={ready && layout.top[i] + layout.height[i] > offset && layout.top[i] < offset + size.height} />
+            {!dense && <ThumbBadges asset={a} className="top-2 right-2" />}
+          </div>
+          <span className={clsx("truncate", dense ? "absolute inset-x-0 bottom-0 rounded-b-md bg-panel px-1 py-0.5 text-xs opacity-0 group-hover/tile:opacity-100" : "h-[26px] pt-1 font-medium",
+            dense && i === active && "group-focus/list:opacity-100")}>{a.name}</span>
+        </div>;
+      })}
+    </div>
+  </div>;
 }
 
 const NORMAL_FIELDS: Field[] = ["type", "dims", "size", "folder", "modified"];

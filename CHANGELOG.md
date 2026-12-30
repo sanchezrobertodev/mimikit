@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Masonry preserves asset proportions and Contact Sheet fits more thumbnails on screen.
 - Columns shows folders, files and a preview. Details lets you rearrange and resize metadata columns.
 - Filmstrip combines a large preview with a scrollable thumbnail rail.
 - Inspect saved Blender thumbnails, version information and related models, textures and documents.
