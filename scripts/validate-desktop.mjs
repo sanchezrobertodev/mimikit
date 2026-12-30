@@ -24,11 +24,13 @@ for (const [i, name] of textures.entries()) {
   copyFileSync("src-tauri/icons/" + (i ? "64x64" : "32x32") + ".png", join(source, name, "wood.png"));
 }
 const large = join(source, "large.txt");
+writeFileSync(join(source, "Notes.md"), "# Field notes\n\n" + "Along the ridge.\n\n".repeat(160) + "End of trail");
 const artifact = [
   '<!doctype html><style>body { background: #142f29; color: white; }</style>',
   '<h1 id="sample">Forest trail</h1>',
   '<a href="https://example.invalid/trail">Map</a>',
   '<script>window.artifactRan = true</script>',
+  ...Array(160).fill("<p>Along the ridge.</p>"),
 ].join("\n");
 writeFileSync(join(source, "Trail.HTML"), artifact);
 const partial = join(dir, "large.txt");
@@ -254,7 +256,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 8, "fixture rescan incomplete");
+  ensure((await completed).count === 9, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
@@ -286,6 +288,28 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   key("Escape");
   while (document.querySelector('[role="dialog"]')) await wait();
 
+  // Long documents must scroll inside the middle row, leaving the filmstrip clickable.
+  const viewer = () => document.querySelector('[role="dialog"] .document-view');
+  const checkFilmstrip = () => {
+    const strip = document.querySelector('[role="dialog"] > [role="group"]');
+    const tile = strip.querySelector('[aria-current="true"]').getBoundingClientRect();
+    ensure(viewer().getBoundingClientRect().bottom <= strip.getBoundingClientRect().top &&
+      strip.contains(document.elementFromPoint(tile.left + tile.width / 2, tile.top + tile.height / 2)),
+      "full-screen document overlaps the filmstrip");
+  };
+  const notes = document.querySelector('[data-assets] [role="option"][aria-label^="Notes.md"]');
+  notes.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  for (let i = 0; i < 100 && !viewer()?.querySelector(".doc-md"); i++) await wait();
+  const article = viewer()?.querySelector(".doc-md");
+  ensure(article, "missing Markdown preview");
+  const pane = article.parentElement;
+  pane.scrollTop = pane.scrollHeight;
+  ensure(pane.scrollTop > 0 && article.lastElementChild.getBoundingClientRect().bottom <= pane.getBoundingClientRect().bottom + 1,
+    "cannot scroll to the last Markdown paragraph");
+  checkFilmstrip();
+  key("Escape");
+  while (document.querySelector('[role="dialog"]')) await wait();
+
   // Verify a real thumbnail before opening the HTML page. A filename or extension alone is not a preview.
   const trail = document.querySelector('[data-assets] [role="option"][aria-label^="Trail.HTML"]');
   trail.scrollIntoView({ block: "center" });
@@ -301,7 +325,6 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   const changed = await invoke("read_text", { id: trailId, source: stale }).then(() => false, e => e === "changed");
   ensure(changed, "HTML read accepted an outdated file revision");
   trail.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
-  const viewer = () => document.querySelector('[role="dialog"] .document-view');
   const mode = (label) => [...viewer().querySelectorAll("button")].find((b) => b.textContent.trim() === label);
   for (let i = 0; i < 100 && !viewer()?.querySelector("iframe"); i++) await wait();
   const frame = viewer()?.querySelector("iframe");
@@ -311,10 +334,16 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     "HTML preview lost its heading or retained active content");
   ensure(mode("Preview")?.getAttribute("aria-pressed") === "true" &&
     mode("Source")?.getAttribute("aria-pressed") === "false", "HTML did not open in Preview");
+  checkFilmstrip();
   mode("Source").click();
   for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
   ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
   ensure(!window.artifactRan && !viewer().querySelector("h1, script, iframe"), "active HTML source");
+  checkFilmstrip();
+  const codePane = viewer().querySelector("code").closest('[tabindex="0"]');
+  codePane.scrollTop = 200;
+  ensure(codePane.scrollTop > 0, "cannot scroll HTML source");
+  codePane.scrollTop = 0;
   const find = viewer().querySelector('input[type="search"]');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(find, "artifactran");
   find.dispatchEvent(new Event("input", { bubbles: true }));
@@ -455,6 +484,7 @@ try {
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
+  console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
   assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
   console.log("HTML thumbnail, sandboxed preview, source search and unchanged original passed");
   assert.deepEqual(readFileSync(archive), originalZip);
