@@ -19,7 +19,22 @@ pub(crate) fn can_open_default(ext: &str) -> bool {
     crate::kind::kind_of(ext) != "other"
         && !matches!(
             ext,
-            "py" | "pyw" | "js" | "mjs" | "cjs" | "jsx" | "ts" | "tsx" | "cs" | "lua" | "gd"
+            "py" | "pyw"
+                | "js"
+                | "mjs"
+                | "cjs"
+                | "jsx"
+                | "ts"
+                | "tsx"
+                | "cs"
+                | "lua"
+                | "gd"
+                | "rs"
+                | "java"
+                | "c"
+                | "cpp"
+                | "h"
+                | "hpp"
         )
 }
 

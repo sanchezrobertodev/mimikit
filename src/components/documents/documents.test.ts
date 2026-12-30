@@ -3,6 +3,7 @@ import { localPath, anchorOf } from "./paths.ts";
 import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
+import { parseCode, visibleLines } from "./parseCode.ts";
 
 const doc = "Kit/docs/README.md";
 assert.equal(localPath(doc, "../Sprites/%E8%8A%B1.png"), "Kit/Sprites/花.png");
@@ -34,3 +35,14 @@ assert.equal(treeRows(data.tree, new Set([1]), "").length, 1);
 assert.equal(treeRows(data.tree, new Set([1]), "studio").length, 3);
 assert.equal(treeRows(data.tree, new Set(), "not here").length, 0);
 console.log("Structured data parsing, limits, search and sorting passed");
+
+const sampleCode = parseCode('function item() {\n  /* ignored }\n  */ return "}";\n}', "js");
+assert.equal(sampleCode[0].end, 3);
+assert.deepEqual(visibleLines(sampleCode, new Set([0]), ""), [0]);
+assert.deepEqual(visibleLines(sampleCode, new Set([0]), "return"), [2]);
+assert.equal(parseCode("def f():\n    if x:\n        return 1\npass", "py")[0].end, 2);
+assert.equal(parseCode("public void Test() {\n}", "cs")[0].end, 1);
+assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
+assert.throws(() => parseCode("x".repeat(8193), "ts"));
+assert.throws(() => parseCode("\n".repeat(20001), "py"));
+console.log("Source highlighting, fold boundaries and line caps passed");

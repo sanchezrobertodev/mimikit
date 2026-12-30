@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Read source with syntax colors, folding, line numbers, wrapping and search.
 - Inspect CSV and TSV tables and explore JSON and YAML trees with search and source mode.
 - Read Markdown with headings, lists, code, tables, search, an outline and local images.
 - Preview actions distinguish unavailable files and support retry, reveal and choosing an external app for a format.

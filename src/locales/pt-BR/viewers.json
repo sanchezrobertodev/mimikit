@@ -1,4 +1,8 @@
 {
+  "code": {
+    "wrap": "Quebrar linhas",
+    "fold": "Alternar bloco na linha {{line}}"
+  },
   "data": {
     "empty": "Nenhuma linha correspondente",
     "resize": "Redimensionar {{name}}"

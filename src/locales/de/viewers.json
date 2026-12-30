@@ -1,4 +1,8 @@
 {
+  "code": {
+    "wrap": "Zeilenumbruch",
+    "fold": "Block in Zeile {{line}} umschalten"
+  },
   "data": {
     "empty": "Keine passenden Zeilen",
     "resize": "Breite von {{name}} ändern"
