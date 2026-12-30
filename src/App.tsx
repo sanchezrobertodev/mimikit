@@ -478,7 +478,7 @@ export default function App() {
         {t("app.skipToAssets")}
       </button>
       <Sidebar smart={smart} />
-      <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
+      <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)_auto]">
         <ExtensionSource.Provider value={extensions}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header order={order} />

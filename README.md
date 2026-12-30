@@ -16,7 +16,7 @@ Find sprites, models and sounds across folders and ZIPs. Mimikit is a free, open
 
 1. **Import a folder.** Right-click a folder to pin it, give it a color or show it in your file manager.
 2. **Find a file.** Search by name or tag. Use **More filters** to find an extension or save a search. Choose a layout, grouping and sort order.
-3. **Inspect it.** Press **Space** for a quick look or **Enter** for a larger view. Read a pack’s Markdown guide, inspect a Blender thumbnail or compare two images. Press **?** to see the shortcuts.
+3. **Inspect it.** Press **Space** for a quick look or **Enter** for a larger view. Read a pack’s Markdown guide, preview a saved HTML page or compare two images. Press **?** to see the shortcuts.
 4. **Use it in a project.** [Try a first export](docs/first-export.md) with the sample crate. Mimikit can copy the model, its material and texture together and keep a record of the credits.
 
 ## Install
@@ -33,7 +33,8 @@ Windows and macOS may warn about an unverified publisher. Use the [official rele
 
 - **Browse** with Grid, List, Folder gallery, Filmstrip, Columns, Details, Masonry or Contact Sheet. [Save a view](docs/saved-views.md) for a folder, pack or collection.
 - **Inspect a pack** before unpacking it. [Search inside ZIPs](docs/zip-browsing.md), preview files, compare versions and extract only what you need. Existing files are skipped.
-- **Preview files** including Markdown, tables, code, PDFs and layered artwork. See [format limits](docs/preview-limits.md) for saved Blender images and optional local tools.
+- **Explore [HTML artifacts](docs/preview-limits.md#browsing-html)** from Claude, Codex or your own projects. Preview them with scripts off, switch to Source or run a trusted page offline.
+- **Preview files** including Markdown, tables, code, PDFs, layered artwork and saved Blender images. See [format limits](docs/preview-limits.md).
 - **Organize your work** with tags, ratings, collections and [project workspaces](docs/project-workspaces.md). Review duplicates and missing files before cleaning up.
 - **Keep a backup.** [Folder settings](docs/folder-preferences.md), tags and notes live in your library. Backups include private purchase notes in plain text. Keep the automatic backup if you might downgrade.
 

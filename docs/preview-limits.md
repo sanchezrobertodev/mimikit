@@ -11,6 +11,8 @@ Use **Preview** to inspect a file and **Source** to read its text when both view
 
 ## Browsing HTML
 
+Save the artifact as a complete `.html` or `.htm` file and import its folder. A chat link, JSX component or project that needs a development server must first be exported as HTML.
+
 Select a file in the [contact sheet](library-review/html-contact.png). Double-click the preview in the side panel for a larger view. The device button switches between desktop and [phone width](library-review/html-phone.png). In full screen, use Tab to focus the page, Page Down or Page Up to scroll and Tab again to return to the controls.
 
 **Linked pictures** appear automatically in Preview, Run and contact sheets. Mimikit checks the original `<img src>` references against the library index. Relative paths and local `<base href>` directories work within the same imported root. Keep the HTML and its picture folders under that root. Remote images, links through symlinks, CSS backgrounds, animated files and paths created by scripts are excluded.
@@ -31,9 +33,17 @@ For a trusted, self-contained page, choose **Browser preview** and **Open once**
 
 Close the window, press **Stop** in Mimikit or switch files to end the session. Changes are discarded. This option requires a compatible Windows WebView2 runtime. On other systems use **Open with** for trusted files that need a full browser.
 
+### Thumbnail storage
+
+Only cards near the viewport request a preview. Scanning alone never renders HTML or runs scripts. Mimikit renders up to two cards at a time and keeps the last 64 in memory.
+
+Complete static images can be reused after a restart, including when the original folder is offline. The disk cache holds up to 512 cards or 32 MiB, whichever comes first. Each PNG is at most 256 KiB. Older cards are removed first. Incomplete previews and pages the system webview cannot capture stay in memory only.
+
+Rescan after moving a file or changing a linked image if the watcher missed it. A changed file, picture or rendering policy invalidates the saved preview. Clearing previews in Storage leaves the originals untouched. Mimikit 1.2.0 lists these files under **Other** without the new viewer and ignores this cache.
+
 ## Limits
 
-HTML previews require a complete text read within 1 MiB. The viewer limits parsing to 12,000 nodes, 60 levels of nesting and 2.5 seconds. Missing or unsupported content can leave part of the page blank. The contact sheet keeps filenames visible and falls back to a file card if there is no static preview. Up to two thumbnails are generated at a time, with the last 64 kept in memory for the session.
+HTML previews require a complete text read within 1 MiB. The viewer limits parsing to 12,000 nodes, 60 levels of nesting and 2.5 seconds. Missing or unsupported content can leave part of the page blank. The contact sheet keeps filenames visible and falls back to a file card if there is no static preview.
 
 Run accepts up to 64 inline scripts. Its JavaScript heap is limited to 32 MiB. The viewer accepts up to 6,000 output nodes, four canvases of up to 1,024 × 1,024 pixels each and 512 drawing operations per update. Updates run at most 25 times a second.
 

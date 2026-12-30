@@ -1,11 +1,19 @@
 import { api, type PreviewLookup } from "../api";
 import type { Asset } from "../types";
+
+type Snapshot = { src: string; png?: Blob };
+
 // A document card never owns a webview. Rasterize the sanitized desktop image once,
 // so scrolling a sheet of HTML files doesn't retain a DOM for each page.
-function snapshot(svg: string, signal: AbortSignal): Promise<string | null> {
+function snapshot(svg: string, signal: AbortSignal): Promise<Snapshot | null> {
   return new Promise((resolve) => {
     const image = new Image();
-    const finish = (result: string | null) => {
+    const reader = new FileReader();
+    let finished = false;
+    const finish = (result: Snapshot | null) => {
+      if (finished) return;
+      finished = true;
+      reader.abort();
       clearTimeout(timer);
       signal.removeEventListener("abort", cancel);
       image.onload = image.onerror = null;
@@ -16,24 +24,36 @@ function snapshot(svg: string, signal: AbortSignal): Promise<string | null> {
     const timer = window.setTimeout(cancel, 2500);
     signal.addEventListener("abort", cancel, { once: true });
     image.onerror = cancel;
+    const fallback = () => finish(svg.length <= 512 * 1024 ? { src: svg } : null);
     image.onload = () => {
-      // Some webviews allow displaying an SVG containing HTML but disallow canvas readback.
-      let result = svg;
+      // PNG encoding can occupy the main thread for several frames on first selection.
+      // Keep the sanitized SVG in memory if the webview forbids canvas readback.
+      const canvas = document.createElement("canvas");
+      canvas.width = canvas.height = 320;
+      const encode = (type: string) => {
+        try {
+          canvas.toBlob(blob => {
+            if (finished) return;
+            if (!blob) return fallback();
+            if (blob.size > 256 * 1024 && type === "image/png") return encode("image/webp");
+            if (blob.size > 384 * 1024) return finish(null);
+            reader.onerror = fallback;
+            reader.onload = () => finish({
+              src: String(reader.result),
+              png: blob.type === "image/png" && blob.size <= 256 * 1024 ? blob : undefined,
+            });
+            reader.readAsDataURL(blob);
+          }, type, 0.9);
+        } catch { fallback(); }
+      };
       try {
-        const canvas = document.createElement("canvas");
-        canvas.width = 320;
-        canvas.height = 320;
         const ctx = canvas.getContext("2d");
-        if (ctx) {
-          ctx.fillStyle = "#fff";
-          ctx.fillRect(0, 0, canvas.width, canvas.height);
-          ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-          result = canvas.toDataURL("image/png");
-          // Keep unusually dense images in the session only.
-          if (result.length > 350000) result = canvas.toDataURL("image/webp", 0.9);
-        }
-      } catch { /* Keep the inert image on WebKit. */ }
-      finish(result.length <= 512 * 1024 ? result : null);
+        if (!ctx) return fallback();
+        ctx.fillStyle = "#fff";
+        ctx.fillRect(0, 0, canvas.width, canvas.height);
+        ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
+        encode("image/png");
+      } catch { fallback(); }
     };
     image.src = svg;
   });
@@ -51,13 +71,13 @@ export async function renderHtmlThumbnail({ a: asset, lookup }: { a: Asset; look
     if (!preview?.content) return preview?.missing ? null : false;
     const image = await snapshot(preview.content, signal);
     if (!image || signal.aborted) return null;
-    const prefix = "data:image/png;base64,";
-    if (!preview.missing && image.startsWith(prefix)) {
-      const png = Uint8Array.from(atob(image.slice(prefix.length)), c => c.charCodeAt(0));
+    if (!preview.missing && image.png) {
+      const png = new Uint8Array(await image.png.arrayBuffer());
+      if (signal.aborted) return null;
       // A full or unavailable cache must not hide a usable preview.
       await api.saveThumbnail(asset, lookup, png, preview.paths).catch(() => null);
     }
-    return signal.aborted ? null : image;
+    return signal.aborted ? null : image.src;
   } catch {
     return null;
   }
