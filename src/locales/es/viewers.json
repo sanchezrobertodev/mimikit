@@ -51,6 +51,8 @@
     "resize": "Cambiar ancho de {{name}}"
   },
   "doc": {
+    "htmlSource": "Código HTML",
+    "scriptsOff": "Scripts desactivados",
     "preview": "Vista previa",
     "source": "Fuente",
     "find": "Buscar",

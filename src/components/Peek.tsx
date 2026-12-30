@@ -457,7 +457,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
       )}
 
       {!multi && (
-        <div className="flex flex-none gap-2 border-t border-line-soft px-3.5 py-3">
+        <div className="flex flex-none flex-wrap gap-2 border-t border-line-soft px-3.5 py-3">
           <PreviewActions key={a.id} asset={a} />
           <Button className="flex-1" onClick={() => void revealAsset(a)}>
             {t("peek.showInFolder")}

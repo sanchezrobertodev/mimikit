@@ -1,11 +1,12 @@
 # Reading documents in Mimikit
 
-Use **Preview** to inspect a file and **Source** to read its text. Choose an application from the arrow beside **Open**. This preference stays on this computer. Select **Forget app** to remove it. Only choose applications you trust.
+Use **Preview** to inspect a file and **Source** to read its text when both views are available. Choose an application from **Open with** or the arrow beside **Open**. This preference stays on this computer. Select **Forget app** to remove it. Only choose applications you trust.
 
 - **Markdown** supports local images and links to indexed files in the same root. Links inside ZIPs stay inside that archive. Remote URLs, raw HTML, and ambiguous archive names are inactive.
 - **CSV and TSV** use the first row as column names. Click a heading to sort, drag its edge to resize, or focus the edge and use the arrow keys. Formulas stay as text.
 - **JSON and YAML** show collapsible data. Search includes each matching item’s parents. YAML aliases and custom tags fall back to source.
 - **Source files** use lightweight syntax highlighting. Search shows matching lines. Fold controls recognize braces and Python-style indentation. Scripts and shaders are never run by the viewer.
+- **HTML files** stay under **Other**. Filter by `.html` or `.htm` to find them. The [source viewer](library-review/html-source.png) displays markup as text, without running scripts or loading linked resources. Search and wrapping controls appear when highlighting is available. Extract HTML files from ZIPs first. To run a trusted file, use **Open with** and choose your browser.
 - **PDF** shows one page at a time. In full view use Page Up, Page Down, Home, End and + or −. Select the zoom percentage to fit the width. Links, attachments, forms and scripting are inactive. Use a dedicated reader for encrypted files or unsupported fonts and encodings.
 
 ## Limits

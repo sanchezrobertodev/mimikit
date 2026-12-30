@@ -156,6 +156,8 @@ mod tests {
             ("large.txt", &vec![b'x'; crate::TEXT_LIMIT as usize + 1], store),
             ("binary.md", b"not\0text", store),
             ("tile.png", b"img", store),
+            ("artifact.HTML", b"<p>hello</p>", store),
+            ("index.htm", b"<p>hello</p>", store),
         ]);
         // The fixture writer normalizes traversal. Change both records on disk.
         while let Some(i) = original.windows(9).position(|w| w == b"ok/bad.md") {
@@ -174,6 +176,8 @@ mod tests {
         assert_eq!(read_member(4, None).unwrap_err(), LARGE);
         assert!(read_member(5, None).is_err());
         assert!(read_member(6, None).is_err());
+        assert_eq!(read_member(7, None).unwrap_err(), INVALID);
+        assert_eq!(read_member(8, None).unwrap_err(), INVALID);
         assert_eq!(read_member(0, Some("tile.png")).unwrap().ordinal, 6);
         assert_eq!(read(&o, "stale", 0, None, &stop).unwrap_err(), CHANGED);
         stop.store(true, Ordering::Relaxed);

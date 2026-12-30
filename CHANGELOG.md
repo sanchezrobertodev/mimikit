@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- Read and search the source of local HTML files in the side panel or full screen. Scripts stay off.
+
 ## [1.2.0] - 2026-12-29
 
 ### Added

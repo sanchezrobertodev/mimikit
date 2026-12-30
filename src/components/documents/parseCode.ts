@@ -1,3 +1,5 @@
+import { isHtml } from "./paths.ts";
+
 type Style = "keyword" | "number" | "string" | "comment" | "name";
 export type CodeLine = { raw: string; spans: [number, number, Style][]; end?: number };
 
@@ -18,6 +20,63 @@ function quoteEnd(line: string, start: number, quote: string) {
   return -1;
 }
 
+// Keep tag and quote state between lines. Script and style bodies stay plain text.
+function htmlHighlighter() {
+  const tag = /<!--|<!doctype\b|<\/?[a-z][\w:.-]*/gi;
+  const attribute = /[^\s"'=<>/]+/y;
+  const unquoted = /[^\s>]+/y;
+  let inTag = false;
+  let value = false;
+  let until = "";
+  let rawEnd = "";
+  return (raw: string, add: (start: number, end: number, style: Style) => void) => {
+    function delimited(start: number, skip: number) {
+      const end = raw.indexOf(until, start + skip);
+      const stop = end < 0 ? raw.length : end + until.length;
+      add(start, stop, until === "-->" ? "comment" : "string");
+      if (end >= 0) until = "";
+      return stop;
+    }
+    for (let i = 0; i < raw.length;) {
+      if (until) i = delimited(i, 0);
+      else if (!inTag) {
+        tag.lastIndex = i;
+        const match = tag.exec(raw);
+        if (!match) break;
+        i = tag.lastIndex;
+        const name = match[0].toLowerCase();
+        if (rawEnd && name !== rawEnd) continue;
+        if (name === "<!--") {
+          until = "-->";
+          i = delimited(match.index, 4);
+        } else {
+          rawEnd = /^<(script|style|textarea|title)$/.test(name) ? "</" + name.slice(1) : "";
+          inTag = true;
+          add(match.index, i, "keyword");
+        }
+      } else if (/\s/.test(raw[i])) i++;
+      else if (raw[i] === ">") {
+        inTag = value = false;
+        i++;
+      } else if (raw[i] === "=") {
+        value = true;
+        i++;
+      } else if (raw[i] === '"' || raw[i] === "'") {
+        until = raw[i];
+        value = false;
+        i = delimited(i, 1);
+      } else {
+        const token = value ? unquoted : attribute;
+        token.lastIndex = i;
+        if (!token.test(raw)) { i++; continue; }
+        add(i, token.lastIndex, value ? "string" : "name");
+        i = token.lastIndex;
+        value = false;
+      }
+    }
+  };
+}
+
 // Tolerant lexical styling. Never compile, evaluate or guess a source file's runtime.
 export function parseCode(text: string, ext: string): CodeLine[] {
   if (text.length > 524288) throw Error("limit");
@@ -27,6 +86,7 @@ export function parseCode(text: string, ext: string): CodeLine[] {
   const lua = ext === "lua";
   const templates = /^(?:[mc]?js|jsx|tsx?)$/.test(ext);
   const lines: CodeLine[] = [];
+  const html = isHtml(ext) ? htmlHighlighter() : null;
   const stack: number[] = [];
   const indentation: { index: number; spaces: number }[] = [];
   let spans = 0;
@@ -47,6 +107,10 @@ export function parseCode(text: string, ext: string): CodeLine[] {
       if (++spans > 60000) throw Error("limit");
       row.spans.push([start, end, style]);
     };
+    if (html) {
+      html(raw, add);
+      continue;
+    }
     token.lastIndex = 0;
     let code = raw;
     while (token.lastIndex < raw.length) {

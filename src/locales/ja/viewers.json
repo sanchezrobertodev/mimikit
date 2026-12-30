@@ -51,6 +51,8 @@
     "resize": "{{name}} の列幅を変更"
   },
   "doc": {
+    "htmlSource": "HTML ソース",
+    "scriptsOff": "スクリプト無効",
     "preview": "プレビュー",
     "source": "ソース",
     "find": "検索",

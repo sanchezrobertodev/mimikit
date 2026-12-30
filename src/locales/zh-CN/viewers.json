@@ -51,6 +51,8 @@
     "resize": "调整 {{name}} 列宽"
   },
   "doc": {
+    "htmlSource": "HTML 源码",
+    "scriptsOff": "脚本已禁用",
     "preview": "预览",
     "source": "源码",
     "find": "查找",

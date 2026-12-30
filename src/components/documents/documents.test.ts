@@ -1,5 +1,5 @@
 import assert from "node:assert/strict";
-import { localPath, anchorOf } from "./paths.ts";
+import { localPath, anchorOf, isHtml } from "./paths.ts";
 import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
@@ -62,6 +62,30 @@ assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
 assert.throws(() => parseCode("x".repeat(8193), "ts"));
 assert.throws(() => parseCode("\n".repeat(20001), "py"));
 console.log("Source highlighting, fold boundaries and line caps passed");
+
+const markup = [
+  '<!-- <img', 'src=x> --><my-card data-id=42', ' title="a >', 'b" hidden>',
+  '<script>const s = "<em>";</script>', '🌲 &amp; </my-card>',
+];
+for (const ext of ["html", "htm"]) {
+  assert(isHtml(ext));
+  const lines = parseCode(markup.join("\r\n"), ext);
+  assert.deepEqual(lines.map((line) => line.raw), markup);
+  assert.deepEqual(lines.map(({ raw, spans }) => spans.map(([a, b, style]) => [raw.slice(a, b), style])), [
+    [['<!-- <img', "comment"]],
+    [['src=x> -->', "comment"], ["<my-card", "keyword"], ["data-id", "name"], ["42", "string"]],
+    [["title", "name"], ['"a >', "string"]],
+    [['b"', "string"], ["hidden", "name"]],
+    [["<script", "keyword"], ["</script", "keyword"]],
+    [["</my-card", "keyword"]],
+  ]);
+  assert.deepEqual(visibleLines(lines, new Set(), "<em>"), [4]);
+}
+assert(!isHtml("xhtml"));
+assert.throws(() => parseCode("<".repeat(8193), "html"), /limit/);
+assert.throws(() => parseCode(("<a>".repeat(2001) + "\n").repeat(30), "htm"), /limit/);
+console.log("HTML source, multiline spans and limits passed");
+
 for (const thumb of [true, false]) {
   const scale = pageScale(9000, 24000, 6000, 3, thumb);
   assert(9000 * 24000 * scale ** 2 <= (thumb ? 100001 : 6000001));

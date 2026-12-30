@@ -51,6 +51,8 @@
     "resize": "Breite von {{name}} ändern"
   },
   "doc": {
+    "htmlSource": "HTML-Quelltext",
+    "scriptsOff": "Skripte deaktiviert",
     "preview": "Vorschau",
     "source": "Quelltext",
     "find": "Suchen",
