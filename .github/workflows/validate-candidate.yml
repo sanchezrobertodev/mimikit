@@ -56,7 +56,8 @@ jobs:
         run: ./scripts/validate-upgrade.ps1
       - name: Verify an upgrade skipping one release in a second Windows profile
         if: >-
-          (env.MIMIKIT_RELEASE_REF == 'release/1.2.0' ||
+          (env.MIMIKIT_RELEASE_REF == 'release/1.2.1' ||
+          env.MIMIKIT_RELEASE_REF == 'release/1.2.0' ||
           env.MIMIKIT_RELEASE_REF == 'release/1.1.0' ||
           env.MIMIKIT_RELEASE_REF == 'release/1.0.3') && !inputs.legacy
         env:

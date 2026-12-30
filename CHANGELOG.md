@@ -5,14 +5,17 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.2.1] - 2026-12-30
+
 ### Added
 
-- See HTML pages on the contact sheet and in the viewer. Switch between desktop and phone widths or search the source. Scripts stay off until you confirm a trusted file.
-- HTML previews can show linked PNG, JPEG and WebP images from the same indexed folder tree. On Windows, try **Browser preview** for trusted, self-contained maps and interactive pages.
+- Preview HTML pages at desktop or phone width, search their source and reuse thumbnails across sessions. Previews can show PNG, JPEG and WebP images from the same indexed folder tree.
+- Scripts stay off by default. On supported systems, choose **Run** to try a trusted page offline. Windows also offers **Browser preview** for self-contained maps and interactive pages.
 - Right-click a file or sidebar folder to copy its full path. Select several files to copy one path per line.
 
 ### Fixed
 
+- Scroll through long Markdown documents and HTML source without the full-screen filmstrip covering the last lines.
 - Browsing folders with large self-contained GLB models stays responsive while thumbnails render in the background on supported devices. Static 3D previews stop redrawing when idle.
 - Folder scans show the current step, elapsed time and files checked. Stop responds sooner in large folders, and Rescan reports completion even when no files changed.
 
