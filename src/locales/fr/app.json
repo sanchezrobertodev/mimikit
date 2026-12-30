@@ -1,4 +1,20 @@
 {
+  "scan": {
+    "queued": "Scan en attente",
+    "preparing": "Préparation du scan…",
+    "indexing": "Indexation des fichiers…",
+    "checking": "Recherche de modifications…",
+    "metadata": "Lecture des métadonnées…",
+    "stopping": "Arrêt en cours…",
+    "stopped": "Scan arrêté",
+    "complete": "Scan terminé",
+    "offline": "Dossier indisponible",
+    "incomplete": "Scan incomplet",
+    "stop": "Arrêter",
+    "rescan": "Relancer le scan",
+    "checked_one": "{{count}} fichier vérifié",
+    "checked_other": "{{count}} fichiers vérifiés"
+  },
   "undo": "Annuler",
   "dismiss": "Fermer",
   "scanning": "Scan de {{names}}…",

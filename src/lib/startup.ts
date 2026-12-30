@@ -1,4 +1,4 @@
-import type { Asset, Availability, Root } from "../types";
+import type { Asset, Availability, Root, ScanProgress } from "../types";
 
 // Ordering hints only. The optional saved workspace uses separate storage.
 const key = "mimikit.firstPage.v1";
@@ -26,7 +26,15 @@ export function rememberPage(order: Asset[]) {
   }
 }
 
-export type Checks = Record<number, { status: Availability }>;
+export type Check = { status: Availability; phase?: ScanProgress["phase"]; stopping?: boolean; enqueuing?: boolean; count?: number };
+export type Checks = Record<number, Check>;
+
+export function scanPhase(check: Check) {
+  if (check.status === "pending") return check.stopping ? "stopping" : check.phase ?? "queued";
+  if (check.phase === "stopped") return "stopped";
+  if (check.status === "offline" || check.status === "incomplete") return check.status;
+  return "complete";
+}
 
 /** Keep progress delivered while the snapshot was in flight, even if a
  * rescan went pending and completed with the same status as the last one. */
@@ -35,8 +43,9 @@ export function rootChecks(roots: Root[], previous: Checks, current: Checks, cou
   const scanning: Record<number, number> = {};
   const missing: Record<number, boolean> = {};
   for (const r of roots) {
-    const check = current[r.id] !== previous[r.id] ? current[r.id] :
-      { status: r.status ?? (r.missing ? "offline" : "pending") };
+    const status = r.status ?? (r.missing ? "offline" : "pending");
+    const recent = current[r.id];
+    const check = recent && (recent.enqueuing || recent !== previous[r.id] || recent.status === status) ? recent : { status };
     checks[r.id] = check;
     if (check.status === "pending") scanning[r.id] = counts[r.id] ?? 0;
     missing[r.id] = check.status === "offline";

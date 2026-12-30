@@ -1,4 +1,20 @@
 {
+  "scan": {
+    "queued": "Verificação na fila",
+    "preparing": "Preparando verificação…",
+    "indexing": "Indexando arquivos…",
+    "checking": "Procurando alterações…",
+    "metadata": "Lendo metadados…",
+    "stopping": "Parando…",
+    "stopped": "Verificação interrompida",
+    "complete": "Verificação concluída",
+    "offline": "Pasta indisponível",
+    "incomplete": "Verificação incompleta",
+    "stop": "Parar",
+    "rescan": "Verificar novamente",
+    "checked_one": "{{count}} arquivo verificado",
+    "checked_other": "{{count}} arquivos verificados"
+  },
   "undo": "Desfazer",
   "dismiss": "Dispensar",
   "scanning": "Escaneando {{names}}…",

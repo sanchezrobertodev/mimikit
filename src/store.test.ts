@@ -242,6 +242,90 @@ function stubStartupEvents() {
   });
 }
 
+test("a second folder keeps early progress, shows a stopped scan and reports an unchanged rescan", async () => {
+  stubStartupEvents();
+  const { scanPhase } = await vite.ssrLoadModule("/src/lib/startup.ts");
+  const phase = () => scanPhase(state().checks[2]);
+  let progress: (event: unknown) => void;
+  const emit = (phase: string, count: number, status = "pending") =>
+    progress({ rootId: 2, phase, count, status, done: status !== "pending", missing: false });
+  let stops = 0;
+  let starts = 0;
+  const request = Promise.withResolvers<void>();
+  Object.assign(api, {
+    listRoots: async () => [{ id: 1, path: "/existing", status: "online" }],
+    onScanProgress: (cb: typeof progress) => { progress = cb; },
+    pickFolder: async () => "/work",
+    addRoot: async (path: string) => {
+      emit("preparing", 0);
+      emit("indexing", 27);
+      return { path, id: 2 };
+    },
+    cancelScan: async () => { stops++; },
+    rescan: async () => { starts++; await request.promise; },
+  });
+  await state().init();
+  const existing = state().assets;
+  await state().importFolder();
+  assert.equal(state().scanNotice, 2);
+  assert.equal(phase(), "indexing");
+  assert.equal(state().scanning[2], 27);
+  await Promise.all([state().stopScan(2), state().stopScan(2)]);
+  assert.equal(stops, 1);
+  emit("checking", 30);
+  assert.equal(phase(), "stopping");
+  emit("stopped", 30, "incomplete");
+  assert.equal(state().scanning[2], undefined);
+  assert.equal(phase(), "stopped");
+  assert.equal(state().checks[2].count, 30);
+
+  const starting = state().rescan(2);
+  await state().rescan(2);
+  assert.equal(starts, 1);
+  assert.equal(phase(), "queued");
+  assert.equal(state().scanning[2], 0);
+  const stopping = state().stopScan(2);
+  assert.equal(phase(), "stopping");
+  api.listRoots = async () => [{ id: 1, path: "/existing", status: "online" }, { id: 2, path: "/work", status: "incomplete" }];
+  await state().reload();
+  assert.equal(phase(), "stopping");
+  assert.equal(stops, 1);
+  request.resolve();
+  await Promise.all([starting, stopping]);
+  assert.equal(stops, 2);
+  emit("stopped", 0, "incomplete");
+
+  await state().rescan(2);
+  emit("metadata", 30);
+  assert.equal(phase(), "metadata");
+  emit("complete", 30, "online");
+  assert.equal(phase(), "complete");
+  assert.equal(state().checks[2].count, 30);
+  assert.equal(state().scanning[2], undefined);
+  assert.equal(state().assets, existing);
+  useStore.setState({ scanNotice: null, folder: null });
+});
+
+test("a failed rescan or stop leaves its controls available for retry", async () => {
+  stubStartupEvents();
+  const root = { id: 1, path: "/work", status: "online" };
+  api.listRoots = async () => [root];
+  api.rescan = async () => { throw Error("enqueue failed"); };
+  await state().init();
+  await state().rescan(1);
+  assert.equal(state().scanning[1], undefined);
+  assert.equal(state().checks[1].status, "online");
+  assert.match(state().toast.message, /enqueue failed/);
+  api.rescan = async () => {};
+  api.cancelScan = async () => { throw Error("stop failed"); };
+  await state().rescan(1);
+  await state().stopScan(1);
+  assert.equal(state().scanning[1], 0);
+  assert.equal(state().checks[1].stopping, false);
+  assert.match(state().toast.message, /stop failed/);
+  useStore.setState({ scanNotice: null });
+});
+
 test("a watcher rename refreshes saved folders alone and beats stale snapshots and edit replies", async () => {
   stubStartupEvents();
   const pin = { id: "pin", rootId: 1, path: "old", pinned: 1, icon: "Gem", tint: "#123456" };
