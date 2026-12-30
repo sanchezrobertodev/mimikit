@@ -1,4 +1,5 @@
-import { Package, Pencil, Plus } from "lucide-react";
+import { Package, Pencil, Plus, GitCompareArrows } from "lucide-react";
+import { ComparePacks } from "./ComparePacks";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText, type Pack, type PackDetails, type PackOrigin, type PendingImport } from "../api";
 import { ImportReviewDialog, PurchaseNote } from "./ImportReviewDialog";
@@ -14,6 +15,7 @@ export function Packs() {
   const collections = useStore((s) => s.collections);
   const current = useStore((s) => s.shown?.packId);
   const [packs, setPacks] = useState<Pack[]>([]);
+  const [compare, setCompare] = useState(false);
   const [editing, setEditing] = useState<Pack | "new" | null>(null);
   const [revision, setRevision] = useState(0);
   const imports = useStore((s) => s.packRevision);
@@ -45,7 +47,10 @@ export function Packs() {
 
   return <>
     <div className="flex items-center justify-between px-3 pt-[22px] pb-1.5">
-      <Label>{t("sidebar.packs")}</Label>
+      <div className="mr-auto"><Label>{t("sidebar.packs")}</Label></div>
+      <IconButton label={t("sidebar.compareTitle")} disabled={!assets.length} className="size-6" onClick={() => setCompare(true)}>
+        <GitCompareArrows className="size-4" />
+      </IconButton>
       <IconButton label={t("sidebar.newPack")} disabled={!assets.length} className="size-6" onClick={() => setEditing("new")}>
         <Plus className="size-4" />
       </IconButton>
@@ -72,6 +77,7 @@ export function Packs() {
           onClick={() => setEditing(p)}><Pencil className="size-3.5" /></IconButton>
       </div>;
     })}
+    {compare && <ComparePacks packs={packs} onClose={() => setCompare(false)} />}
     {editing && <PackEditor pack={editing === "new" ? null : editing} onClose={() => setEditing(null)} saved={saved} />}
   </>;
 }

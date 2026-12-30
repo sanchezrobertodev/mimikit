@@ -12,6 +12,7 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::time::{Duration, Instant};
 
 pub(crate) mod browse;
+pub(crate) mod compare;
 pub(crate) mod index;
 pub(crate) mod jobs;
 

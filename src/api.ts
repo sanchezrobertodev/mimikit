@@ -141,6 +141,13 @@ export interface Pack extends PackDetails {
   assetIds: number[];
 }
 
+export type CompareInput = { type: "zip" | "pack"; id: number } | { type: "folder"; root: number; path: string };
+export interface Difference {
+  kind: "equal" | "renamed" | "changed" | "left" | "right" | "unknown";
+  left: string | null;
+  right: string | null;
+}
+
 export interface MissingAsset {
   id: number;
   path: string;
@@ -220,6 +227,8 @@ export const api = {
     invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
+  comparePacks: (left: CompareInput, right: CompareInput, token: string) =>
+    invoke<Difference[]>("compare_packs", { left, right, token }),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
   updatePack: (id: number, details: PackDetails, purchase?: string) =>
     invoke<void>("update_pack", { id, details, purchase: purchase ?? null }),

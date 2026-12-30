@@ -1567,6 +1567,7 @@ pub fn run() {
             compare_export,
             check_godot,
             list_packs,
+            archive::compare::compare_packs,
             create_pack,
             update_pack,
             delete_pack,
