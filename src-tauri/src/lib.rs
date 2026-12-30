@@ -9,13 +9,17 @@ mod blend;
 mod bridge;
 mod copy;
 mod db;
+mod document;
 mod dupes;
+mod folder_state;
+mod inspection;
 mod kind;
 mod mcp;
 mod meaning;
 mod packs;
 #[cfg(test)]
 mod performance;
+mod preview_app;
 mod preview_cache;
 mod projects;
 mod receipts;
@@ -385,8 +389,7 @@ fn relink_root(app: AppHandle, state: State<'_, AppState>, id: i64, path: String
     if state.scanning.lock().unwrap().contains(&id) {
         return Err("This folder is being scanned. Try again when it's done.".into());
     }
-    conn.execute("UPDATE roots SET path = ?1 WHERE id = ?2", rusqlite::params![path, id])
-        .map_err(err)?;
+    folder_state::relink(&conn, id, &path).map_err(err)?;
     let root = db::root(&conn, id).map_err(err)?;
     let watcher = state.watchers.lock().unwrap().remove(&id);
     state.maintenance.complete.lock().unwrap().remove(&id);
@@ -408,6 +411,14 @@ struct AssetList {
 // Stream the fields into the response without building a second copy of the
 // library. Deltas and individual assets keep their named fields.
 fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result<S::Ok, S::Error> {
+    // Existing rows retain the compact scalar stamp. Never invent an import
+    // date for an asset observed before this information was recorded.
+    #[derive(Serialize)]
+    #[serde(untagged)]
+    enum Stamp {
+        Legacy(i64),
+        Observed(i64, i64),
+    }
     let encode = timings::start();
     let result = serializer.collect_seq(rows.iter().map(|a| {
         let audio = [a.duration_ms, a.sample_rate, a.channels, a.bits];
@@ -422,7 +433,8 @@ fn serialize_rows<S: serde::Serializer>(rows: &[Asset], serializer: S) -> Result
             &a.kind,
             a.size,
             a.mtime,
-            a.cache_stamp,
+            a.first_indexed
+                .map_or(Stamp::Legacy(a.cache_stamp), |ms| Stamp::Observed(a.cache_stamp, ms)),
             a.width,
             a.height,
             a.favorite,
@@ -556,11 +568,6 @@ pub(crate) fn read_capped(path: &Path, limit: u64) -> Result<TextPreview, String
         text: String::from_utf8_lossy(&buf).into_owned(),
         truncated,
     })
-}
-
-#[tauri::command]
-fn read_text(state: State<'_, AppState>, id: i64) -> Result<TextPreview, String> {
-    read_capped(Path::new(&asset(&state, id)?.path), TEXT_LIMIT)
 }
 
 #[tauri::command]
@@ -1303,7 +1310,7 @@ fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), Str
 #[tauri::command(async)]
 fn open_default(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let a = asset(&state, id)?;
-    if a.kind == "other" {
+    if !preview_app::can_open_default(&a.ext) {
         return Err("Mimikit only opens known asset types. Use Show in folder instead.".into());
     }
     app.opener().open_path(checked_source(a)?, None::<&str>).map_err(err)
@@ -1506,6 +1513,8 @@ pub fn run() {
         })
         .invoke_handler(tauri::generate_handler![
             list_roots,
+            folder_state::folder_state,
+            folder_state::update_folder,
             add_root,
             remove_root,
             rescan,
@@ -1515,6 +1524,7 @@ pub fn run() {
             archive::jobs::archive_search,
             archive::browse::archive_folder,
             archive::browse::archive_preview,
+            archive::browse::documents::archive_document,
             archive::browse::archive_cancel_preview,
             archive::browse::archive_close,
             archive::browse::archive_valid,
@@ -1540,7 +1550,11 @@ pub fn run() {
             preview,
             playable_audio,
             aseprite_frames,
-            read_text,
+            document::read_text,
+            document::read_pdf,
+            document::document_reference,
+            inspection::environment_pixels,
+            inspection::layers::inspect_layers,
             set_favorite,
             set_rating,
             list_licenses,
@@ -1556,6 +1570,7 @@ pub fn run() {
             compare_export,
             check_godot,
             list_packs,
+            archive::compare::compare_packs,
             create_pack,
             update_pack,
             delete_pack,
@@ -1605,6 +1620,11 @@ pub fn run() {
             reveal_path,
             reveal_folder,
             open_default,
+            preview_app::preview_app,
+            blend::blend_info,
+            blend::blend_companion,
+            blend::workbench::generate_blend_preview,
+            blend::workbench::cancel_blend_preview,
             drag_icon,
             app_updates_supported,
             ignored_folders,
@@ -1675,6 +1695,7 @@ mod tests {
              VALUES (2, 7, 'Tile 2.png', 'Tile 2.png', 'png', 'image', 4100, 500, -12, 32, 48, 1),
                     (9, 7, '音.ogg', '音.ogg', 'ogg', 'audio', 6000, 300, NULL, NULL, NULL, 0);
              INSERT INTO asset_tags VALUES (2, 'sand');
+             UPDATE assets SET first_indexed = 1200 WHERE id = 2;
              INSERT INTO tag_suggestions VALUES (2, 'tile');
              INSERT INTO asset_meta (asset_id, rating) VALUES (2, 4);
              INSERT INTO audio_info VALUES (9, 6000, 300, 1700, 44100, 2, NULL);",
@@ -1727,6 +1748,7 @@ mod tests {
                 .unwrap()
                 .as_millis() as i64,
             cache_stamp: 0,
+            first_indexed: None,
             width: None,
             height: None,
             favorite: false,

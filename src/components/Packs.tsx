@@ -1,7 +1,8 @@
-import { Package, Pencil, Plus } from "lucide-react";
+import { Package, Pencil, Plus, GitCompareArrows } from "lucide-react";
+import { ComparePacks } from "./ComparePacks";
 import { useEffect, useMemo, useState } from "react";
 import { api, errorText, type Pack, type PackDetails, type PackOrigin, type PendingImport } from "../api";
-import { ImportReviewDialog, PurchaseNote } from "./ImportReviewDialog";
+import { ImportReviewDialog, PurchaseNote, refreshPacks } from "./ImportReviewDialog";
 import { folderKey, treeFor, type FolderNode } from "../lib/folders";
 import { t } from "../lib/i18n";
 import { useStore } from "../store";
@@ -14,8 +15,8 @@ export function Packs() {
   const collections = useStore((s) => s.collections);
   const current = useStore((s) => s.shown?.packId);
   const [packs, setPacks] = useState<Pack[]>([]);
+  const [compare, setCompare] = useState(false);
   const [editing, setEditing] = useState<Pack | "new" | null>(null);
-  const [revision, setRevision] = useState(0);
   const imports = useStore((s) => s.packRevision);
   const [pending, setPending] = useState<PendingImport[]>([]);
   const [batch, setBatch] = useState<string>();
@@ -27,7 +28,7 @@ export function Packs() {
       if (live) setPacks(rows);
     }, useStore.getState().setError);
     return () => { live = false; };
-  }, [collections, revision, imports]);
+  }, [collections, imports]);
 
   useEffect(() => {
     let live = true;
@@ -37,7 +38,7 @@ export function Packs() {
 
   function saved(id: number, details: PackDetails | null) {
     setEditing(null);
-    setRevision((r) => r + 1);
+    refreshPacks();
     if (current !== id) return;
     if (!details) useStore.getState().clearSimilar();
     else useStore.setState((s) => s.shown ? { shown: { ...s.shown, by: details.title.trim() } } : {});
@@ -45,7 +46,10 @@ export function Packs() {
 
   return <>
     <div className="flex items-center justify-between px-3 pt-[22px] pb-1.5">
-      <Label>{t("sidebar.packs")}</Label>
+      <div className="mr-auto"><Label>{t("sidebar.packs")}</Label></div>
+      <IconButton label={t("sidebar.compareTitle")} disabled={!assets.length} className="size-6" onClick={() => setCompare(true)}>
+        <GitCompareArrows className="size-4" />
+      </IconButton>
       <IconButton label={t("sidebar.newPack")} disabled={!assets.length} className="size-6" onClick={() => setEditing("new")}>
         <Plus className="size-4" />
       </IconButton>
@@ -72,6 +76,7 @@ export function Packs() {
           onClick={() => setEditing(p)}><Pencil className="size-3.5" /></IconButton>
       </div>;
     })}
+    {compare && <ComparePacks packs={packs} onClose={() => setCompare(false)} />}
     {editing && <PackEditor pack={editing === "new" ? null : editing} onClose={() => setEditing(null)} saved={saved} />}
   </>;
 }

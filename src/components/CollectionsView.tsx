@@ -8,6 +8,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { LooksNote } from "./Analysis";
 import { AssetBrowser } from "./AssetBrowser";
+import type { Gallery } from "./useGallery";
 import { CopyDialog } from "./CopyDialog";
 import { CreditsButton } from "./Credits";
 import { BrowseBar } from "./Header";
@@ -15,7 +16,10 @@ import { Thumb } from "./Thumb";
 import { Button, Modal, T, focusAssets } from "./ui";
 
 /** `items` is the open collection's members after the type chips, search and filters, in display order. */
-export function CollectionsView({ items, selected, groups, scopeAssets, smart }: { smart: ReadonlyMap<number, Asset[]>; items: Asset[]; selected: Asset[]; groups: Group[] | null; scopeAssets: Asset[] }) {
+export function CollectionsView({ items, selected, groups, scopeAssets, smart, gallery, matchCount }: {
+  smart: ReadonlyMap<number, Asset[]>; items: Asset[]; selected: Asset[]; groups: Group[] | null;
+  scopeAssets: Asset[]; gallery: Gallery | null; matchCount: number;
+}) {
   const s = useStore();
   const byId = useMemo(() => new Map(s.assets.map((a) => [a.id, a])), [s.assets]);
   const searching = s.query.trim() !== "" || s.kinds.length > 0 || activeFilterCount(s.filters) > 0;
@@ -183,10 +187,10 @@ export function CollectionsView({ items, selected, groups, scopeAssets, smart }:
               <p className="leading-relaxed">{t("collectionsView.deleteConfirm.body", { count: all.length })}</p>
             </Modal>
           )}
-          {all.length > 0 && <BrowseBar count={items.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
+          {all.length > 0 && <BrowseBar count={matchCount} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />}
           <div className="min-h-0 flex-1">
-            {items.length > 0 ? (
-              <AssetBrowser assets={items} selected={selected} groups={groups} />
+            {matchCount > 0 ? (
+              <AssetBrowser assets={items} selected={selected} groups={groups} gallery={gallery} />
             ) : all.length > 0 ? (
               <Hint title={t("collectionsView.noMatch.title")} body={t("collectionsView.noMatch.body")}>
                 <Button onClick={s.clearFilters}>{t("collectionsView.noMatch.clear")}</Button>

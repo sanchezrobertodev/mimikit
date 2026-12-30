@@ -2,9 +2,11 @@ import clsx from "clsx";
 import {
   ChartNoAxesColumn,
   ChevronRight,
+  ChevronsDownUp,
+  ChevronsUpDown,
   CircleArrowUp,
   Copy,
-  Folder,
+  Crosshair,
   FolderOpen,
   FolderKanban,
   FolderSearch,
@@ -18,10 +20,13 @@ import {
   Monitor,
   Moon,
   Palette,
+  Pin,
+  PinOff,
   PanelLeftClose,
   PanelLeftOpen,
   Plus,
   RefreshCw,
+  Search,
   Square,
   TriangleAlert,
   Settings,
@@ -37,7 +42,11 @@ import { TaggingProgress } from "./SuggestTags";
 import { UpdateNotice } from "./AppUpdate";
 import { useEffect, useMemo, useState, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
-import { treeFor, type FolderNode } from "../lib/folders";
+import { folderKey, pathTo, treeFor, type FolderNode } from "../lib/folders";
+import { folderColors, orderedPins } from "../lib/folderState";
+import { AppearanceDialog, folderBackground, folderIcon } from "./FolderAppearance";
+import { FolderViewport, SidebarGrip } from "./FolderViewport";
+import { folderRows } from "../lib/folderViewport";
 import { baseName } from "../lib/format";
 import { bytes, kindLabel, num } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -183,7 +192,8 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   }, []);
 
   return (
-    <aside aria-label={t("sidebar.library")} className={clsx("flex min-h-0 flex-col border-r border-line", rail ? "px-2" : "px-2.5")}>
+    <aside aria-label={t("sidebar.library")} className={clsx("relative flex min-h-0 min-w-0 flex-col border-r border-line", rail ? "px-2" : "px-2.5")}>
+      {!rail && <SidebarGrip />}
       <div className={clsx("flex h-[60px] flex-none items-center gap-2.5", rail ? "justify-center" : "pr-0.5 pl-2")}>
         {!rail && (
           <>
@@ -246,12 +256,6 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
               {!s.collections.length && <p className="px-3 py-1 text-xs text-faint">{t("sidebar.noCollections")}</p>}
             </div>
 
-            <div className="flex items-center justify-between px-3 pt-[22px] pb-1.5">
-              <Label>{t("sidebar.folders")}</Label>
-              <IconButton label={t("sidebar.importFolder")} className="size-6" onClick={() => void s.importFolder()}>
-                <Plus className="size-4" />
-              </IconButton>
-            </div>
             <FolderTree />
             <MissingFiles />
             <Packs />
@@ -323,14 +327,28 @@ function FolderTree() {
     setMenu(null);
     menu?.trigger.focus({ preventScroll: true });
   };
-  const tree = treeFor(s.assets, s.roots);
-  const rows: { node: FolderNode; depth: number }[] = [];
-  const walk = (n: FolderNode, depth: number) => {
-    rows.push({ node: n, depth });
-    if (s.expanded.has(n.key)) n.children.forEach((c) => walk(c, depth + 1));
+  const tree = treeFor(s.assets, s.roots, s.folderState);
+  const [customize, setCustomize] = useState<FolderNode | null>(null);
+  const saved = useMemo(() => new Map(s.folderState?.folders
+    .filter((f) => f.status === "online" || f.status === "offline")
+    .map((f) => [folderKey(f.rootId, f.path), f])), [s.folderState]);
+  const pins = useMemo(() => orderedPins(s.folderState), [s.folderState]);
+  const background = saved.size ? folderBackground() : "";
+  const current = menu && saved.get(menu.node.key);
+  const [search, setSearch] = useState("");
+  const [request, requestFocus] = useState<{ key: string } | null>(null);
+  const rows = useMemo(() => folderRows(tree, s.expanded, search), [tree, s.expanded, search]);
+  const currentNode = s.folder && pathTo(tree, s.folder).at(-1);
+  const expand = (all: boolean) => {
+    setSearch("");
+    const keys = all ? folderRows(tree, "all", "").filter((r) => r.node.children.length).map((r) => r.node.key) : [];
+    useStore.setState({ expanded: new Set(keys) });
   };
-  // Roots with nothing indexed yet still get a row (e.g. while their first scan runs).
-  tree.forEach((node) => walk(node, 0));
+  const reveal = (node: FolderNode) => {
+    setSearch("");
+    s.go("library", { folder: { rootId: node.rootId, path: node.path } });
+    requestFocus({ key: node.key });
+  };
   // A relink whose new folder lacks some of the files, waiting for the user to confirm.
   const [relink, setRelink] = useState<{ id: number; name: string; path: string; found: number; checked: number } | null>(null);
   // A library folder whose X was clicked, waiting for the user to confirm.
@@ -349,43 +367,61 @@ function FolderTree() {
     }
   };
 
-  const items = rows.map(({ node: n, depth }) => {
-    const isRoot = depth === 0;
-    const open = s.expanded.has(n.key);
+  const folderPresentation = (n: FolderNode, isRoot = !n.path) => {
     const active = s.view === "library" && s.folder?.rootId === n.rootId && s.folder.path === n.path;
     const scanning = isRoot ? s.scanning[n.rootId] : undefined;
     const missing = isRoot && s.missing[n.rootId];
     const status = scanning !== undefined ? "pending" : s.checks[n.rootId]?.status;
     const label = status && t(`sidebar.availability.${status}`);
-    const Icon = active ? FolderOpen : Folder;
+    const appearance = saved.get(n.key);
+    const { backgroundColor, iconColor } = folderColors(appearance, background);
+    const Icon = folderIcon(appearance?.icon, active);
+    const icon = status === "incomplete" && isRoot ? (
+      <TriangleAlert role="img" aria-label={label} className="size-3.5 flex-none text-warn-fg" />
+    ) : missing ? (
+      <FolderX role="img" aria-label={t("sidebar.folder.unreachable")} className="size-3.5 flex-none text-warn-fg" />
+    ) : (
+      <Icon style={{ color: iconColor }} aria-label={isRoot ? label : undefined} aria-hidden={!isRoot} className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
+    );
+    return { active, scanning, missing, label, appearance, backgroundColor, icon };
+  };
+
+  const folderRow = (n: FolderNode, depth: number, shortcut = false) => {
+    const isRoot = !shortcut && depth === 0;
+    const open = !!search.trim() || s.expanded.has(n.key);
+    const { active, scanning, missing, label, appearance, backgroundColor, icon } = folderPresentation(n, isRoot);
     const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
     return (
-      <div key={n.key} role="listitem" className="group relative flex items-center"
+      <div key={n.key} role="listitem" className={clsx("group relative flex items-center rounded-lg",
+        active ? "bg-active font-medium text-fg" : "hover:bg-hover")}
+        style={{ backgroundColor }}
         onContextMenu={(e) => {
           e.preventDefault();
           const trigger = e.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
           setMenu({ node: n, trigger, x: e.clientX, y: e.clientY });
         }}>
-        <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 14 }}>
+        {active && <span aria-hidden className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-accent" />}
+        {!shortcut && <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 12 }}>
           {n.children.length > 0 && (
             <button
               type="button"
               aria-label={t("sidebar.folder.subfolders", { name: n.name })}
               aria-expanded={open}
-              onClick={() => s.toggleExpanded(n.key)}
+              onClick={() => search.trim() ? reveal(n) : s.toggleExpanded(n.key)}
               className="flex size-6 items-center justify-center rounded text-muted -outline-offset-2 hover:bg-active hover:text-fg"
             >
               <ChevronRight aria-hidden className={clsx("size-3.5 transition-transform duration-150", open && "rotate-90")} />
             </button>
           )}
-        </span>
+        </span>}
         <button
           type="button"
-          title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n")) : n.path}
+          id={shortcut ? undefined : "folder-" + n.key}
+          title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n")) : shortcut ? [s.roots.find((r) => r.id === n.rootId)?.path, n.path].filter(Boolean).join("/") : n.path}
           onClick={() => s.go("library", { folder: { rootId: n.rootId, path: n.path } })}
-          onDoubleClick={() => n.children.length && s.toggleExpanded(n.key)}
+          onDoubleClick={() => !shortcut && n.children.length && (search.trim() ? reveal(n) : s.toggleExpanded(n.key))}
           aria-haspopup="menu"
-          aria-expanded={menu?.node.key === n.key}
+          aria-expanded={menu?.node.key === n.key && !!menu.trigger.id !== shortcut}
           onKeyDown={(e) => {
             if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
             e.preventDefault();
@@ -395,24 +431,24 @@ function FolderTree() {
           }}
           aria-current={active ? "page" : undefined}
           className={clsx(
-            "flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-lg pr-3 pl-1 text-left -outline-offset-2",
-            active ? "bg-active font-medium text-fg" : isRoot ? "text-fg hover:bg-hover" : "text-fg-2 hover:bg-hover",
+            "flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left -outline-offset-2",
+            shortcut ? "pl-3" : "pr-3 pl-1",
+            active || isRoot ? "text-fg" : "text-fg-2",
             isRoot && !active && "font-medium",
           )}
         >
-          {status === "incomplete" && isRoot ? (
-            <TriangleAlert role="img" aria-label={label} className="size-3.5 flex-none text-warn-fg" />
-          ) : missing ? (
-            <FolderX role="img" aria-label={t("sidebar.folder.unreachable")} className="size-3.5 flex-none text-warn-fg" />
-          ) : (
-            <Icon aria-label={isRoot ? label : undefined} aria-hidden={!isRoot} className={clsx("size-3.5 flex-none", active ? "text-accent" : "text-muted")} />
-          )}
+          {icon}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
-          <span className={clsx("flex items-center gap-1 font-mono text-[11px] text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
+          {!shortcut && <span className={clsx("flex items-center gap-1 font-mono text-[11px]", backgroundColor ? "text-fg-2" : "text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
             {scanning !== undefined && <LoaderCircle role="img" aria-label={t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
             {num(scanning || n.count)}
-          </span>
+          </span>}
         </button>
+        {shortcut && appearance && (
+          <IconButton label={t("folderUI.unpin") + " · " + n.name} className="mr-1 size-6" onClick={() => void s.editFolder(n, { type: "unpin", id: appearance.id }).catch(s.setError)}>
+            <PinOff className="size-3.5" />
+          </IconButton>
+        )}
         {isRoot && (
           // Faded, not display:none, so a confirm dialog can hand focus back to its button after Cancel.
           <div className="absolute top-0 right-1 flex h-full items-center gap-0.5 opacity-0 group-focus-within:opacity-100 group-hover:opacity-100">
@@ -437,16 +473,86 @@ function FolderTree() {
         )}
       </div>
     );
-  });
+  };
 
   return (
     <>
-      <div role="list" aria-label={t("sidebar.folders")} className="flex flex-col gap-px">
-        {items}
+      {pins.length > 0 && <>
+        <div className="flex items-center gap-2 px-3 pt-5 pb-1.5 text-muted">
+          <Pin className="size-3" aria-hidden /><Label>{t("folderUI.pinned")}</Label>
+          <span className="ml-auto font-mono text-[11px]">{num(pins.length)}</span>
+        </div>
+        <div role="list" aria-label={t("folderUI.pinned")} className="flex max-h-40 flex-col gap-px overflow-y-auto">
+          {pins.map((pin) => {
+            const node = pathTo(tree, pin).at(-1);
+            if (node && node.path === pin.path && pin.status === "online") return folderRow(node, 0, true);
+            const name = baseName(pin.path || s.roots.find((r) => r.id === pin.rootId)?.path || "");
+            return <div role="listitem" key={pin.id} className="flex h-[30px] shrink-0 items-center gap-2 pr-1 pl-3 text-muted" title={t("folderUI.unavailableHint")}>
+              <FolderX aria-label={t("folderUI.unavailable")} className="size-3.5 shrink-0" />
+              <bdi className="min-w-0 flex-1 truncate">{name}</bdi>
+              <IconButton label={t("folderUI.unpin") + " · " + name} className="size-6"
+                onClick={() => void s.editFolder(pin, { type: "unpin", id: pin.id }).catch(s.setError)}>
+                <PinOff className="size-3.5" />
+              </IconButton>
+            </div>;
+          })}
+        </div>
+      </>}
+      <div className="flex items-center gap-0.5 pt-5 pb-1.5 pr-1 pl-2">
+        <div className="min-w-0 flex-1 truncate"><Label>{t("sidebar.folders")}</Label></div>
+        {!!tree.length && <>
+          <IconButton label={t("folderUI.reveal")} className="size-6!"
+            disabled={!currentNode || currentNode.path !== s.folder?.path}
+            onClick={() => currentNode && reveal(currentNode)}><Crosshair className="size-3.5" /></IconButton>
+          <IconButton label={t("folderUI.expandAll")} className="size-6!" onClick={() => expand(true)}>
+            <ChevronsUpDown className="size-3.5" />
+          </IconButton>
+          <IconButton label={t("folderUI.collapseAll")} className="size-6!" onClick={() => expand(false)}>
+            <ChevronsDownUp className="size-3.5" />
+          </IconButton>
+        </>}
+        <IconButton label={t("sidebar.importFolder")} className="size-6!" onClick={() => void s.importFolder()}>
+          <Plus className="size-4" />
+        </IconButton>
       </div>
+      {!!tree.length && <>
+        <label className="focus-ring-within mb-1.5 flex h-7 items-center gap-1.5 rounded-lg border border-line bg-field px-2 text-xs text-muted">
+          <Search className="size-3.5 shrink-0" aria-hidden />
+          <input type="search" aria-label={t("folderUI.search")} placeholder={t("folderUI.search")}
+            value={search} className="min-w-0 flex-1 text-fg outline-none placeholder:text-muted"
+            onChange={(event) => setSearch(event.currentTarget.value)}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") { event.stopPropagation(); setSearch(""); }
+              if (event.key === "Enter" && rows.length) {
+                event.preventDefault();
+                const match = rows.find(({ node }) => node.name.toLocaleLowerCase().includes(search.trim().toLocaleLowerCase()));
+                if (match) reveal(match.node);
+              }
+            }} />
+        </label>
+        {!rows.length && <p role="status" className="px-2 py-1 text-xs text-muted">{t("folderUI.noFolders")}</p>}
+        <FolderViewport rows={rows} renderRow={folderRow} presentation={folderPresentation} request={request} search={search} />
+      </>}
+      {customize && <AppearanceDialog node={customize} initial={saved.get(customize.key)} close={() => setCustomize(null)} />}
       {menu && (
         <ContextMenu at={menu} label={menu.node.name} close={closeMenu}>
           <bdi className="max-w-64 truncate px-2.5 py-1 text-xs text-muted">{menu.node.name}</bdi>
+          <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
+            onClick={() => {
+              closeMenu();
+              void s.editFolder(menu.node, current?.pinned ? { type: "unpin", id: current.id } : { type: "pin" }).catch(s.setError);
+            }}>
+            {current?.pinned ? <PinOff className="size-4" aria-hidden /> : <Pin className="size-4" aria-hidden />}
+            {t(current?.pinned ? "folderUI.unpin" : "folderUI.pin")}
+          </Button>
+          <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
+            onClick={() => { closeMenu(); setCustomize(menu.node); }}>
+            <Palette aria-hidden className="size-4" />{t("folderUI.customize")}
+          </Button>
+          <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
+            onClick={() => { closeMenu(); reveal(menu.node); }}>
+            <Crosshair aria-hidden className="size-4" />{t("folderUI.locate")}
+          </Button>
           <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
             onClick={() => {
               closeMenu();

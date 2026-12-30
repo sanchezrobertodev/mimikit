@@ -1,6 +1,6 @@
 import clsx from "clsx";
 import { ArrowLeft, ArrowRight, ArrowUp, ChevronRight, File, FileArchive, Folder, ImageOff, LoaderCircle } from "lucide-react";
-import { useEffect, useLayoutEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api, type ArchiveEntry, type ArchiveFolder } from "../api";
 import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -9,10 +9,14 @@ import type { ArchiveLocation } from "../types";
 import { Button, IconButton, Modal } from "./ui";
 import { ArchiveExtraction } from "./ArchiveExtraction";
 
+const ArchiveDocument = lazy(() => import("./documents/ArchiveDocument"));
+
 type Position = { location: ArchiveLocation; row: number; scroll: number };
 type History = { past: Position[]; next: Position[] };
 const close = () => useStore.setState({ archive: null });
 const changed = () => {
+  // Invalidated revisions must not enter the library's Forward history.
+  useStore.setState((s) => ({ archive: s.archive && { ...s.archive, revision: null } }));
   close();
   useStore.getState().showToast(t("palette.browse.changed"));
 };
@@ -52,14 +56,15 @@ function Picture({ session, item, large = false }: { session: string; item: Arch
     return () => { observer.disconnect(); stop(); };
   }, [session, ordinal, item.preview, large]);
 
+  if (item.preview === "document") return <span className="flex h-full items-center justify-center bg-sunken text-muted"><File className="size-8" /></span>;
   const reason = item.preview === "image" ? problem : item.preview === "large" ? "large" : "unsupported";
   return (
     <span ref={box} className={clsx("flex h-full w-full items-center justify-center overflow-hidden text-muted",
       item.preview === "image" && !reason ? "checker" : "bg-sunken")}>
       {ordinal === null ? <Folder aria-hidden className="size-10 fill-accent/15 text-accent" /> : reason ? (
-        <span className="flex flex-col items-center gap-2 px-2 text-center text-xs" title={t(`palette.browse.${reason}`)}>
+        <span className="flex flex-col items-center gap-2 px-2 text-center text-xs" title={t(`viewers.archive.${reason}`)}>
           {reason === "unsupported" ? <File className="size-8" /> : <ImageOff className="size-7" />}
-          {large && t(`palette.browse.${reason}`)}
+          {large && t(`viewers.archive.${reason}`)}
         </span>
       ) : url ? <img src={url} alt="" draggable={false} className="size-full object-contain" onError={() => setProblem("invalid")} />
         : <LoaderCircle aria-hidden className="size-4 motion-safe:animate-spin" />}
@@ -274,7 +279,16 @@ export function ArchiveBrowser({ initial }: { initial: ArchiveLocation }) {
           </div>
           {item && <aside className="flex min-h-0 flex-[0_0_42%] flex-col gap-3 border-t border-line bg-panel p-4 min-[680px]:border-t-0 min-[680px]:border-l">
             <div className="min-h-0 flex-1 overflow-hidden rounded-xl border border-line">
-              <Picture key={item.ordinal ?? `dir-${item.name}`} session={session.current} item={item} large />
+              {page && item.preview === "document" && item.ordinal !== null ? (
+                <Suspense fallback={<p role="status">{t("viewers.text.reading")}</p>}>
+                  <ArchiveDocument key={item.ordinal} session={session.current} ordinal={item.ordinal} revision={page.revision}
+                    size={item.size} onChanged={changed} visit={(folder, focus) => {
+                      const cur = here();
+                      visit({ row: 0, scroll: 0, location: { ...cur.location, folder, focus, offset: 0 } },
+                        { past: [...history.past.slice(-63), cur], next: [] });
+                    }} />
+                </Suspense>
+              ) : <Picture key={item.ordinal ?? `dir-${item.name}`} session={session.current} item={item} large />}
             </div>
             <div>
               <bdi className="block truncate font-semibold" title={item.name}>{item.name}</bdi>

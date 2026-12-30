@@ -12,7 +12,9 @@ import { useStore } from "../store";
 import { KINDS, type Asset } from "../types";
 import { AnalysisNote, LooksNote } from "./Analysis";
 import { FilterButton } from "./FilterPanel";
-import { Beta, Button, focusAssets, IconButton, KindDot, KindName, Kbd, Segmented, T } from "./ui";
+import { NavigationControls } from "./NavigationControls";
+import { Beta, Button, focusAssets, IconButton, KindDot, KindName, Kbd, T } from "./ui";
+import { GROUPS, LAYOUTS, readGroupBy, readLayout } from "../lib/browsing";
 
 const titles = {
   home: t("header.titles.home"),
@@ -25,12 +27,13 @@ const titles = {
   ai: t("header.titles.ai"),
 };
 
-export function Header() {
+export function Header({ order }: { order: Asset[] }) {
   const { view, query, folder, roots, setPalette, importFolder, fullscreen, setFullscreen } = useStore();
   return (
-    <div className="flex h-[60px] flex-none items-center gap-3.5 border-b border-line-soft px-7">
+    <div className="flex h-[60px] flex-none items-center gap-2 border-b border-line-soft pr-7 pl-4">
+      <NavigationControls order={order} />
       {(view === "library" || view === "favorites") && folder ? (
-        <div className="flex min-w-0 flex-none items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           {view === "favorites" ? (
             <T k="header.favoritesIn" tags={[<h1 className="text-[17px] font-semibold tracking-[-.01em]" />, <span className="text-muted" />, <Breadcrumbs />]} />
           ) : (
@@ -257,6 +260,7 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
   // `looks:` words in the search or the open smart collection's: what they cover, or why they match nothing.
   const rule = s.view === "collections" ? s.collections.find((c) => c.id === s.colSel)?.rule : null;
   const looks = parseQuery(s.query).looks.length > 0 || (!!rule && parseQuery(rule.query).looks.length > 0);
+  const ranked = looks || !!s.similar || !!s.meaningQuery || (!!s.shown && !s.shown.packId);
 
   // Screen readers hear the count when the search, chips or filters change, not on every batch a scan adds. During a
   // scan the count is still moving, so they wait for its "Scan finished" message instead.
@@ -275,14 +279,28 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
       {(s.similar || s.filters.color || parseQuery(s.query).colors.length > 0) && <AnalysisNote className="px-7 pt-2 text-xs" />}
       {s.meaningQuery ? <AnalysisNote ns="meaning" className="px-7 pt-2 text-xs" /> : looks && <LooksNote className="px-7 pt-2 text-xs" />}
       <div className="flex flex-none flex-wrap items-center gap-2 px-7 pt-2.5 pb-3 whitespace-nowrap">
-        <span className="mr-auto text-muted">{s.grouped && folders > 1 ? t("header.assetsInFolders", { assets: countText, count: folders }) : countText}</span>
+        <span className="mr-auto text-muted">{s.groupBy === "folder" && folders > 1 ? t("header.assetsInFolders", { assets: countText, count: folders }) : countText}</span>
         <span role="status" className="sr-only">
           {said}
         </span>
         <label className="flex items-center gap-1.5 text-muted">
+          {t("browsing.groupBy")}
+          <select
+            value={ranked ? "none" : s.groupBy}
+            disabled={ranked}
+            title={ranked ? t("browsing.ranked") : undefined}
+            onChange={(e) => s.setGroupBy(readGroupBy(e.target.value))}
+            className="h-[30px] max-w-36 rounded-lg border border-line-strong bg-field px-1.5 text-fg disabled:opacity-60"
+          >
+            {GROUPS.map((key) => <option key={key} value={key}>{t(`browsing.${key}`)}</option>)}
+          </select>
+        </label>
+        <label className="flex items-center gap-1.5 text-muted">
           {t("header.sort.label")}
           <select
             value={s.sort.key}
+            disabled={ranked}
+            title={ranked ? t("browsing.ranked") : undefined}
             onChange={(e) => s.setSort(e.target.value as SortKey)}
             className="h-[30px] rounded-lg border border-line-strong bg-field px-1.5 text-fg"
           >
@@ -295,30 +313,25 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
         </label>
         <IconButton
           label={s.sort.desc ? t("header.sort.descending") : t("header.sort.ascending")}
+          disabled={ranked}
           className="size-[30px] border border-line-strong"
           onClick={() => s.setSort(s.sort.key)}
         >
           <span aria-hidden className="font-mono text-xs">{s.sort.desc ? "↓" : "↑"}</span>
         </IconButton>
-        <Segmented
-          label={t("header.grouping")}
-          value={s.grouped ? "folder" : "none"}
-          onChange={(v) => s.setGrouped(v === "folder")}
-          options={[
-            { value: "folder", label: t("header.byFolder") },
-            { value: "none", label: t("header.allTogether") },
-          ]}
-        />
-        <Segmented
-          label={t("header.layout")}
-          value={s.layout}
-          onChange={s.setLayout}
-          options={[
-            { value: "grid", label: t("header.grid") },
-            { value: "list", label: t("header.list") },
-          ]}
-        />
-        {s.layout === "grid" && (
+        <label className="flex items-center gap-1.5 text-muted">
+          {t("header.layout")}
+          <select value={ranked && (s.layout === "gallery" || s.layout === "columns") ? "grid" : s.layout} onChange={(e) => {
+            s.setLayout(readLayout(e.target.value));
+            if (e.target.value === "filmstrip") requestAnimationFrame(focusAssets);
+          }}
+            className="h-[30px] max-w-36 rounded-lg border border-line-strong bg-field px-1.5 text-fg">
+            {LAYOUTS.map((key) => <option key={key} value={key} disabled={ranked && (key === "gallery" || key === "columns")}>
+              {key === "grid" || key === "list" ? t(`header.${key}`) : t(`browsing.${key}`)}
+            </option>)}
+          </select>
+        </label>
+        {(["grid", "gallery", "masonry", "contact"].includes(s.layout)) && (
           <input
             type="range"
             aria-label={t("header.thumbSize")}
@@ -411,13 +424,13 @@ function SaveSmart() {
 /** "game-assets / characters / hero": each name opens that folder, each caret lists the folders inside it. */
 function Breadcrumbs() {
   const s = useStore();
-  const chain = pathTo(treeFor(s.assets, s.roots), s.folder!);
+  const chain = pathTo(treeFor(s.assets, s.roots, s.folderState), s.folder!);
   const [menu, setMenu] = useState<string | null>(null);
   const close = useCallback(() => setMenu(null), []);
   useEffect(close, [s.folder, close]);
 
   return (
-    <nav aria-label={t("header.folderPath")} className="flex min-w-0 flex-none items-center gap-0.5 text-[17px] tracking-[-.01em]">
+    <nav aria-label={t("header.folderPath")} className="flex min-w-0 items-center gap-0.5 text-[17px] tracking-[-.01em]">
       {chain.map((n, i) => {
         const last = i === chain.length - 1;
         return (
@@ -427,7 +440,7 @@ function Breadcrumbs() {
                 /
               </span>
             )}
-            <div className="relative flex items-center">
+            <div className="relative flex min-w-0 items-center">
               <button
                 type="button"
                 aria-current={last ? "location" : undefined}

@@ -79,6 +79,14 @@ for (const by of [sort, { ...sort, desc: false }, null]) {
   result.pop();
   assert.deepEqual(cache.read(assets, scope, by), visibleAssets(assets, scope, by));
 }
+// Saved folder views rehydrate sort settings as new objects. Reuse the
+// matching positions, even after visiting a view with a different order.
+const savedViews = new ViewCache(8192);
+for (const desc of [true, false, true]) {
+  const restored = { ...sort, desc };
+  assert.deepEqual(savedViews.read(assets, scope, restored), visibleAssets(assets, scope, restored));
+}
+assert.equal(savedViews.size, 2);
 for (let i = 0; i < 40; i++) {
   const r = { ...scope, query: String(i) };
   assert.deepEqual(cache.read(assets, r, sort), visibleAssets(assets, r, sort));

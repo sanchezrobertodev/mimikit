@@ -50,6 +50,21 @@ if (process.platform === "win32") {
 }
 const originalZip = readFileSync(archive);
 
+// A 1×1 Aseprite with one visible layer, a raw RGBA cel and a second blank
+// frame. This exercises the real layer inspector and its playback controls.
+{
+  const word = (n) => [n & 255, n >> 8];
+  const dword = (n) => [...word(n), 0, 0];
+  const layer = [...dword(25), ...word(0x2004), ...word(1), ...Array(10).fill(0), 255, 0, 0, 0, ...word(1), 76];
+  const cel = [...dword(30), ...word(0x2005), ...Array(6).fill(0), 255, ...Array(9).fill(0),
+    ...word(1), ...word(1), 0, 128, 64, 255];
+  const frame = (...chunks) => [...dword(16 + chunks.flat().length), ...word(0xf1fa), ...word(chunks.length),
+    ...word(100), 0, 0, ...dword(chunks.length), ...chunks.flat()];
+  const frames = [...frame(layer, cel), ...frame()];
+  writeFileSync(join(source, "Layers.aseprite"), Buffer.from([...dword(128 + frames.length), ...word(0xa5e0),
+    ...word(2), ...word(1), ...word(1), ...word(32), ...dword(1), ...Array(110).fill(0), ...frames]));
+}
+
 // Runs in the platform webview. Exercise the rendered grid as well as the
 // native commands so a broken snapshot decoder cannot give a passing result.
 async function check({ identifier, source, projects, moved, dir, credits, previous, testPath }) {
@@ -232,10 +247,37 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 6, "fixture rescan incomplete");
+  ensure((await completed).count === 7, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
+
+  // Only the inspector should handle Tab while it overlays the full view.
+  const layerCard = document.querySelector('[data-assets] [role="option"][aria-label^="Layers.aseprite"]');
+  layerCard.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  const inspect = () => [...document.querySelectorAll('[role="dialog"] button')]
+    .find((b) => b.textContent.trim() === "Inspect layers");
+  while (!inspect()) await wait();
+  const trigger = inspect();
+  trigger.focus();
+  trigger.click();
+  const toggle = () => document.querySelector('[role="dialog"][aria-labelledby] input[type="checkbox"]:enabled');
+  while (!toggle()) await wait();
+  const inspector = toggle().closest('[role="dialog"]');
+  const close = inspector.querySelector("button");
+  close.focus();
+  ensure(key("Tab") && document.activeElement === close, "fullscreen intercepted Tab inside Layers");
+  // A synthetic key cannot perform the browser's default Tab movement.
+  inspector.querySelector('input[type="range"]').focus();
+  ensure(key("Tab", true), "fullscreen intercepted Shift+Tab inside Layers");
+  toggle().focus();
+  key("Tab");
+  ensure(document.activeElement === close, "Tab escaped Layers");
+  key("Escape");
+  while (inspector.isConnected) await wait();
+  ensure(document.activeElement === trigger, "Layers lost fullscreen focus");
+  key("Escape");
+  while (document.querySelector('[role="dialog"]')) await wait();
 
   // Follow an indexed result into the unopened ZIP, then leave the import pending for restore.
   let hit;

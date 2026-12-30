@@ -6,11 +6,13 @@ use std::path::Path;
 
 use image::RgbaImage;
 
+pub(crate) mod workbench;
+
 /// Largest preview read; Blender saves 128×128.
 const MAX_SIDE: u32 = 1024;
 const NO_PREVIEW: &str = "This .blend file has no saved preview.";
 
-pub fn preview(path: &Path) -> Result<RgbaImage, String> {
+fn source(path: &Path) -> Result<impl Read, String> {
     let mut f = BufReader::new(std::fs::File::open(path).map_err(|e| e.to_string())?);
     let head = f.fill_buf().map_err(|e| e.to_string())?;
     let src: Box<dyn Read> = if head.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
@@ -22,7 +24,12 @@ pub fn preview(path: &Path) -> Result<RgbaImage, String> {
     } else {
         Box::new(f)
     };
-    read_preview(src).map_err(|e| match e.kind() {
+    // Bound even malformed or compressed files that repeat REND indefinitely.
+    Ok(src.take(8 * 1024 * 1024))
+}
+
+pub fn preview(path: &Path) -> Result<RgbaImage, String> {
+    read_preview(source(path)?).map_err(|e| match e.kind() {
         io::ErrorKind::NotFound | io::ErrorKind::UnexpectedEof => NO_PREVIEW.into(),
         _ => e.to_string(),
     })
@@ -32,7 +39,7 @@ fn bad(why: &str) -> io::Error {
     io::Error::new(io::ErrorKind::InvalidData, why)
 }
 
-fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
+fn header(mut r: impl Read) -> io::Result<(bool, usize, u16)> {
     let mut h = [0u8; 12];
     r.read_exact(&mut h)?;
     if &h[..7] != b"BLENDER" {
@@ -40,7 +47,7 @@ fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
     }
     // Blender 5.0+ writes "BLENDER17-01v0500": the header's length, then 32-byte block headers with 64-bit lengths.
     // Before, "BLENDER-v402": 8-byte ('-') or 4-byte ('_') pointers, so 24- or 20-byte block headers.
-    let (little, bhead) = if h[7].is_ascii_digit() && h[8].is_ascii_digit() {
+    let (little, bhead, digits) = if h[7].is_ascii_digit() && h[8].is_ascii_digit() {
         let len = usize::from(h[7] - b'0') * 10 + usize::from(h[8] - b'0');
         let mut rest = vec![
             0;
@@ -49,10 +56,19 @@ fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
                 .ok_or_else(|| bad("Bad .blend header"))?
         ];
         r.read_exact(&mut rest)?;
-        (rest[0] == b'v', 32)
+        (rest[0] == b'v', 32, rest[1..].to_vec())
     } else {
-        (h[8] == b'v', if h[7] == b'-' { 24 } else { 20 })
+        (h[8] == b'v', if h[7] == b'-' { 24 } else { 20 }, h[9..].to_vec())
     };
+    let version = std::str::from_utf8(&digits)
+        .ok()
+        .and_then(|s| s.parse().ok())
+        .ok_or_else(|| bad("Bad .blend version"))?;
+    Ok((little, bhead, version))
+}
+
+fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
+    let (little, bhead, _) = header(&mut r)?;
     let int = |b: &[u8]| {
         let b = b.try_into().unwrap();
         if little {
@@ -101,6 +117,82 @@ fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
     }
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct Info {
+    version: String,
+    related: Vec<crate::Asset>,
+    workbench: Option<workbench::Status>,
+}
+
+fn related(conn: &rusqlite::Connection, id: i64, stem: &str) -> rusqlite::Result<Vec<crate::Asset>> {
+    // A folder is not proof of pack membership. Limit each category independently
+    // so a texture-heavy pack cannot crowd out its exports or documentation.
+    let mut stmt = conn.prepare(
+        "WITH peers AS (
+           SELECT DISTINCT member.asset_id AS id FROM pack_assets source
+           JOIN pack_assets member USING(pack_id)
+           WHERE source.asset_id=?1 AND member.asset_id<>?1
+         ), ranked AS (
+           SELECT a.id, a.rel_path, ROW_NUMBER() OVER (
+             PARTITION BY CASE WHEN a.ext='glb' THEN 'export' WHEN a.ext IN ('mat','mtl') THEN 'material'
+                 WHEN a.ext IN ('blend','psd','fbx','obj') THEN 'source' ELSE a.kind END
+             ORDER BY lower(substr(a.name,1,length(?2)))=lower(?2) DESC, a.rel_path, a.id
+           ) AS position
+           FROM peers JOIN available_assets a USING(id)
+           WHERE a.ext IN ('glb','blend','obj','fbx','mat','mtl','psd','txt','md','markdown') OR a.kind='image'
+         ) SELECT id FROM ranked WHERE position<=6 ORDER BY position,rel_path",
+    )?;
+    let ids = stmt
+        .query_map(rusqlite::params![id, stem], |r| r.get(0))?
+        .collect::<rusqlite::Result<Vec<i64>>>()?;
+    let mut items = crate::db::assets(conn, Some(&ids))?;
+    items.sort_by_key(|a| ids.iter().position(|id| *id == a.id));
+    Ok(items)
+}
+
+#[tauri::command(async)]
+pub(crate) fn blend_info(state: tauri::State<'_, crate::AppState>, id: i64) -> Result<Info, String> {
+    let a = crate::asset(&state, id)?;
+    if a.ext != "blend" {
+        return Err("type".into());
+    }
+    crate::document::check(&state, &a)?;
+    let (_, _, version) = header(source(Path::new(&a.path))?).map_err(crate::err)?;
+    let stem = a.name.rsplit_once('.').map_or(a.name.as_str(), |(s, _)| s);
+    let related = crate::with_db(&state, |c| related(c, id, stem))?;
+    Ok(Info {
+        version: format!("{}.{}", version / 100, version % 100),
+        related,
+        workbench: workbench::status(&state, &a),
+    })
+}
+
+#[tauri::command(async)]
+pub(crate) fn blend_companion(
+    state: tauri::State<'_, crate::AppState>,
+    id: i64,
+    other: i64,
+) -> Result<crate::Asset, String> {
+    let a = crate::asset(&state, id)?;
+    if a.ext != "blend" {
+        return Err("type".into());
+    }
+    crate::document::check(&state, &a)?;
+    let target = crate::with_db(&state, |conn| {
+        conn.query_row(
+            "SELECT 1 FROM pack_assets a JOIN pack_assets b USING(pack_id)
+            WHERE a.asset_id=?1 AND b.asset_id=?2 AND a.asset_id<>b.asset_id LIMIT 1",
+            rusqlite::params![id, other],
+            |_| Ok(()),
+        )?;
+        crate::db::assets(conn, Some(&[other]))?
+            .pop()
+            .ok_or(rusqlite::Error::QueryReturnedNoRows)
+    })?;
+    crate::document::check(&state, &target)?;
+    Ok(target)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -140,6 +232,28 @@ mod tests {
         f.extend(block(large, b"GLOB", &[0; 16]));
         f.extend(block(large, b"ENDB", &[]));
         f
+    }
+
+    #[test]
+    fn header_survives_missing_preview_and_related_files_require_shared_pack() {
+        assert_eq!(header(&blend(false, false)[..]).unwrap().2, 402);
+        assert_eq!(header(&blend(true, false)[..]).unwrap().2, 502);
+        assert!(header(&b"BLENDER-vBAD"[..]).is_err());
+        let conn = crate::db::open_memory();
+        conn.execute_batch("
+            INSERT INTO roots(path) VALUES ('/r');
+            INSERT INTO assets(root_id,rel_path,name,ext,kind,size,mtime) VALUES
+              (1,'tile.blend','tile.blend','blend','model',1,0),
+              (1,'a/tile.glb','tile.glb','glb','model',1,0),
+              (1,'b/tile.glb','tile.glb','glb','model',1,0),
+              (1,'c/tile.glb','tile.glb','glb','model',1,0),
+              (1,'README.md','README.md','md','text',1,0);
+            INSERT INTO packs(title,creator,source_url,version,folder) VALUES ('Pack','','','',''), ('Other','','','','');
+            INSERT INTO pack_assets VALUES (1,1),(1,2),(1,3),(1,5),(2,4);
+        ").unwrap();
+        let mut ids: Vec<_> = related(&conn, 1, "tile").unwrap().iter().map(|a| a.id).collect();
+        ids.sort_unstable();
+        assert_eq!(ids, [2, 3, 5]);
     }
 
     fn check(path: &Path) {

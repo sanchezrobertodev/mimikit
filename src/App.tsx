@@ -15,6 +15,7 @@ import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
+import { useSavedView } from "./components/SavedViews";
 import { InsightsView } from "./components/InsightsView";
 import { TagsView } from "./components/TagsView";
 import { Palette } from "./components/Palette";
@@ -30,8 +31,14 @@ import { MissingDialog } from "./components/MissingFiles";
 import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
-import { activeFilterCount, groupByFolder, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
+import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
+import { displayOrder, orderReady } from "./lib/browsing";
+import { useAssetGroups } from "./components/useAssetGroups";
+import { useGallery } from "./components/useGallery";
+import { leaveFilmstrip } from "./components/InlinePreview";
 import { ViewCache } from "./lib/viewCache";
+import { extensionCountKey, extensionSource } from "./lib/extensionOptions";
+import { ExtensionSource } from "./components/ExtensionFilter";
 import { parentOf, pathTo, treeFor } from "./lib/folders";
 import { list } from "./lib/fmt";
 import { baseName, rootLabel } from "./lib/format";
@@ -57,7 +64,7 @@ function ownsKey(target: EventTarget | null, key: string) {
   if (!el || el === document.body || el.closest("[data-assets]")) return false;
   if (key === " " || key === "Enter")
     return el.matches("button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=radio], [role=option], [role^=menuitem]");
-  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details");
+  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details, button[data-folder-index]");
 }
 
 /** The letter of a letter key: the typed one on Latin layouts (Dvorak too), the key's place on others (Cyrillic, Greek). */
@@ -143,6 +150,8 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 
 export default function App() {
   const s = useStore();
+  // Keep the replay counter alive on pages without a filter toolbar, including Home.
+  useSavedView();
 
   useEffect(observeGrid, []);
   const visibleRoot = s.folder?.rootId ?? null;
@@ -211,36 +220,46 @@ export default function App() {
   const navigable = browse || s.view === "collections";
   const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
   const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups };
-  const views = useMemo(() => new ViewCache(), [s.language, s.roots, s.sort]);
+  const scope = useMemo(
+    () => ({ view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, collection, members,
+      notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups }),
+    [s.view, s.kinds, s.folder, s.subfolders, s.query, collection, members, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
+  );
+  // Sort values already participate in each cache key. A restored view
+  // creates a fresh sort object even when the order hasn't changed.
+  const views = useMemo(() => new ViewCache(), [s.language, s.roots]);
   const visible = useMemo(
-    () => showResults ? views.read(s.assets, scope, navigable ? s.sort : null) : [],
+    () => showResults ? views.read(s.assets, { ...scope, filters: s.filters }, navigable ? s.sort : null) : [],
+    [views, s.assets, scope, s.filters, showResults, navigable, s.sort],
+  );
+  // The panel counts all extensions in scope. Changing only the selection
+  // must update the grid without scanning the entire library again.
+  const countKey = useMemo(() => extensionCountKey(s.filters, visible), [s.filters, visible]);
+  const extensions = useMemo(
+    () => extensionSource(s.assets, { ...scope, filters: s.filters }, visible),
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [views, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
+    [views, s.assets, scope, countKey, showResults],
   );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
-    () => !showResults ? [] : !s.kinds.length ? visible : views.read(s.assets, { ...scope, kinds: [] }, null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [views, visible, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
+    () => !showResults ? [] : !scope.kinds.length ? visible : views.read(s.assets, { ...scope, filters: s.filters, kinds: [] }, null),
+    [views, visible, s.assets, scope, s.filters, showResults],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();
   }, [wantsColors]);
   // `looks:` words in the search, or in the open smart collection's, rank like search by meaning.
   const ranked = !!similar || !!meaning || parseQuery(s.query).looks.length > 0 || (s.view === "collections" && !!collection?.rule && parseQuery(collection.rule.query).looks.length > 0);
-  const groups = useMemo(
-    // "Find similar" and search by meaning results stay in one list, closest first.
-    () => ((browse || s.view === "collections") && s.grouped && !ranked ? groupByFolder(visible, s.roots, browse ? s.folder : null) : null),
-    [browse, s.view, s.grouped, ranked, visible, s.roots, s.folder],
-  );
+  const gallery = useGallery(visible, ranked, browse);
+  const displayed = gallery?.loose ?? visible;
+  const groups = useAssetGroups(displayed, ranked, browse);
   // In Duplicates, full screen steps through the copies of the open group.
   const copies = useMemo(() => {
     const g = s.view === "duplicates" ? s.dups?.find((d) => d.hash === s.dupSel) : null;
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
-  const order = useMemo(() => copies ?? (groups ? groups.flatMap((g) => g.items) : visible), [copies, groups, visible]);
-  useWorkspace(s, order);
+  const order = useMemo(() => copies ?? displayOrder(displayed, groups), [copies, groups, displayed]);
+  useWorkspace(s, order, orderReady(groups));
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
   const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];
@@ -249,7 +268,8 @@ export default function App() {
   }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const peekOn = s.peek && !!details && (navigable || s.full);
+  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery?.inline);
+  const peekOn = !inline && s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
   const lastView = useRef(s.view);
@@ -308,13 +328,19 @@ export default function App() {
         st.setPalette(true);
         return;
       }
-      if (e.altKey && e.key === "ArrowUp" && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
-        e.preventDefault();
-        st.setFolder(parentOf(st.folder));
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && e.key === "ArrowUp") {
+        if (gallery?.up) {
+          e.preventDefault();
+          gallery.up();
+        } else if (!gallery && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
+          e.preventDefault();
+          st.setFolder(parentOf(st.folder));
+        }
         return;
       }
       if (e.key === "Escape") {
         if (st.full) st.setFull(false);
+        else if (navigable && st.layout === "filmstrip") leaveFilmstrip();
         else if (st.peek) st.setPeek(false);
         else if (st.selected.size) st.setSelected([]);
         else if (st.meaningQuery) st.clearMeaning();
@@ -342,7 +368,8 @@ export default function App() {
         if (st.full) st.setFull(false);
         else if (details || selectFirstIfEmpty()) {
           if (details && !active) useStore.setState({ activeId: details.id });
-          st.setPeek(!peekOn);
+          if (inline) st.setFull(true);
+          else st.setPeek(!peekOn);
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
@@ -357,9 +384,13 @@ export default function App() {
         e.preventDefault();
         const d = e.key === "ArrowRight" || e.key === "ArrowDown" ? 1 : -1;
         // ↑ ↓ go a row in the grid (the list has one column); full screen steps through one at a time.
-        const cols = Number(document.querySelector<HTMLElement>("[data-assets]")?.dataset.cols ?? 1);
-        const sizes = groups ? groups.map((g) => g.items.length) : [order.length];
-        const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full ? rowStep(sizes, cols, i, d) : (i + d + order.length) % order.length;
+        const grid = document.querySelector<HTMLElement>("[data-assets]")?.dataset;
+        const cols = Number(grid?.cols ?? 1);
+        const adjacent = Number(d === 1 ? grid?.below : grid?.above);
+        const sizes = groups ? groups.map((g) => g.collapsed ? 0 : g.items.length) : [order.length];
+        const to = i < 0 ? 0 : (e.key === "ArrowDown" || e.key === "ArrowUp") && !st.full
+          ? Number.isInteger(adjacent) && adjacent >= 0 && adjacent < order.length ? adjacent : rowStep(sizes, cols, i, d)
+          : (i + d + order.length) % order.length;
         const next = order[to].id;
         if (e.shiftKey && !st.full) {
           // Shift selects everything from where it started to here; the active asset moves along.
@@ -387,7 +418,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable, selection, active, details, peekOn]);
+  }, [order, groups, navigable, selection, active, details, peekOn, inline, gallery]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
@@ -404,7 +435,7 @@ export default function App() {
   const hasDirectFiles = useMemo(
     () => {
       if (!s.folder) return false;
-      const node = pathTo(treeFor(s.assets, s.roots), s.folder).at(-1);
+      const node = pathTo(treeFor(s.assets, s.roots, s.folderState), s.folder).at(-1);
       return node?.path === s.folder.path && node.direct > 0;
     },
     [s.assets, s.roots, s.folder, s.language],
@@ -433,7 +464,7 @@ export default function App() {
   return (
     <div
       className="relative grid h-full grid-cols-[var(--sidebar-w)_minmax(0,1fr)] overflow-hidden bg-bg text-fg"
-      style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "220px" } as React.CSSProperties}
+      style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "var(--folder-width, 264px)" } as React.CSSProperties}
     >
       <button
         type="button"
@@ -444,8 +475,9 @@ export default function App() {
       </button>
       <Sidebar smart={smart} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
+        <ExtensionSource.Provider value={extensions}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
-          <Header />
+          <Header order={order} />
           {navigable && selection.hidden > 0 && (
             <div className="flex items-center gap-3 border-b border-line px-7 py-1 text-xs text-muted">
               <span role="status">{t("assetBrowser.hidden", { count: selection.hidden })}</span>
@@ -465,7 +497,7 @@ export default function App() {
               <BrowseBar count={visible.length} folders={groups?.length ?? 0} scopeAssets={scopeAssets} />
               <div className="min-h-0 flex-1">
                 {visible.length ? (
-                  <AssetBrowser assets={order} selected={selection.items} groups={groups} />
+                  <AssetBrowser assets={order} selected={selection.items} groups={groups} gallery={gallery} />
                 ) : scanning && !s.assets.length ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.view === "library" && !s.assets.length && !s.roots.some((root) => s.missing[root.id]) ? (
@@ -498,13 +530,13 @@ export default function App() {
               </div>
             </>
           )}
-          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} />}
+          {s.view === "collections" && <CollectionsView smart={smart} items={order} selected={selection.items} groups={groups} scopeAssets={scopeAssets} gallery={gallery} matchCount={visible.length} />}
           {s.view === "duplicates" && s.roots.length > 0 && <DuplicatesView visible={visible} scopeAssets={scopeAssets} />}
           {s.view === "home" && s.roots.length > 0 && <HomeView smart={smart} />}
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "tags" && s.roots.length > 0 && <TagsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
-          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
+          {navigable && !inline && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
             <div className="pointer-events-none absolute bottom-3.5 left-[calc(var(--sidebar-w)+16px)] z-[5] flex h-[30px] max-w-[calc(100%-var(--sidebar-w)-32px)] flex-wrap content-start items-center gap-x-3.5 gap-y-4 overflow-hidden rounded-[9px] border border-line-soft bg-bg/90 px-3 py-1.5 text-xs whitespace-nowrap text-faint">
               <span>
@@ -519,6 +551,7 @@ export default function App() {
           )}
           <ScanStatus />
         </main>
+        </ExtensionSource.Provider>
         {peekOn && <Peek list={order} selectedAssets={selection.items} asset={details} />}
       </div>
 

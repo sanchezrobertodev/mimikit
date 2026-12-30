@@ -1,4 +1,76 @@
 {
+  "recovery": {
+    "reload": "Recharger Mimikit",
+    "hint": "Chargement du lecteur impossible. Enregistrez vos modifications avant de recharger Mimikit."
+  },
+  "workbench": {
+    "cached": "Aperçu du maillage généré",
+    "create": "Créer un aperçu avec Blender",
+    "explain": "Blender utilise une copie temporaire sans exécution automatique de scripts. Seuls les maillages sont visibles. Sans bac à sable.",
+    "trust": "Je fais confiance à {{name}}",
+    "cancel": "Annuler le rendu",
+    "generate": "Générer l’aperçu",
+    "empty": "Aucun maillage visible dans la scène.",
+    "large": "Trop volumineux pour cet aperçu.",
+    "unsupported": "Utilisez Blender 4.2 à 5.x.",
+    "timeout": "Rendu interrompu après 45 secondes.",
+    "busy": "Un autre aperçu est en cours.",
+    "failed": "Échec du rendu. Essayez l’aperçu enregistré ou un export 3D.",
+    "unavailable": "Un fichier local stable de 256 Mio au plus est requis."
+  },
+  "pdf": {
+    "page": "Page {{page}}",
+    "prev": "Page précédente",
+    "next": "Page suivante",
+    "in": "Agrandir",
+    "out": "Réduire",
+    "fit": "Ajuster à la largeur",
+    "password": "Mot de passe requis. Ouvrez le fichier dans votre lecteur PDF.",
+    "large": "L’aperçu PDF accepte jusqu’à 32 Mio et 2 000 pages."
+  },
+  "archive": {
+    "invalid": "Aperçu du fichier impossible.",
+    "large": "Ce fichier dépasse les limites de l’aperçu.",
+    "unsupported": "Aperçu des images PNG, JPEG, WebP et des documents texte dans les ZIP."
+  },
+  "blender": {
+    "open": "Ouvrir dans Blender",
+    "choose": "Choisir Blender…",
+    "back": "Aperçu enregistré",
+    "linked": "Export 3D · {{name}}",
+    "save": "Activez les aperçus dans Blender et enregistrez à nouveau.",
+    "related": "Du même pack. Les exports peuvent différer.",
+    "older": "Plus ancien que la source"
+  },
+  "code": {
+    "wrap": "Retour à la ligne",
+    "fold": "Basculer le bloc ligne {{line}}"
+  },
+  "data": {
+    "empty": "Aucune ligne correspondante",
+    "resize": "Redimensionner {{name}}"
+  },
+  "doc": {
+    "preview": "Aperçu",
+    "source": "Source",
+    "find": "Rechercher",
+    "next": "Résultat suivant",
+    "outline": "Sommaire",
+    "blocked": "Lien indisponible",
+    "fallback": "Impossible d’afficher cet aperçu dans les limites prévues. Affichage de la source."
+  },
+  "apps": {
+    "retry": "Réessayer",
+    "default": "Ouvrir dans l’application par défaut",
+    "with": "Ouvrir avec",
+    "changed": "Fichier indisponible ou modifié. Reconnectez le dossier et relancez l’analyse.",
+    "unavailable": "Ouverture impossible. Choisissez une application pour ce format.",
+    "invalid": "Choisissez une application installée et réessayez.",
+    "format": "Application pour les fichiers .{{ext}}",
+    "choose": "Choisir une application…",
+    "clear": "Oublier l’application",
+    "trust": "Choisissez une application fiable. Ce choix reste sur cet appareil."
+  },
   "image": {
     "decoding": "Décodage…",
     "animateTitle": "Lire l'image comme une sprite sheet",

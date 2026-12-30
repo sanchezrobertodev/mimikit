@@ -1,7 +1,10 @@
 # Find and use files inside ZIP packs
 
 Import the folder containing your ZIP. Double-click the ZIP or select it and press **Enter**.
-Browse its folders and preview PNG, JPEG and WebP images without unpacking the archive.
+Browse folders and preview PNG, JPEG and WebP images, Markdown, tables, data and
+source files without unpacking the archive. Text previews accept UTF-8 files up to
+1 MiB. Document links stay inside the ZIP. If more than one entry has the same name,
+select the file directly. Use Back to return to your previous selection.
 
 If you can't remember which ZIP contains a file, choose **Inside ZIPs** in search. Search
 by name, folder or type and select a match to open its folder. Results can be incomplete

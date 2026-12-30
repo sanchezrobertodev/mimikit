@@ -2,9 +2,25 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
+import { extensionCountKey, extensionOptions, extensionSource } from "./extensionOptions.ts";
+import { defaultStyle, parseSettings, replaceView, searchRule, viewScope } from "./savedViews.ts";
 import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, tagWord, visibleAssets, type Scope } from "./filter.ts";
 
 const now = Date.UTC(2026, 9, 19);
+{
+  let saved = parseSettings("broken");
+  assert.deepEqual(saved, { presets: [], views: [] });
+  for (let i = 0; i < 300; i++) saved = replaceView(saved, "folder:" + i, defaultStyle);
+  assert.equal(saved.views.length, 256);
+  assert.equal(parseSettings(JSON.stringify(saved)).views[0][0], "folder:299");
+  assert.equal(replaceView(saved, "folder:299").views.length, 255);
+  assert.equal(searchRule({ query: "sea", kinds: ["image"], filters: noFilters }).query, "sea type:image");
+  assert.equal(searchRule({ query: "type:text", kinds: ["image"], filters: noFilters }).query, "type:text");
+  const library = { libraryId: "1", folders: [] };
+  assert.equal(viewScope(library, { rootId: 2, path: "A" }, null, null), null);
+  assert.equal(viewScope(library, null, 3, null), "collection:3");
+  assert.equal(viewScope(library, null, null, 3), "pack:3");
+}
 const day = 86_400_000;
 const asset = (o: Partial<Asset>): Asset => ({
   id: 1,
@@ -118,6 +134,41 @@ assert.equal(activeFilterCount(f({ color: "#ff8800" })), 1);
 
 // Views, sorting, grouping
 const scope = (o: Partial<Scope>): Scope => ({ view: "library", kinds: [], folder: null, subfolders: true, query: "", filters: noFilters, collection: null, notes: {}, ...o });
+{
+  const rows = [
+    asset({ id: 1, ext: "blend", relPath: "Art/rock.blend" }),
+    asset({ id: 2, ext: "md", relPath: "Art/info.md" }),
+    asset({ id: 3, ext: "md", relPath: "Other/info.md" }),
+    asset({ id: 4, ext: "md", relPath: "Art/detail.md", size: 12 }),
+    asset({ id: 5, ext: "pdf", relPath: "Art/book.pdf" }),
+  ];
+  const active = scope({ folder: { rootId: 1, path: "Art" }, filters: { ...noFilters, exts: ["md", "blend"], minBytes: 50 } });
+  const visible = visibleAssets(rows, active, null);
+  assert.deepEqual(visible.map((a) => a.id), [1, 2]);
+  const key = extensionCountKey(active.filters, visible);
+  assert.equal(key, extensionCountKey({ ...active.filters, exts: [] }, rows));
+  assert.equal(key, extensionCountKey({ ...active.filters, exts: ["pdf"] }, []));
+  assert.notEqual(key, extensionCountKey({ ...active.filters, minBytes: 0 }, visible));
+  assert.notEqual(key, extensionCountKey({ ...active.filters, anyTags: ["maps"] }, visible));
+  const recent = { ...active.filters, days: 1 };
+  assert.notEqual(extensionCountKey(recent, visible), extensionCountKey(recent, [...visible]));
+  const counts = extensionSource(rows, active, visible);
+  assert.equal(counts(), counts());
+  assert.deepEqual([...counts()], [["blend", 1], ["md", 1], ["pdf", 1]]);
+  const pack = extensionSource(rows, { ...active, within: (a) => a.id === 5 }, []);
+  assert.deepEqual([...pack()], [["pdf", 1]]);
+  assert.deepEqual(extensionOptions(pack(), ["md"], "", false).items, ["md", "pdf"]);
+  for (const n of [40, 500]) {
+    const formats = new Map(Array.from({ length: n - 2 }, (_, i) => ["ext" + i, n - i] as const));
+    formats.set("blend", 2);
+    formats.set("md", 1);
+    assert.equal(extensionOptions(formats, [], "", false).hidden, n - 6);
+    assert.equal(extensionOptions(formats, ["md"], "", false).items.length, 7);
+    assert.equal(extensionOptions(formats, ["md"], "", true).items.length, n);
+    assert.deepEqual(extensionOptions(formats, ["md"], ".BLEND", false).items, ["md", "blend"]);
+    assert.deepEqual(extensionOptions(formats, ["md"], ".xyz", true), { items: ["md"], hidden: 0, empty: true });
+  }
+}
 assert.deepEqual(visibleAssets(all, scope({ view: "favorites" }), { key: "name", desc: false }).map((a) => a.id), [1]);
 assert.deepEqual(visibleAssets(all, scope({ folder: { rootId: 1, path: "pack" } }), { key: "name", desc: false }).map((a) => a.id), [1]);
 assert.deepEqual(visibleAssets(all, scope({ view: "collections", collection: { id: 1, name: "c", assetIds: [3, 2], rule: null } }), { key: "name", desc: false }).map((a) => a.id), [3, 2]);

@@ -1,4 +1,76 @@
 {
+  "recovery": {
+    "reload": "Reload Mimikit",
+    "hint": "Viewer files could not load. Save your changes before reloading Mimikit."
+  },
+  "workbench": {
+    "cached": "Generated mesh preview",
+    "create": "Create a still with Blender",
+    "explain": "Runs local Blender on a temporary copy. Script auto-run is disabled. Only raw meshes are shown. This is not a sandbox.",
+    "trust": "I trust {{name}}",
+    "cancel": "Cancel rendering",
+    "generate": "Generate preview",
+    "empty": "No visible meshes in this scene.",
+    "large": "Too large for a mesh preview.",
+    "unsupported": "Use Blender 4.2 through 5.x.",
+    "timeout": "Rendering stopped after 45 seconds.",
+    "busy": "Another preview is running.",
+    "failed": "Blender could not create a still. Try a saved preview or 3D export.",
+    "unavailable": "A stable local file up to 256 MiB is required."
+  },
+  "pdf": {
+    "page": "Page {{page}}",
+    "prev": "Previous page",
+    "next": "Next page",
+    "in": "Zoom in",
+    "out": "Zoom out",
+    "fit": "Fit width",
+    "password": "Password required. Open in your PDF app.",
+    "large": "PDF previews support up to 32 MiB and 2,000 pages."
+  },
+  "archive": {
+    "invalid": "This file could not be previewed.",
+    "large": "This file exceeds the preview limits.",
+    "unsupported": "Preview PNG, JPEG, WebP and text documents inside ZIPs."
+  },
+  "blender": {
+    "open": "Open in Blender",
+    "choose": "Choose Blender…",
+    "back": "Saved preview",
+    "linked": "3D export · {{name}}",
+    "save": "Enable file previews in Blender and save again.",
+    "related": "From the same pack. Exports may differ.",
+    "older": "Older than source"
+  },
+  "code": {
+    "wrap": "Wrap lines",
+    "fold": "Toggle block at line {{line}}"
+  },
+  "data": {
+    "empty": "No matching rows",
+    "resize": "Resize {{name}}"
+  },
+  "doc": {
+    "preview": "Preview",
+    "source": "Source",
+    "find": "Find",
+    "next": "Next match",
+    "outline": "Outline",
+    "blocked": "Link unavailable",
+    "fallback": "Can’t render this document within preview limits. Showing source."
+  },
+  "apps": {
+    "retry": "Retry",
+    "default": "Open with the default app",
+    "with": "Open with",
+    "changed": "File unavailable or changed. Reconnect the folder and rescan.",
+    "unavailable": "Couldn’t open this file. Choose an app for this format.",
+    "invalid": "Choose an installed application and try again.",
+    "format": "App for .{{ext}} files",
+    "choose": "Choose app…",
+    "clear": "Forget app",
+    "trust": "Choose only an app you trust. Saved on this device."
+  },
   "image": {
     "decoding": "Decoding…",
     "animateTitle": "Play the image as a sprite sheet",

@@ -5,6 +5,32 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.2.0] - 2026-12-29
+
+### Added
+
+- Pin folders, give them icons and colors, and search or resize the sidebar. Parent folders keep their styles as you scroll.
+- Go Back or Forward, revisit recent locations and save searches or preferred views for folders, collections and packs.
+- Browse with Folder Gallery, Filmstrip, Columns, Details, Masonry or Contact Sheet. Group files by type, pack, date, dimensions, rating, license and more.
+- Compare two assets side by side with linked zoom, or compare entire sources to find identical, renamed, changed and unverified files.
+- Read Markdown, code, tables, JSON, YAML and PDFs. Preview supported text and data files inside ZIPs without extracting them.
+- Inspect PSD layers, Aseprite frames and tags, SVG source and HDR or EXR exposure. See [preview limits](docs/preview-limits.md).
+- Inspect Blender thumbnails and related files. Generating a new preview requires a local Blender installation and your approval.
+
+### Changed
+
+- More filters shows the six most common extensions with file counts. Expand the list or search for a rare format.
+- Large libraries reuse folder results across saved sort orders and extension counts while you change file types.
+- Backups now include folder preferences and the date Mimikit first saw each new asset. Existing assets keep an unknown date.
+
+### Fixed
+
+- Renaming an empty pinned or customized folder updates the sidebar without a restart.
+- Tab and Shift+Tab reach the layer and playback controls when you inspect a file in full screen.
+
+**Upgrading** · 1.2.0 upgrades the library to schema 12. Keep the automatic pre-upgrade backup.
+To return to an older version, restore the [backup made with that version](docs/folder-preferences.md).
+
 ## [1.1.0] - 2026-12-29
 
 ### Added

@@ -51,6 +51,30 @@ impl Fixture {
 }
 
 #[test]
+fn blender_stills_obey_cache_ownership_and_clear() {
+    let f = Fixture::new();
+    f.db.execute(
+        "INSERT INTO assets(root_id,rel_path,name,ext,kind,size,mtime) VALUES(1,'item.blend','item.blend','blend','model',8,1)",
+        [],
+    ).unwrap();
+    let name = thumbs::cache_name(&f.source.join("item.blend").to_string_lossy(), 8, 1);
+    let out = f
+        .base
+        .join("previews")
+        .join(format!("{}.blend.{:032x}.png", &name[..32], 1));
+    fs::write(&out, [0; 16]).unwrap();
+    assert!(!key(&format!("{}.blend.abc.png", &name[..32]), false));
+    let entries = [Entry::read(&out, false).unwrap()];
+    let token = entries[0].token.clone();
+    assert!(catalog(&f.db, &entries, &HashMap::new()).unwrap().is_empty());
+    let history = HashMap::from([(token.clone(), 42)]);
+    assert_eq!(catalog(&f.db, &entries, &history).unwrap().get(&token), Some(&false));
+    let mut generation = 0;
+    assert_eq!(remove_batch(&f.storage(), &entries, Mode::Clear, &mut generation), 16);
+    assert!(!out.exists());
+}
+
+#[test]
 fn archive_cleanup_needs_a_valid_key_and_a_matching_history_record() {
     let f = Fixture::new();
     f.db.execute(

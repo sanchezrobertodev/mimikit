@@ -7,6 +7,8 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
 import type { ArchiveLocation } from "./types";
+import type { FolderFilter } from "./types";
+import type { FolderEdit, FolderPreference, FolderState } from "./lib/folderState";
 import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
@@ -45,7 +47,7 @@ export interface ArchiveEntry {
   name: string;
   ordinal: number | null;
   size: number;
-  preview: "folder" | "image" | "unsupported" | "large";
+  preview: "folder" | "image" | "document" | "unsupported" | "large";
 }
 
 export interface ExtractionPlan {
@@ -139,6 +141,13 @@ export interface Pack extends PackDetails {
   assetIds: number[];
 }
 
+export type CompareInput = { type: "zip" | "pack"; id: number } | { type: "folder"; root: number; path: string };
+export interface Difference {
+  kind: "equal" | "renamed" | "changed" | "left" | "right" | "unknown";
+  left: string | null;
+  right: string | null;
+}
+
 export interface MissingAsset {
   id: number;
   path: string;
@@ -198,6 +207,8 @@ export const api = {
   packOrigin: (id: number) => invoke<PackOrigin | null>("pack_origin", { id }),
   archivePreview: (session: string, request: string, ordinal: number, large: boolean) =>
     invoke<string>("archive_preview", { session, request, ordinal, large }).then(fileUrl),
+  archiveDocument: (session: string, request: string, revision: string, ordinal: number, relative: string | null) =>
+    invoke<{ ordinal: number; path: string; text: string | null }>("archive_document", { session, request, revision, ordinal, relative }),
   archiveCancelPreview: (session: string, request: string) => invoke<void>("archive_cancel_preview", { session, request }),
   archiveAction: (action: "start" | "cancel" | "retry" | "rebuild") => invoke<void>("archive_action", { action }),
   archiveStatus: () => invoke<ArchiveStatus>("archive_status"),
@@ -218,11 +229,16 @@ export const api = {
     invoke<{ source: FileComparison; destination: FileComparison }>("compare_export", { project, receipt }),
   projectHistory: (id: number, before?: number) => invoke<ProjectReceipt[]>("project_history", { id, before }),
   listPacks: () => invoke<Pack[]>("list_packs"),
+  comparePacks: (left: CompareInput, right: CompareInput, token: string) =>
+    invoke<Difference[]>("compare_packs", { left, right, token }),
   createPack: (rootId: number, folder: string, details: PackDetails) => invoke<number>("create_pack", { rootId, folder, details }),
   updatePack: (id: number, details: PackDetails, purchase?: string) =>
     invoke<void>("update_pack", { id, details, purchase: purchase ?? null }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  folderState: () => invoke<FolderState>("folder_state"),
+  updateFolder: ({ rootId, path }: FolderFilter, edit: FolderEdit) =>
+    invoke<FolderPreference>("update_folder", { rootId, path, edit }),
   workspaceId: () => invoke<string>("workspace_id"),
   startupPage: async (hints: number[]) => {
     const page = await timedRequest("startup.page", invoke<{
@@ -261,11 +277,15 @@ export const api = {
   saveThumbnail: (a: Asset, { generation, seq }: PreviewLookup, png: Uint8Array, paths: string[] = []) =>
     invoke<string>("save_thumbnail", { source: source(a), generation, seq, paths, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
+  environmentPixels: (a: Asset) => invoke<ArrayBuffer>("environment_pixels", { source: source(a) }),
+  inspectLayers: (a: Asset, flips: number[]) => invoke<ArrayBuffer>("inspect_layers", { source: source(a), flips }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
   /** An Aseprite file's frame durations in ms, and a PNG of its frames side by side (null for a single frame). */
   asepriteFrames: (id: number) => invoke<{ durations: number[]; strip: string | null }>("aseprite_frames", { id }),
   readText: (id: number) => invoke<TextPreview>("read_text", { id }),
+  readPdf: (id: number) => invoke<ArrayBuffer>("read_pdf", { id }),
+  documentReference: (id: number, relative: string) => invoke<Asset>("document_reference", { id, relative }),
   setFavorite: (ids: number[], favorite: boolean) => invoke<void>("set_favorite", { ids, favorite }),
   setRating: (ids: number[], rating: number) => invoke<void>("set_rating", { ids, rating }),
   listNotes: () => invoke<Notes>("list_notes"),
@@ -341,6 +361,13 @@ export const api = {
   revealPath: (path: string) => invoke<void>("reveal_path", { path }),
   revealFolder: (rootId: number, relative: string) => invoke<void>("reveal_folder", { rootId, relative }),
   openDefault: (id: number) => invoke<void>("open_default", { id }),
+  blendInfo: (id: number) => invoke<{ version: string; related: Asset[]; workbench: {revision: string; cached: string | null} | null }>("blend_info", { id }),
+  generateBlendPreview: (id: number, request: string, revision: string, trusted: boolean) =>
+    invoke<string>("generate_blend_preview", { id, request, revision, trusted }),
+  cancelBlendPreview: (request: string) => invoke<void>("cancel_blend_preview", { request }),
+  blendCompanion: (id: number, other: number) => invoke<Asset>("blend_companion", { id, other }),
+  previewApp: (id: number, action: "get" | "open" | "choose" | "clear" | "blender" | "choose-blender") =>
+    invoke<string | null>("preview_app", { id, action }),
   dragIcon: () => invoke<string>("drag_icon"),
   /** Folder names skipped while scanning, on top of the built-in ones (hidden folders, node_modules, sidecars). */
   ignoredFolders: () => invoke<string[]>("ignored_folders"),
@@ -400,6 +427,7 @@ export const api = {
   },
   /** Background changes drained. Only visibility transitions need notes, collections and counts. */
   onAssetsChanged: (cb: (metadataChanged: boolean) => void): Promise<UnlistenFn> => listen<boolean>("assets-changed", (e) => cb(e.payload)),
+  onFoldersChanged: (cb: () => void): Promise<UnlistenFn> => listen("folders-changed", cb),
   onAssetsDelta: (cb: (d: AssetsDelta) => void): Promise<UnlistenFn> => listen<AssetsDelta>("assets-delta", (e) => cb(e.payload)),
   /** Images were analysed (by a pass, or as their thumbnails were shown): their colours. */
   onImageFeatures: (cb: (colors: [number, Swatch[]][]) => void): Promise<UnlistenFn> =>

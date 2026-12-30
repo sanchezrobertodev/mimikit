@@ -1,4 +1,76 @@
 {
+  "recovery": {
+    "reload": "Recargar Mimikit",
+    "hint": "No se pudo cargar el visor. Guarda los cambios antes de recargar Mimikit."
+  },
+  "workbench": {
+    "cached": "Vista de malla generada",
+    "create": "Crear imagen con Blender",
+    "explain": "Blender local usa una copia temporal con la ejecución automática de scripts desactivada. Solo se muestran mallas. Sin aislamiento de seguridad.",
+    "trust": "Confío en {{name}}",
+    "cancel": "Cancelar renderizado",
+    "generate": "Generar vista previa",
+    "empty": "No hay mallas visibles en esta escena.",
+    "large": "Demasiado grande para previsualizar la malla.",
+    "unsupported": "Usa Blender de 4.2 a 5.x.",
+    "timeout": "El renderizado se detuvo a los 45 segundos.",
+    "busy": "Otra vista previa está en curso.",
+    "failed": "Blender no pudo generar la imagen. Prueba la vista guardada o una exportación 3D.",
+    "unavailable": "Se necesita un archivo local estable de hasta 256 MiB."
+  },
+  "pdf": {
+    "page": "Página {{page}}",
+    "prev": "Página anterior",
+    "next": "Página siguiente",
+    "in": "Acercar",
+    "out": "Alejar",
+    "fit": "Ajustar al ancho",
+    "password": "El archivo requiere contraseña. Ábrelo en tu aplicación de PDF.",
+    "large": "La vista previa de PDF admite hasta 32 MiB y 2000 páginas."
+  },
+  "archive": {
+    "invalid": "No se pudo mostrar este archivo.",
+    "large": "El archivo supera los límites de vista previa.",
+    "unsupported": "Vista previa de PNG, JPEG, WebP y documentos de texto en archivos ZIP."
+  },
+  "blender": {
+    "open": "Abrir en Blender",
+    "choose": "Elegir Blender…",
+    "back": "Vista guardada",
+    "linked": "Exportación 3D · {{name}}",
+    "save": "Activa las vistas previas en Blender y vuelve a guardar.",
+    "related": "Del mismo paquete. Las exportaciones pueden diferir.",
+    "older": "Anterior al original"
+  },
+  "code": {
+    "wrap": "Ajustar líneas",
+    "fold": "Alternar bloque en la línea {{line}}"
+  },
+  "data": {
+    "empty": "No hay filas coincidentes",
+    "resize": "Cambiar ancho de {{name}}"
+  },
+  "doc": {
+    "preview": "Vista previa",
+    "source": "Fuente",
+    "find": "Buscar",
+    "next": "Siguiente coincidencia",
+    "outline": "Índice",
+    "blocked": "Enlace no disponible",
+    "fallback": "No se puede mostrar este documento dentro de los límites de vista previa. Se muestra la fuente."
+  },
+  "apps": {
+    "retry": "Reintentar",
+    "default": "Abrir con la aplicación predeterminada",
+    "with": "Abrir con",
+    "changed": "Archivo modificado o no disponible. Reconecta la carpeta y vuelve a escanear.",
+    "unavailable": "No se pudo abrir. Elige una aplicación para este formato.",
+    "invalid": "Elige una aplicación instalada e inténtalo de nuevo.",
+    "format": "Aplicación para archivos .{{ext}}",
+    "choose": "Elegir aplicación…",
+    "clear": "Olvidar aplicación",
+    "trust": "Elige solo una aplicación de confianza. Se guarda en este dispositivo."
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproducir la imagen como sprite sheet",

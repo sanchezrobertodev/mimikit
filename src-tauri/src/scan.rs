@@ -103,7 +103,7 @@ fn seen_now() -> i64 {
 // File IDs are local to a volume. They can be reused and shared by hard links, so they are
 // evidence for a move, never a primary key. Keep the different Windows ID formats distinct.
 #[cfg(windows)]
-fn file_identity(path: &Path) -> Option<String> {
+pub(crate) fn file_identity(path: &Path) -> Option<String> {
     use notify_debouncer_full::file_id::{FileId, get_file_id};
     match get_file_id(path).ok()? {
         FileId::HighRes {
@@ -119,7 +119,7 @@ fn file_identity(path: &Path) -> Option<String> {
 }
 
 #[cfg(unix)]
-fn file_identity(meta: &Metadata) -> Option<String> {
+pub(crate) fn file_identity(meta: &Metadata) -> Option<String> {
     use std::os::unix::fs::MetadataExt;
     (meta.ino() != 0).then(|| format!("unix:{:x}:{:x}", meta.dev(), meta.ino()))
 }
@@ -339,9 +339,9 @@ fn upsert_file(
     let ext = ext_of(&name);
     let kind = kind_of(&ext);
     let id = conn.prepare_cached(
-        "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen, file_identity, created_ns)
+        "INSERT INTO assets (id, root_id, rel_path, name, ext, kind, size, mtime, width, height, seen, file_identity, created_ns, first_indexed)
          VALUES ((SELECT max(asset, coalesce((SELECT max(id) FROM assets), 0)) + 1 FROM deleted_ids),
-                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12)
+                 ?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?10 / 1000000)
          ON CONFLICT (root_id, rel_path) DO UPDATE SET
            name = excluded.name, ext = excluded.ext, kind = excluded.kind, size = excluded.size,
            mtime = excluded.mtime, width = excluded.width, height = excluded.height, seen = excluded.seen,
@@ -712,10 +712,15 @@ impl Change {
         }
     }
 
-    pub fn apply(&self, conn: &Connection, id: i64, touched: &mut Vec<i64>) -> Result<()> {
+    /// Returns whether saved folder paths changed, independently of asset IDs.
+    pub fn apply(&self, conn: &Connection, id: i64, touched: &mut Vec<i64>) -> Result<bool> {
         match self {
-            Self::Rename(from, to) => rename_rows(conn, id, from, to, touched),
-            Self::Missing(rel) => mark_missing(conn, id, rel, touched),
+            Self::Rename(from, to) => {
+                let moved = crate::folder_state::rename(conn, id, from, to)?;
+                rename_rows(conn, id, from, to, touched)?;
+                return Ok(moved);
+            }
+            Self::Missing(rel) => mark_missing(conn, id, rel, touched)?,
             Self::File(f) => {
                 // A ZIP can be rewritten in place and have its original timestamp
                 // restored. Forward this watcher hint even without a catalog edit.
@@ -725,9 +730,9 @@ impl Change {
                 {
                     touched.push(unchanged);
                 }
-                Ok(())
             }
         }
+        Ok(false)
     }
 }
 
@@ -772,7 +777,7 @@ pub fn refresh_path(conn: &Connection, id: i64, root: &Path, path: &Path, touche
     observe(root, None, path, &mut |mut c| {
         c.lookup(conn, id)?;
         c.verify(root);
-        c.apply(conn, id, touched)
+        c.apply(conn, id, touched).map(|_| ())
     })
 }
 
@@ -788,7 +793,7 @@ pub fn rename_path(
     observe(root, Some(from), to, &mut |mut c| {
         c.lookup(conn, id)?;
         c.verify(root);
-        c.apply(conn, id, touched)
+        c.apply(conn, id, touched).map(|_| ())
     })
 }
 

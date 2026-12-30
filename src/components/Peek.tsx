@@ -5,20 +5,14 @@ import { api, errorText } from "../api";
 import { folderOf, rootLabel } from "../lib/format";
 import { ago, audioDetails, bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
+import { previewRecovery } from "../lib/previewRecovery";
 import { shortcut } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Asset } from "../types";
 import { Button, focusAssets, IconButton, KindPill, Label } from "./ui";
 import { PreviewFailure, Viewer } from "./Viewers";
 import { CreditsButton, LicenseButton } from "./Credits";
-
-export async function openAsset(a: Asset) {
-  try {
-    await api.openDefault(a.id);
-  } catch (e) {
-    useStore.getState().setError(errorText(e));
-  }
-}
+import { hasDefault, openAsset, PreviewActions } from "./PreviewActions";
 
 export async function revealAsset(a: Asset) {
   try {
@@ -33,11 +27,11 @@ export async function revealAsset(a: Asset) {
  * bug) or while loading the file, which viewers report through usePreviewFailure. The rest of the panel keeps working.
  * Resets when another asset, or a new version of the file, is shown.
  */
-export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNode }, { failed: boolean; message: string | null }> {
-  state = { failed: false, message: null as string | null };
+export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNode }, { failed: boolean; message: string | null; reload: boolean }> {
+  state = { failed: false, message: null as string | null, reload: false };
 
   static getDerivedStateFromError(e: unknown) {
-    return { failed: true, message: e instanceof PreviewFailure ? e.message : null };
+    return { failed: true, message: e instanceof PreviewFailure ? e.message : null, reload: previewRecovery(e) === "reload" };
   }
 
   componentDidUpdate(prev: { asset: Asset }) {
@@ -49,11 +43,12 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
     const a = this.props.asset;
     if (!this.state.failed) return this.props.children;
     return (
-      <div role="alert" className="flex h-full w-full flex-col items-center justify-center gap-3 text-center">
+      <div role="alert" className="flex h-full w-full flex-col items-center justify-center gap-3 overflow-auto text-center">
         <TriangleAlert aria-hidden className="size-5 text-muted" />
         <div className="flex max-w-[440px] flex-col gap-1">
           <span className="font-medium text-fg">{t("peek.previewFailed.title")}</span>
-          <span className="text-xs text-muted">{t("peek.previewFailed.body")}</span>
+          <span className="text-xs text-muted">{t(this.state.reload ? "viewers.recovery.hint" : useStore.getState().missing[a.rootId] || this.state.message === "changed"
+            ? "viewers.apps.changed" : "peek.previewFailed.body")}</span>
           {/* The viewer's own message is for a bug report, not the explanation. */}
           {this.state.message && (
             <details className="text-xs text-muted">
@@ -62,8 +57,11 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
             </details>
           )}
         </div>
-        <div className="flex gap-2">
-          {a.kind !== "other" && (
+        <div className="flex flex-wrap justify-center gap-2">
+          <Button size="sm" onClick={() => this.state.reload ? window.location.reload() : this.setState({ failed: false, message: null })}>
+            {t(this.state.reload ? "viewers.recovery.reload" : "viewers.apps.retry")}
+          </Button>
+          {hasDefault(a) && (
             <Button size="sm" onClick={() => void openAsset(a)}>
               {t("peek.open")}
             </Button>
@@ -460,11 +458,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
 
       {!multi && (
         <div className="flex flex-none gap-2 border-t border-line-soft px-3.5 py-3">
-          {a.kind !== "other" && (
-            <Button variant="invert" className="flex-1" onClick={() => void openAsset(a)}>
-              {t("peek.open")}
-            </Button>
-          )}
+          <PreviewActions key={a.id} asset={a} />
           <Button className="flex-1" onClick={() => void revealAsset(a)}>
             {t("peek.showInFolder")}
           </Button>

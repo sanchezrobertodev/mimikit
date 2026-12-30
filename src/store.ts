@@ -5,19 +5,25 @@ import { api, errorText } from "./api";
 import type { ArchiveLocation } from "./types";
 import { toLab, type LabSwatch, type Swatch } from "./lib/colors";
 import { applyDeltas, deltasAfter, type AssetsDelta } from "./lib/delta";
-import { groupWord, noFilters, parseQuery, type Filters, type Looks } from "./lib/filter";
+import { groupWord, noFilters, type Filters, type Looks } from "./lib/filter";
+import { searchRule } from "./lib/savedViews";
 import { ancestorKeys } from "./lib/folders";
+import { mergePreference, type FolderEdit, type FolderPreference, type FolderState } from "./lib/folderState";
 import { t, type TKey, type Vars } from "./lib/i18n";
 import { latestRequest } from "./lib/latest";
 import { rootChecks, startupIds, type Checks } from "./lib/startup";
 import { clearWorkspace, readWorkspace, type Cursor } from "./lib/workspace";
+import type { restoreVisit } from "./lib/navigation";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
-import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
+import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
+import type { GalleryLocation } from "./lib/gallery";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
+
+import { filmstripOrigin } from "./lib/browsing";
 
 export interface Toast {
   id: number;
@@ -29,6 +35,14 @@ export interface Toast {
 }
 
 interface State extends Prefs {
+  /** Changes only when replaying a saved location, so folder defaults do not override it. */
+  navigationReplay: number;
+  galleryLocation: GalleryLocation | null;
+  replay: (visit: NonNullable<ReturnType<typeof restoreVisit>>, pack: State["shown"]) => void;
+  folderState: FolderState | null;
+  rememberFolder: (f: FolderFilter) => Promise<FolderPreference>;
+  editFolder: (f: FolderFilter, edit: FolderEdit) => Promise<FolderPreference>;
+  beforeFilmstrip: Layout;
   workspaceId: string | null;
   archive: ArchiveLocation | null;
   browseZip: (assetId: number, folder?: string, revision?: string | null, focus?: number | null) => void;
@@ -132,7 +146,8 @@ interface State extends Prefs {
   clearFilters: () => void;
   setSort: (key: SortKey) => void;
   setLayout: (l: Layout) => void;
-  setGrouped: (g: boolean) => void;
+  setGroupBy: (g: GroupBy) => void;
+  toggleGroup: (key: string) => void;
   setSubfolders: (on: boolean) => void;
   toggleExpanded: (key: string) => void;
   setThumbSize: (n: number) => void;
@@ -270,13 +285,13 @@ let looksAgain: ReturnType<typeof setTimeout> | null = null;
 /** Ends "Find similar" and search by meaning, including a request still on its way, and an agent's `show`. */
 const noSimilar = () => {
   similarAsk.cancel();
-  return { similar: null, shown: null, ...noMeaning() };
+  return { similar: null, shown: null, galleryLocation: null, ...noMeaning() };
 };
 
 export const useStore = create<State>((set, get, store) => {
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, grouped, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -319,6 +334,22 @@ export const useStore = create<State>((set, get, store) => {
       return false;
     }
   };
+  // A slow, offline root must not delay loading the library. Ignore responses
+  // that predate an edit or a newer snapshot.
+  let folderRevision = 0;
+  let loadedFolderRevision = 0;
+  const refreshFolders = async () => {
+    const revision = ++folderRevision;
+    try {
+      const state = await api.folderState();
+      if (revision === folderRevision) {
+        loadedFolderRevision = revision;
+        set({ folderState: state });
+      }
+    } catch (error) {
+      if (revision === folderRevision) get().setError(error);
+    }
+  };
   /** Side effects of opening a folder: the tree expands down to it and it joins the recent list. */
   const folderState = (f: FolderFilter | null | undefined): Partial<State> => {
     if (!f) return {};
@@ -352,11 +383,7 @@ export const useStore = create<State>((set, get, store) => {
   const about = (ids: number[], one: TKey, many: TKey, vars?: Vars) =>
     ids.length === 1 ? t(one, { ...vars, name: nameOf(ids[0]) }) : t(many, { ...vars, count: ids.length });
   /** The current search as a smart-collection rule. Type chips become type: words, unless the query names types itself. */
-  const currentRule = (): CollectionRule => {
-    const { query, kinds, filters } = get();
-    const types = parseQuery(query).types ? [] : kinds.map((k) => `type:${k}`);
-    return { query: [query.trim(), ...types].filter(Boolean).join(" "), filters };
-  };
+  const currentRule = (): CollectionRule => searchRule(get());
   /** Forgets selection, the active asset, duplicate entries and cached slicings for assets that are gone. */
   const keepOnly = (s: State, has: (id: number) => boolean): Partial<State> => {
     const kept = s.activeId === null || has(s.activeId);
@@ -427,6 +454,27 @@ export const useStore = create<State>((set, get, store) => {
 
   return {
     ...prefs,
+    navigationReplay: 0,
+    galleryLocation: null,
+    replay: (visit, pack) => set((s) => ({
+      ...noSimilar(), ...visit, ...folderState(visit.folder),
+      shown: pack, selected: new Set(), activeId: null, resumeScroll: null, full: false, palette: false,
+      navigationReplay: s.navigationReplay + 1,
+    })),
+    folderState: null,
+    rememberFolder: (f) => get().editFolder(f, { type: "remember" }),
+    editFolder: async (f, edit) => {
+      const revision = loadedFolderRevision;
+      const updated = await api.updateFolder(f, edit);
+      // A watcher or reload may have moved this or another folder during
+      // the edit. Neither the edit reply nor an overlapping read is enough.
+      const state = get().folderState;
+      if (!state) await refreshFolders();
+      else if (revision !== folderRevision) void refreshFolders();
+      else set({ folderState: mergePreference(state, updated, edit) });
+      return updated;
+    },
+    beforeFilmstrip: "grid",
     workspaceId: null,
     archive: null,
     browseZip: (assetId, folder = "", revision = null, focus = null) =>
@@ -484,6 +532,7 @@ export const useStore = create<State>((set, get, store) => {
         incoming.push(d);
         flush();
       });
+      await api.onFoldersChanged(() => void refreshFolders());
       await api.onScanProgress((p) =>
         set((s) => {
           const scanning = { ...s.scanning };
@@ -550,6 +599,7 @@ export const useStore = create<State>((set, get, store) => {
         if (pending) clearTimeout(pending);
         pending = setTimeout(async () => {
           applyIncoming();
+          if (get().folderState?.folders.length) void refreshFolders();
           if (metadata) {
             metadata = false;
             if (seq >= 0) set((s) => ({ missingVersion: s.missingVersion + 1 }));
@@ -640,6 +690,7 @@ export const useStore = create<State>((set, get, store) => {
       // Deltas that arrived during the load, minus the ones it already had.
       applyIncoming();
       if (initial && seq >= 0 && !loadFailed) startTiming("startup.ready", 0)?.(true);
+      if (!loadFailed) void refreshFolders();
     },
 
     importFolder: async () => {
@@ -733,11 +784,21 @@ export const useStore = create<State>((set, get, store) => {
       persist();
     },
     setLayout: (layout) => {
-      set({ layout });
+      set((s) => ({
+        layout,
+        beforeFilmstrip: layout === "filmstrip" ? filmstripOrigin(s.layout, s.beforeFilmstrip) : s.beforeFilmstrip,
+        peek: layout === "filmstrip" || s.layout === "filmstrip" ? false : s.peek,
+      }));
       persist();
     },
-    setGrouped: (grouped) => {
-      set({ grouped });
+    setGroupBy: (groupBy) => {
+      set({ groupBy });
+      persist();
+    },
+    toggleGroup: (key) => {
+      set(({ collapsedGroups: keys }) => ({
+        collapsedGroups: keys.includes(key) ? keys.filter((k) => k !== key) : [...keys.slice(-511), key],
+      }));
       persist();
     },
     setSubfolders: (subfolders) => {

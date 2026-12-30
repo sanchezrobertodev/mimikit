@@ -4,6 +4,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
+| release/1.2.0 | [1.1.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.1.0) | 11 → 12 | Required |
+| release/1.2.0, direct upgrade | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 12 | Required |
+| release/1.2.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 12 | Required |
 | release/1.1.0 | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 11 | Required |
 | release/1.1.0, direct upgrade | [1.0.2](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.2) | 10 → 11 | Required |
 | release/1.1.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 11 | Required |
@@ -12,7 +15,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 | release/1.0.2 | [1.0.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.1) | 10 → 10 | None |
 | release/1.0.1 | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 10 | Required |
 
-On `release/1.1.0`, the upgrade job runs twice against one optimized candidate. The second step uses a separate standard Windows account, working directory and WebView profile. Each step verifies its own published installer and compares hashes within that profile. Both must pass. Manual legacy runs retain the separate schema 9 migration check.
+On `release/1.2.0` and `release/1.1.0`, the upgrade job runs twice against one optimized candidate. The second step uses a separate standard Windows account, working directory and WebView profile. Each step verifies its own published installer and compares hashes within that profile. Both must pass. Manual legacy runs retain the separate schema 9 migration check.
+
+The Windows job keeps screenshots of the generated library at warmup, upgrade, restore and each [library walkthrough](../scripts/validate-upgrade.journey.mjs) step for 14 days. A failed step also attempts to capture the window. Each profile has its own folder in `windows-upgrade-screenshots`. Capture runs outside timed samples. The [published 1.1.0 build](https://github.com/sanchezrobertodev/mimikit/commit/08e609b0cb54c1dbf536cb62f0d8cfb46b8466e8) uses schema 11. Its [final check](https://github.com/sanchezrobertodev/mimikit/actions/runs/52622771616/job/162841258712) reached the grid at a median 645.5 ms on the 1.0.3 profile. First selection took 13.3 ms. Compare both builds within each new job because runners vary.
 
 The release branch determines the target before the version bump. Other manual refs and synthetic installer tests use the checked-out app version. Add a reviewed entry in [upgrade-baselines.mjs](../scripts/upgrade-baselines.mjs) only after verifying the previous public installer and both schemas. Unknown targets stop the test.
 
@@ -20,12 +25,12 @@ The release branch determines the target before the version bump. Other manual r
 
 ## What must survive
 
-1. Check the published x64 installer's SHA-256 against the pin before running it. The released app indexes 2,000 files including the Harbor model, material and texture, a sprite, and 499 sets of image, model, text and JSON files. The first set replaces its JSON file with a generated `tiles.zip` containing `tile.png`.
+1. Check the published x64 installer's SHA-256 against the pin before running it. The released app indexes 2,000 files including the Harbor model, material and texture, a sprite, and 499 sets of image, model, text and JSON files. The first set replaces its JSON file with a generated `tiles.zip` containing `tile.png` and `README.md`.
 2. Save the Harbor pack and reviewed license, a 4 × 4 sprite grid at 12 fps, a favorite, tag, note, rating, project and shortlist. Export the model with credits and check all three receipts against the source and destination. Save a library backup with the released app.
 3. After closing the released app, set its database and sidecars aside. Open a **copy** of the backup with the optimized candidate. Check the schema and backup expectations above. For a migration, verify that `before-upgrade-*.db` retains the old schema and original records. Keep this recovery copy if rolling back. Never point an older app at the migrated database.
 4. Restart, change the note and stage another copy of the original backup as `restore.db`. On the next launch, verify that the edit is gone and that `before-restore-*.db` preserves it. This exercises startup recovery directly. The file picker and in-app restart control are outside this check.
 
-After upgrade and restore, the 1.1.0 candidate opens the original ZIP and previews its image without extracting it into the library. The ZIP remains one physical asset. These checks run outside the measured intervals.
+After upgrade and restore, the 1.2.0 candidate previews the image and reads the Markdown document in the original ZIP. The ZIP remains one physical asset. The walkthrough also checks folder styling and navigation, extension filters, layouts and saved views across a restart. These checks run outside the measured intervals.
 
 At upgrade, restart and restore the job checks SQLite integrity, foreign keys, a digest of stable asset fields and associated metadata, and separate SHA-256 manifests of relative paths and file contents for both folders. The original backup must remain byte-identical. Cache entries and scan counters can change. Compare digests **within** a run because absolute paths, receipt dates and generated IDs can differ between runs.
 

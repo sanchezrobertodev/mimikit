@@ -1,4 +1,76 @@
 {
+  "recovery": {
+    "reload": "Recarregar Mimikit",
+    "hint": "O visualizador não carregou. Salve suas alterações antes de recarregar o Mimikit."
+  },
+  "workbench": {
+    "cached": "Prévia de malha gerada",
+    "create": "Criar imagem com o Blender",
+    "explain": "O Blender local usa uma cópia temporária sem execução automática de scripts. Apenas malhas são exibidas. Sem isolamento de segurança.",
+    "trust": "Confio em {{name}}",
+    "cancel": "Cancelar renderização",
+    "generate": "Gerar prévia",
+    "empty": "Nenhuma malha visível na cena.",
+    "large": "Muito grande para a prévia da malha.",
+    "unsupported": "Use o Blender de 4.2 a 5.x.",
+    "timeout": "Renderização interrompida após 45 segundos.",
+    "busy": "Outra prévia está em andamento.",
+    "failed": "Falha ao criar a imagem. Use a prévia salva ou uma exportação 3D.",
+    "unavailable": "É necessário um arquivo local estável de até 256 MiB."
+  },
+  "pdf": {
+    "page": "Página {{page}}",
+    "prev": "Página anterior",
+    "next": "Próxima página",
+    "in": "Ampliar",
+    "out": "Reduzir",
+    "fit": "Ajustar à largura",
+    "password": "Senha necessária. Abra no seu leitor de PDF.",
+    "large": "A prévia de PDF aceita até 32 MiB e 2.000 páginas."
+  },
+  "archive": {
+    "invalid": "Não foi possível exibir este arquivo.",
+    "large": "O arquivo excede os limites da prévia.",
+    "unsupported": "Prévia de PNG, JPEG, WebP e documentos de texto em ZIPs."
+  },
+  "blender": {
+    "open": "Abrir no Blender",
+    "choose": "Escolher Blender…",
+    "back": "Prévia salva",
+    "linked": "Exportação 3D · {{name}}",
+    "save": "Ative as prévias no Blender e salve novamente.",
+    "related": "Do mesmo pacote. As exportações podem ser diferentes.",
+    "older": "Anterior à origem"
+  },
+  "code": {
+    "wrap": "Quebrar linhas",
+    "fold": "Alternar bloco na linha {{line}}"
+  },
+  "data": {
+    "empty": "Nenhuma linha correspondente",
+    "resize": "Redimensionar {{name}}"
+  },
+  "doc": {
+    "preview": "Prévia",
+    "source": "Fonte",
+    "find": "Buscar",
+    "next": "Próximo resultado",
+    "outline": "Índice",
+    "blocked": "Link indisponível",
+    "fallback": "O documento excede os limites da prévia. Exibindo a fonte."
+  },
+  "apps": {
+    "retry": "Tentar de novo",
+    "default": "Abrir no aplicativo padrão",
+    "with": "Abrir com",
+    "changed": "Arquivo indisponível ou alterado. Reconecte a pasta e verifique novamente.",
+    "unavailable": "Não foi possível abrir. Escolha um aplicativo para este formato.",
+    "invalid": "Escolha um aplicativo instalado e tente novamente.",
+    "format": "Aplicativo para arquivos .{{ext}}",
+    "choose": "Escolher aplicativo…",
+    "clear": "Esquecer aplicativo",
+    "trust": "Use um aplicativo confiável. A escolha fica neste dispositivo."
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproduzir a imagem como sprite sheet",

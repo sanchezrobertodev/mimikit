@@ -4,9 +4,10 @@ import { Download, Grid3x3, LoaderCircle, Pause, Play, Repeat, StepBack, StepFor
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { api, assetUrl, errorText } from "../api";
 import { holdFont } from "../lib/fonts";
-import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
+import { previewImport } from "../lib/previewRecovery";
 import { reducedMotion } from "../lib/prefs";
+import { previewKey } from "../lib/browsing";
 import { frameSize, gridFor, guessGrid } from "../lib/sprites";
 import { useStore } from "../store";
 import type { Asset, SpriteSheet } from "../types";
@@ -479,98 +480,39 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
   );
 }
 
-function TextView({ asset, full }: { asset: Asset; full: boolean }) {
-  const [text, setText] = useState<{ text: string; truncated: boolean } | null>(null);
-  const fail = usePreviewFailure();
-  useEffect(() => {
-    setText(null);
-    let live = true;
-    api
-      .readText(asset.id)
-      .then((res) => {
-        if (!live) return;
-        if (asset.ext === "json" && !res.truncated) {
-          try {
-            res = { ...res, text: JSON.stringify(JSON.parse(res.text), null, 2) };
-          } catch {
-            /* not valid JSON: show as-is */
-          }
-        }
-        setText(res);
-      })
-      .catch((e) => live && fail(errorText(e)));
-    return () => {
-      live = false;
-    };
-  }, [asset.id, asset.ext, asset.mtime, asset.cacheStamp, fail]);
-  if (!text) return <Note busy>{t("viewers.text.reading")}</Note>;
-  const lines = text.text.split("\n");
-  const shown = full ? lines.slice(0, 5000) : lines.slice(0, 9);
-  const pad = String(shown.length).length;
-  return (
-    <div
-      className={clsx(
-        "w-full overflow-auto rounded-xl border border-line bg-card font-mono select-text",
-        full ? "max-h-full max-w-[760px] px-6 py-5 text-sm leading-[1.8]" : "px-3.5 py-3 text-xs leading-[1.7]",
-      )}
-    >
-      {shown.map((line, i) => (
-        <div key={i} className="flex gap-3.5 whitespace-pre">
-          <span className="shrink-0 text-right text-faint" style={{ width: `${pad}ch` }}>
-            {i + 1}
-          </span>
-          <span>{line}</span>
-        </div>
-      ))}
-      {(text.truncated || shown.length < lines.length) && (
-        <div className="pt-1 text-faint">
-          {full ? t("viewers.text.truncated", { size: bytes(asset.size) }) : t("viewers.text.moreLines", { count: lines.length - shown.length })}
-        </div>
-      )}
-    </div>
-  );
-}
+const AssetDocument = lazy(() => previewImport(import("./documents/DocumentView")));
+const PdfView = lazy(() => previewImport(import("./documents/PdfView")));
 
-/** A .blend has no 3D view here: the preview picture Blender saved in it, if it has one. */
-function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
-  // undefined while it loads, null when the file has none.
-  const [src, setSrc] = useState<string | null>();
-  useEffect(() => {
-    let live = true;
-    api.preview(asset.id).then(
-      (p) => live && setSrc(convertFileSrc(p)),
-      () => live && setSrc(null),
-    );
-    return () => {
-      live = false;
-    };
-  }, [asset.id, asset.mtime, asset.cacheStamp]);
-
-  if (src === undefined) return <Note busy>{t("viewers.image.decoding")}</Note>;
-  if (src === null)
-    return (
-      <Note>
-        <span className={clsx("font-mono text-fg", full ? "text-[28px]" : "text-xl")}>.blend</span>
-        {t("viewers.blendNoPreview")}
-      </Note>
-    );
-  return (
-    <div className="flex h-full w-full flex-col items-center justify-center gap-3">
-      <img src={src} alt={asset.name} draggable={false} className="min-h-0 w-64 max-w-full flex-1 object-contain" />
-      <span className={chip}>{t("viewers.blendPreview")}</span>
-    </div>
-  );
-}
+const BlendView = lazy(() => previewImport(import("./BlendView")));
 
 // three.js and wavesurfer are most of the bundle, so these load on first use.
-const AudioView = lazy(() => import("./AudioView"));
-const ModelView = lazy(() => import("./ModelView"));
+const AudioView = lazy(() => previewImport(import("./AudioView")));
+const ModelView = lazy(() => previewImport(import("./ModelView")));
+const SvgView = lazy(() => previewImport(import("./SvgView")));
+const EnvironmentView = lazy(() => previewImport(import("./EnvironmentView")));
+const LayeredView = lazy(() => previewImport(import("./LayeredView")));
 
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
   const fail = usePreviewFailure();
+  if (asset.ext === "pdf") return (
+    <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+      <PdfView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+    </Suspense>
+  );
   switch (asset.kind) {
     case "image":
+      if (asset.ext === "psd" || ASEPRITE.has(asset.ext)) {
+        return <Suspense fallback={<span role="status">…</span>}>
+          <LayeredView key={previewKey(asset)} asset={asset}>
+            <ImageView asset={asset} pixelated={pixelated} full={full} />
+          </LayeredView>
+        </Suspense>;
+      }
+      if (asset.ext === "svg" || asset.ext === "exr" || asset.ext === "hdr") {
+        const Special = asset.ext === "svg" ? SvgView : EnvironmentView;
+        return <Suspense fallback={<span role="status">…</span>}><Special key={previewKey(asset)} asset={asset} /></Suspense>;
+      }
       // Keyed so per-asset state (zoom, Animate) never leaks into the next asset.
       return <ImageView key={asset.id} asset={asset} pixelated={pixelated} full={full} />;
     case "audio":
@@ -580,7 +522,11 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
         </Suspense>
       );
     case "model":
-      if (asset.ext === "blend") return <BlendView key={asset.id} asset={asset} full={full} />;
+      if (asset.ext === "blend") return (
+        <Suspense fallback={<Note busy>{t("viewers.image.decoding")}</Note>}>
+          <BlendView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+        </Suspense>
+      );
       return (
         <Suspense
           fallback={
@@ -608,7 +554,11 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
         </video>
       );
     case "text":
-      return <TextView asset={asset} full={full} />;
+      return (
+        <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+          <AssetDocument key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+        </Suspense>
+      );
     default:
       return (
         <Note>

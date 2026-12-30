@@ -6,9 +6,10 @@ import { t } from "../lib/i18n";
 import { shortcut } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Asset } from "../types";
-import { DuplicateBanner, MetaRows, openAsset, PreviewBoundary, revealAsset, Stars } from "./Peek";
+import { DuplicateBanner, MetaRows, PreviewBoundary, revealAsset, Stars } from "./Peek";
+import { PreviewActions } from "./PreviewActions";
 import { Thumb } from "./Thumb";
-import { Button, IconButton, KindPill, Kbd, Label, trapTab } from "./ui";
+import { Button, IconButton, KindPill, Kbd, Label, modalOpen, trapTab } from "./ui";
 import { Viewer } from "./Viewers";
 
 /** How many filmstrip tiles to render on each side of the current one. */
@@ -27,7 +28,10 @@ export function FullView({ list }: { list: Asset[] }) {
   useEffect(() => {
     const prev = document.activeElement as HTMLElement | null;
     dialog.current?.focus();
-    const onKey = (e: KeyboardEvent) => trapTab(e, dialog.current);
+    const onKey = (e: KeyboardEvent) => {
+      // A portal such as Inspect layers owns Tab until its modal closes.
+      if (!modalOpen()) trapTab(e, dialog.current);
+    };
     window.addEventListener("keydown", onKey, true);
     return () => {
       window.removeEventListener("keydown", onKey, true);
@@ -72,11 +76,7 @@ export function FullView({ list }: { list: Asset[] }) {
           <Heart className={clsx("size-4", a.favorite && "fill-current text-fav")} />
         </IconButton>
         <Button onClick={() => void revealAsset(a)}>{t("fullView.showInFolder")}</Button>
-        {a.kind !== "other" && (
-          <Button variant="accent" onClick={() => void openAsset(a)}>
-            {t("fullView.open")}
-          </Button>
-        )}
+        <PreviewActions key={a.id} asset={a} full />
       </div>
 
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px]">

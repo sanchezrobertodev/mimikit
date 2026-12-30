@@ -1,5 +1,6 @@
 import { KIND_NAMES, noFilters, parseQuery, type Filters, type Looks } from "./filter.ts";
 import { pathTo, treeFor } from "./folders.ts";
+import type { FolderState } from "./folderState";
 import type { Prefs } from "./prefs";
 import type { ArchiveLocation, Asset, Collection, FolderFilter, Kind, Root, ViewName } from "../types";
 
@@ -24,7 +25,7 @@ interface Browsing {
   kinds: Kind[];
   sort: Prefs["sort"];
 }
-interface Saved extends Browsing {
+export interface Saved extends Browsing {
   library: string;
   rootPath: string | null;
   cursor: Cursor;
@@ -51,7 +52,9 @@ export function clearWorkspace() {
   try { localStorage.removeItem(key); } catch { /* unavailable storage */ }
 }
 
-export function saveWorkspace(library: string, s: Browsing & { roots: Root[]; selected: Set<number>; activeId: number | null },
+type WorkspaceState = Browsing & { roots: Root[]; selected: Set<number>; activeId: number | null };
+
+export function captureWorkspace(library: string, s: WorkspaceState,
   order: Asset[], anchor: Anchor | null) {
   const { view, colSel, sort } = s;
   if (!views.includes(view)) return;
@@ -71,9 +74,14 @@ export function saveWorkspace(library: string, s: Browsing & { roots: Root[]; se
         && (!anchor || cursor.anchor)) break;
     }
   }
-  const saved: Saved = { library, view, folder, rootPath, colSel, sort, cursor,
+  return { library, view, folder, rootPath, colSel, sort, cursor,
     archive: s.archive?.revision && s.archive.folder.length < 4096 ? s.archive : null,
     query: browsing ? s.query : "", kinds: browsing ? s.kinds : [], filters: browsing ? s.filters : noFilters };
+}
+
+export function saveWorkspace(library: string, s: WorkspaceState, order: Asset[], anchor: Anchor | null) {
+  const saved = captureWorkspace(library, s, order, anchor);
+  if (!saved) return;
   try {
     const raw = JSON.stringify(saved);
     if (raw.length > maxLength) clearWorkspace();
@@ -85,7 +93,15 @@ export function readWorkspace(library: string, assets: Asset[], roots: Root[], c
   try {
     const raw = localStorage.getItem(key);
     if (!raw || raw.length > maxLength) return null;
-    const saved: Saved = JSON.parse(raw);
+    return restoreWorkspace(JSON.parse(raw), library, assets, roots, collections);
+  } catch {
+    return null;
+  }
+}
+
+export function restoreWorkspace(saved: Saved, library: string, assets: Asset[], roots: Root[], collections: Collection[],
+  state?: FolderState | null) {
+  try {
     const { view, folder, rootPath, query, kinds, filters, sort, cursor, colSel } = saved;
     if (saved.library !== library || !views.includes(view) || !roots.length ||
       typeof query !== "string" || !strings(kinds) || !kinds.every((k) => Object.hasOwn(KIND_NAMES, k)) ||
@@ -97,7 +113,7 @@ export function readWorkspace(library: string, assets: Asset[], roots: Root[], c
       if (view !== "library" && view !== "favorites") return null;
       if (!id(folder.rootId) || typeof folder.path !== "string" ||
         !roots.some((r) => r.id === folder.rootId && r.path === rootPath) ||
-        pathTo(treeFor(assets, roots), folder).at(-1)?.path !== folder.path) return null;
+        pathTo(treeFor(assets, roots, state), folder).at(-1)?.path !== folder.path) return null;
     }
     if (view === "collections" && !collections.some((c) => c.id === colSel)) return null;
     const a = saved.archive;

@@ -1,4 +1,76 @@
 {
+  "recovery": {
+    "reload": "重新加载 Mimikit",
+    "hint": "无法加载查看器。请先保存更改，再重新加载 Mimikit。"
+  },
+  "workbench": {
+    "cached": "已生成的网格预览",
+    "create": "使用 Blender 生成静态图",
+    "explain": "本机 Blender 将打开临时副本，禁用脚本自动运行。仅显示网格，不使用沙盒。",
+    "trust": "我信任 {{name}}",
+    "cancel": "取消渲染",
+    "generate": "生成预览",
+    "empty": "场景中没有可见网格。",
+    "large": "文件过大，无法预览网格。",
+    "unsupported": "请使用 Blender 4.2 至 5.x。",
+    "timeout": "渲染已在 45 秒后停止。",
+    "busy": "正在生成另一个预览。",
+    "failed": "Blender 无法生成图片。请尝试已保存的预览或 3D 导出。",
+    "unavailable": "需要不超过 256 MiB 的稳定本地文件。"
+  },
+  "pdf": {
+    "page": "第 {{page}} 页",
+    "prev": "上一页",
+    "next": "下一页",
+    "in": "放大",
+    "out": "缩小",
+    "fit": "适合宽度",
+    "password": "需要密码。请在 PDF 应用中打开。",
+    "large": "PDF 预览上限为 32 MiB 和 2,000 页。"
+  },
+  "archive": {
+    "invalid": "无法预览此文件。",
+    "large": "文件超出预览限制。",
+    "unsupported": "可预览 ZIP 中的 PNG、JPEG、WebP 和文本文档。"
+  },
+  "blender": {
+    "open": "在 Blender 中打开",
+    "choose": "选择 Blender…",
+    "back": "已保存的预览",
+    "linked": "3D 导出 · {{name}}",
+    "save": "请在 Blender 中启用文件预览并重新保存。",
+    "related": "来自同一资源包，导出内容可能不同。",
+    "older": "早于源文件"
+  },
+  "code": {
+    "wrap": "自动换行",
+    "fold": "折叠或展开第 {{line}} 行的代码块"
+  },
+  "data": {
+    "empty": "没有匹配的行",
+    "resize": "调整 {{name}} 列宽"
+  },
+  "doc": {
+    "preview": "预览",
+    "source": "源码",
+    "find": "查找",
+    "next": "下一处匹配",
+    "outline": "大纲",
+    "blocked": "链接不可用",
+    "fallback": "无法在预览限制范围内显示此文档。正在显示源码。"
+  },
+  "apps": {
+    "retry": "重试",
+    "default": "用默认应用打开",
+    "with": "打开方式",
+    "changed": "文件已更改或不可用。请重新连接文件夹并扫描。",
+    "unavailable": "无法打开文件，请为此格式选择应用。",
+    "invalid": "请选择已安装的应用并重试。",
+    "format": ".{{ext}} 文件的应用",
+    "choose": "选择应用…",
+    "clear": "忘记应用",
+    "trust": "请仅选择可信应用。此设置保存在本机。"
+  },
   "image": {
     "decoding": "正在解码…",
     "animateTitle": "将图片作为 sprite sheet 播放",

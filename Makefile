@@ -24,6 +24,7 @@ ui-test:
 	node --experimental-strip-types src/store.test.ts
 	node --experimental-strip-types src/appUpdate.test.ts
 	node --experimental-strip-types src/lib/filter.test.ts
+	node --experimental-strip-types src/lib/browsing.test.ts
 	node --experimental-strip-types src/lib/tags.test.ts
 	node --experimental-strip-types src/lib/credits.test.ts
 	node --experimental-strip-types src/lib/packImport.test.ts
@@ -34,7 +35,11 @@ ui-test:
 	node --experimental-strip-types src/lib/scheduler.test.ts
 	node --experimental-strip-types src/lib/sprites.test.ts
 	node --experimental-strip-types src/lib/delta.test.ts
+	node --experimental-strip-types src/lib/folderState.test.ts
+	node --experimental-strip-types src/lib/folderViewport.test.ts
+	node --experimental-strip-types src/lib/navigation.test.ts
 	node --experimental-strip-types src/lib/mtl.test.ts
+	node --experimental-strip-types src/components/documents/documents.test.ts
 	node --experimental-strip-types src/lib/ply.test.ts
 	node --experimental-strip-types src/lib/latest.test.ts
 	node --experimental-strip-types src/lib/fonts.test.ts

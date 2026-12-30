@@ -2,7 +2,7 @@
   "name": "mimikit",
   "private": true,
   "license": "MIT",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
@@ -23,10 +23,13 @@
     "@tauri-apps/plugin-updater": "^2.14.0",
     "clsx": "^2.1.1",
     "lucide-react": "^1.59.0",
+    "marked": "^18.4.5",
+    "pdfjs-dist": "^6.5.438",
     "react": "^19.3.1",
     "react-dom": "^19.3.1",
     "three": "^0.186.1",
     "wavesurfer.js": "^8.0.2",
+    "yaml": "^2.9.1",
     "zustand": "^5.0.15"
   },
   "devDependencies": {
