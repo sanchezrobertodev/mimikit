@@ -56,8 +56,41 @@ beforeEach(async () => {
   await state().reload();
 });
 
+test("HTML cards skip source reads on disk hits and retire obsolete lookups", async () => {
+  const { requestHtmlThumbnail, forgetThumbnails, refreshLinkedThumbnails } = await vite.ssrLoadModule("/src/lib/thumbs.ts");
+  const { thumbnailLookup, readText } = api;
+  const file = { id: 1, path: "/board.htm", ext: "htm", size: 27, mtime: 42 };
+  let reads = 0, requests = 0;
+  const request = (a = file) => new Promise(resolve => requestHtmlThumbnail(a, resolve));
+  try {
+    api.readText = async () => { reads++; throw Error("offline"); };
+    api.thumbnailLookup = async () => [{ card: "card" + ++requests }];
+    assert.equal(await request(), "card1");
+    assert.equal(await request(), "card1");
+    refreshLinkedThumbnails();
+    assert.equal(await request(), "card2");
+    assert.equal(await request({ ...file, path: "/new.htm" }), "card3");
+    assert.equal(await request({ ...file, mtime: 43 }), "card4");
+    assert.equal(await request({ ...file, size: 1048577 }), null);
+    const late = { ...file, id: 2 };
+    api.thumbnailLookup = async () => { await setImmediate(); return [{}]; };
+    const withdraw = requestHtmlThumbnail(late, () => assert.fail("withdrawn card published"));
+    withdraw();
+    await setImmediate();
+    await setImmediate();
+    assert.equal(reads, 0);
+    assert.equal(await request(late), null);
+    assert.equal(reads, 1);
+    api.thumbnailLookup = async () => [{ card: "retried" }];
+    assert.equal(await request(late), "retried");
+  } finally {
+    forgetThumbnails();
+    Object.assign(api, { thumbnailLookup, readText });
+  }
+});
+
 test("visible preview requests share batches, skip withdrawn cards and retire stale responses", async () => {
-  const { requestThumbnail, thumbnailFor, saveFontSample, forgetThumbnails, refreshModels } =
+  const { requestThumbnail, thumbnailFor, saveFontSample, forgetThumbnails, refreshLinkedThumbnails } =
     await vite.ssrLoadModule("/src/lib/thumbs.ts");
   const original = { thumbnailLookup: api.thumbnailLookup, thumbnail: api.thumbnail, saveThumbnail: api.saveThumbnail };
   const calls: number[][] = [];
@@ -78,7 +111,7 @@ test("visible preview requests share batches, skip withdrawn cards and retire st
     assert.deepEqual(await Promise.all(pending), ["cached-1", "cached-1", "cached-2", "cached-3", true]);
     assert.deepEqual(calls, [[1, 2, 3, 4]]);
     await thumbnailFor(model);
-    refreshModels();
+    refreshLinkedThumbnails();
     await thumbnailFor(model);
     await thumbnailFor({ ...image, cacheStamp: 7 });
     await thumbnailFor({ ...image, path: "/moved" });
@@ -241,6 +274,90 @@ function stubStartupEvents() {
     findDuplicates: noop,
   });
 }
+
+test("a second folder keeps early progress, shows a stopped scan and reports an unchanged rescan", async () => {
+  stubStartupEvents();
+  const { scanPhase } = await vite.ssrLoadModule("/src/lib/startup.ts");
+  const phase = () => scanPhase(state().checks[2]);
+  let progress: (event: unknown) => void;
+  const emit = (phase: string, count: number, status = "pending") =>
+    progress({ rootId: 2, phase, count, status, done: status !== "pending", missing: false });
+  let stops = 0;
+  let starts = 0;
+  const request = Promise.withResolvers<void>();
+  Object.assign(api, {
+    listRoots: async () => [{ id: 1, path: "/existing", status: "online" }],
+    onScanProgress: (cb: typeof progress) => { progress = cb; },
+    pickFolder: async () => "/work",
+    addRoot: async (path: string) => {
+      emit("preparing", 0);
+      emit("indexing", 27);
+      return { path, id: 2 };
+    },
+    cancelScan: async () => { stops++; },
+    rescan: async () => { starts++; await request.promise; },
+  });
+  await state().init();
+  const existing = state().assets;
+  await state().importFolder();
+  assert.equal(state().scanNotice, 2);
+  assert.equal(phase(), "indexing");
+  assert.equal(state().scanning[2], 27);
+  await Promise.all([state().stopScan(2), state().stopScan(2)]);
+  assert.equal(stops, 1);
+  emit("checking", 30);
+  assert.equal(phase(), "stopping");
+  emit("stopped", 30, "incomplete");
+  assert.equal(state().scanning[2], undefined);
+  assert.equal(phase(), "stopped");
+  assert.equal(state().checks[2].count, 30);
+
+  const starting = state().rescan(2);
+  await state().rescan(2);
+  assert.equal(starts, 1);
+  assert.equal(phase(), "queued");
+  assert.equal(state().scanning[2], 0);
+  const stopping = state().stopScan(2);
+  assert.equal(phase(), "stopping");
+  api.listRoots = async () => [{ id: 1, path: "/existing", status: "online" }, { id: 2, path: "/work", status: "incomplete" }];
+  await state().reload();
+  assert.equal(phase(), "stopping");
+  assert.equal(stops, 1);
+  request.resolve();
+  await Promise.all([starting, stopping]);
+  assert.equal(stops, 2);
+  emit("stopped", 0, "incomplete");
+
+  await state().rescan(2);
+  emit("metadata", 30);
+  assert.equal(phase(), "metadata");
+  emit("complete", 30, "online");
+  assert.equal(phase(), "complete");
+  assert.equal(state().checks[2].count, 30);
+  assert.equal(state().scanning[2], undefined);
+  assert.equal(state().assets, existing);
+  useStore.setState({ scanNotice: null, folder: null });
+});
+
+test("a failed rescan or stop leaves its controls available for retry", async () => {
+  stubStartupEvents();
+  const root = { id: 1, path: "/work", status: "online" };
+  api.listRoots = async () => [root];
+  api.rescan = async () => { throw Error("enqueue failed"); };
+  await state().init();
+  await state().rescan(1);
+  assert.equal(state().scanning[1], undefined);
+  assert.equal(state().checks[1].status, "online");
+  assert.match(state().toast.message, /enqueue failed/);
+  api.rescan = async () => {};
+  api.cancelScan = async () => { throw Error("stop failed"); };
+  await state().rescan(1);
+  await state().stopScan(1);
+  assert.equal(state().scanning[1], 0);
+  assert.equal(state().checks[1].stopping, false);
+  assert.match(state().toast.message, /stop failed/);
+  useStore.setState({ scanNotice: null });
+});
 
 test("a watcher rename refreshes saved folders alone and beats stale snapshots and edit replies", async () => {
   stubStartupEvents();

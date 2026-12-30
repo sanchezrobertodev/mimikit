@@ -1,4 +1,20 @@
 {
+  "scan": {
+    "queued": "Scan queued",
+    "preparing": "Preparing scan…",
+    "indexing": "Indexing files…",
+    "checking": "Checking for changes…",
+    "metadata": "Reading metadata…",
+    "stopping": "Stopping…",
+    "stopped": "Scan stopped",
+    "complete": "Scan complete",
+    "offline": "Folder unavailable",
+    "incomplete": "Scan incomplete",
+    "stop": "Stop",
+    "rescan": "Rescan",
+    "checked_one": "{{count}} file checked",
+    "checked_other": "{{count}} files checked"
+  },
   "undo": "Undo",
   "dismiss": "Dismiss",
   "scanning": "Scanning {{names}}…",

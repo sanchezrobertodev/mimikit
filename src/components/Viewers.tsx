@@ -12,6 +12,7 @@ import { frameSize, gridFor, guessGrid } from "../lib/sprites";
 import { useStore } from "../store";
 import type { Asset, SpriteSheet } from "../types";
 import { isTiny } from "./Thumb";
+import { isHtml } from "./documents/paths";
 
 /** Formats the webview shows natively; the rest get a PNG preview from the backend. */
 const NATIVE_IMAGE = new Set(["png", "jpg", "jpeg", "gif", "webp", "bmp", "svg", "ico"]);
@@ -500,6 +501,12 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
       <PdfView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
     </Suspense>
   );
+  // HTML keeps its existing Other classification and explicit Open with policy.
+  if (asset.kind === "text" || isHtml(asset.ext)) return (
+    <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+      <AssetDocument key={previewKey(asset)} asset={asset} full={full} />
+    </Suspense>
+  );
   switch (asset.kind) {
     case "image":
       if (asset.ext === "psd" || ASEPRITE.has(asset.ext)) {
@@ -552,12 +559,6 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
         >
           {t("viewers.videoUnsupported")}
         </video>
-      );
-    case "text":
-      return (
-        <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
-          <AssetDocument key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
-        </Suspense>
       );
     default:
       return (

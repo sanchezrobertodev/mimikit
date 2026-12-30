@@ -12,6 +12,8 @@ import type { Asset } from "../types";
 import { Button, focusAssets, IconButton, KindPill, Label } from "./ui";
 import { PreviewFailure, Viewer } from "./Viewers";
 import { CreditsButton, LicenseButton } from "./Credits";
+import { isHtml } from "./documents/paths";
+import { copyPaths } from "./CopyPath";
 import { hasDefault, openAsset, PreviewActions } from "./PreviewActions";
 
 export async function revealAsset(a: Asset) {
@@ -73,13 +75,6 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
       </div>
     );
   }
-}
-
-export function copyPath(a: Asset) {
-  navigator.clipboard.writeText(a.path).then(
-    () => useStore.getState().showToast(t("peek.pathCopied")),
-    () => useStore.getState().setError(t("peek.copyFailed")),
-  );
 }
 
 /** "lib/sprites/" the way the design shows a file's location. */
@@ -380,7 +375,23 @@ export function CollectionChecks({ items }: { items: Asset[] }) {
   );
 }
 
-export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset: Asset; selectedAssets: Asset[] }) {
+type PeekProps = { list: Asset[]; asset: Asset; selectedAssets: Asset[] };
+
+export function Peek(props: PeekProps) {
+  // Let the selected card paint before mounting the HTML inspector and resizing the grid.
+  // Only delay opening the panel. Subsequent navigation always uses the latest selection.
+  const [ready, setReady] = useState(() => !isHtml(props.asset.ext));
+  useEffect(() => {
+    if (ready) return;
+    let frame = requestAnimationFrame(() => {
+      frame = requestAnimationFrame(() => setReady(true));
+    });
+    return () => cancelAnimationFrame(frame);
+  }, [ready]);
+  return ready ? <Inspector {...props} /> : null;
+}
+
+function Inspector({ list, asset: a, selectedAssets }: PeekProps) {
   const s = useStore();
   // Closing the panel (Esc) while focus is in it hands focus back to the asset list instead of dropping it.
   useEffect(
@@ -397,7 +408,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
   const step = (d: number) => list.length && s.select(list[(Math.max(i, 0) + d + list.length) % list.length].id);
 
   return (
-    <aside aria-label={t("peek.details")} className="flex min-h-0 min-w-0 flex-col border-l border-line bg-panel">
+    <aside aria-label={t("peek.details")} className="flex min-h-0 w-[clamp(300px,30vw,400px)] min-w-0 flex-col border-l border-line bg-panel">
       <div className="flex h-[60px] flex-none items-center gap-1.5 border-b border-line-soft px-3.5">
         <IconButton label={t("peek.previous", { key: "←" })} bordered onClick={() => step(-1)}>
           <ArrowLeft className="size-4" />
@@ -457,12 +468,12 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
       )}
 
       {!multi && (
-        <div className="flex flex-none gap-2 border-t border-line-soft px-3.5 py-3">
+        <div className="flex flex-none flex-wrap gap-2 border-t border-line-soft px-3.5 py-3">
           <PreviewActions key={a.id} asset={a} />
           <Button className="flex-1" onClick={() => void revealAsset(a)}>
             {t("peek.showInFolder")}
           </Button>
-          <Button onClick={() => copyPath(a)}>{t("peek.copyPath")}</Button>
+          <Button onClick={() => void copyPaths([a.path])}>{t("peek.copyPath")}</Button>
         </div>
       )}
     </aside>

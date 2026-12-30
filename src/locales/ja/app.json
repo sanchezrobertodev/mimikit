@@ -1,4 +1,19 @@
 {
+  "scan": {
+    "queued": "スキャン待機中",
+    "preparing": "スキャンを準備中…",
+    "indexing": "ファイルを索引に追加中…",
+    "checking": "変更を確認中…",
+    "metadata": "メタデータを読み込み中…",
+    "stopping": "停止中…",
+    "stopped": "スキャンを停止しました",
+    "complete": "スキャン完了",
+    "offline": "フォルダーにアクセスできません",
+    "incomplete": "スキャン未完了",
+    "stop": "停止",
+    "rescan": "再スキャン",
+    "checked_other": "{{count}} 件のファイルを確認済み"
+  },
   "undo": "元に戻す",
   "dismiss": "閉じる",
   "scanning": "{{names}}をスキャンしています…",

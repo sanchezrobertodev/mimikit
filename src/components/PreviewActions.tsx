@@ -26,6 +26,7 @@ export function PreviewActions({ asset, full = false }: { asset: Asset; full?: b
   const offline = useStore((s) => s.missing[asset.rootId]);
   const canDefault = hasDefault(asset);
   const configurable = /^[a-z0-9]{1,32}$/.test(asset.ext);
+  const toggle = () => { setProgram(undefined); setExpanded(!expanded); };
   const close = () => {
     setExpanded(false);
     anchor.current?.querySelector<HTMLButtonElement>("button[aria-expanded]")?.focus();
@@ -59,7 +60,7 @@ export function PreviewActions({ asset, full = false }: { asset: Asset; full?: b
   };
   if (!canDefault && !configurable) return null;
   return (
-    <div ref={anchor} className="relative flex min-w-0 items-center gap-1" onKeyDown={(e) => {
+    <div ref={anchor} className="relative flex shrink-0 items-center gap-1" onKeyDown={(e) => {
       if (expanded && e.key === "Escape") {
         e.stopPropagation();
         close();
@@ -72,10 +73,15 @@ export function PreviewActions({ asset, full = false }: { asset: Asset; full?: b
         </Button>
       )}
       {configurable && <>
-        <IconButton label={t("viewers.apps.with")} aria-expanded={expanded} bordered
-          onClick={() => { setProgram(undefined); setExpanded(!expanded); }}>
-          <ChevronDown className="size-4" />
-        </IconButton>
+        {canDefault ? (
+          <IconButton label={t("viewers.apps.with")} aria-expanded={expanded} bordered onClick={toggle}>
+            <ChevronDown className="size-4" />
+          </IconButton>
+        ) : (
+          <Button aria-expanded={expanded} onClick={toggle}>
+            {t("viewers.apps.with")} <ChevronDown aria-hidden className="size-4" />
+          </Button>
+        )}
         {expanded && (
           <div className={"absolute z-40 flex max-h-[60vh] w-[min(265px,80vw)] flex-col gap-2 overflow-auto rounded-xl border border-line bg-card p-3 text-xs shadow-xl " + (full ? "top-full right-0 mt-2" : "bottom-full left-0 mb-2")}
             role="group" aria-label={t("viewers.apps.with")}>

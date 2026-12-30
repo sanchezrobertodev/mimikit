@@ -5,7 +5,7 @@ export const restoreSteps = [
 
 // Serialized into the production WebView2 page, like exercise() in validate-upgrade.mjs.
 // No app imports or test hooks. The disposable profile is explicitly seeded in English.
-export async function journey(step) {
+export async function journey({ step, source }) {
   const get = (selector, root = document) => root.querySelector(selector);
   const all = (selector, root = document) => [...root.querySelectorAll(selector)];
   const named = (name, root) => all("button", root).find((b) => b.textContent.trim() === name);
@@ -66,9 +66,14 @@ export async function journey(step) {
     const pin = await until("online pin", pinned);
     const { folders } = await window.__TAURI_INTERNALS__.invoke("folder_state");
     const saved = folders.find((item) => item.path === path);
-    if (!pin.title.endsWith(path) || !saved?.pinned || saved.status !== "online" ||
+    if (!saved?.pinned || saved.status !== "online" ||
         saved.tint !== tint || saved.iconColor !== iconColor || saved.icon !== "trees") {
       throw new Error("Pin or custom folder appearance did not persist");
+    }
+    // The pinned shortcut shows the full Windows path. Saved folder keys remain relative.
+    const expected = source + "\\" + path.replaceAll("/", "\\");
+    if (pin.title !== expected) {
+      throw new Error("Expected pinned path " + expected + ", got " + pin.title);
     }
     return pin;
   }

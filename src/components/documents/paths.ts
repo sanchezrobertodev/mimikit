@@ -20,4 +20,5 @@ export function localPath(base: string, url: string) {
 }
 
 export const markdown = (ext: string) => ext === "md" || ext === "markdown";
+export const isHtml = (ext: string) => ext === "html" || ext === "htm";
 export const anchorOf = (title: string) => title.toLowerCase().replace(/[^\p{L}\p{N}_ -]/gu, "").trim().replace(/ +/g, "-");

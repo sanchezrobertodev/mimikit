@@ -40,16 +40,17 @@ import { openUpdates, useAppUpdate } from "../appUpdate";
 import { AnalysisProgress, MeaningProgress } from "./Analysis";
 import { TaggingProgress } from "./SuggestTags";
 import { UpdateNotice } from "./AppUpdate";
-import { useEffect, useMemo, useState, type ReactNode } from "react";
+import { useEffect, useMemo, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import { getVersion } from "@tauri-apps/api/app";
 import { folderKey, pathTo, treeFor, type FolderNode } from "../lib/folders";
 import { folderColors, orderedPins } from "../lib/folderState";
 import { AppearanceDialog, folderBackground, folderIcon } from "./FolderAppearance";
 import { FolderViewport, SidebarGrip } from "./FolderViewport";
 import { folderRows } from "../lib/folderViewport";
-import { baseName } from "../lib/format";
+import { baseName, folderPath } from "../lib/format";
 import { bytes, kindLabel, num } from "../lib/fmt";
 import { t } from "../lib/i18n";
+import { scanPhase } from "../lib/startup";
 import type { Theme } from "../lib/prefs";
 import { shortcut } from "../lib/shortcuts";
 import { themeName } from "../lib/themes";
@@ -58,6 +59,7 @@ import { KINDS, type Asset, type ViewName } from "../types";
 import { api } from "../api";
 import { MissingFiles } from "./MissingFiles";
 import { ContextMenu } from "./ContextMenu";
+import { CopyPathItem } from "./CopyPath";
 import { Packs } from "./Packs";
 import { Projects } from "./Projects";
 import { Beta, Button, IconButton, Label, Modal, T } from "./ui";
@@ -319,14 +321,34 @@ export function Sidebar({ smart }: { smart: ReadonlyMap<number, Asset[]> }) {
   );
 }
 
+type FolderSurface = "tree" | "pin" | "sticky";
+
 /** Expandable folder tree: roots at the top level, then their folders. Only open branches are rendered. */
 function FolderTree() {
   const s = useStore();
-  const [menu, setMenu] = useState<{ node: FolderNode; trigger: HTMLButtonElement; x: number; y: number } | null>(null);
+  const [menu, setMenu] = useState<{ node: FolderNode; surface: FolderSurface; trigger: HTMLButtonElement; x: number; y: number } | null>(null);
+  const menuRoot = menu && s.roots.find((r) => r.id === menu.node.rootId);
   const closeMenu = () => {
     setMenu(null);
     menu?.trigger.focus({ preventScroll: true });
   };
+  const menuButton = (node: FolderNode, surface: FolderSurface): ButtonHTMLAttributes<HTMLButtonElement> => ({
+    "aria-haspopup": "menu",
+    "aria-expanded": menu?.node.key === node.key && menu.surface === surface,
+    // Regular and pinned rows already handle the entire row, including its gutter.
+    onContextMenu: surface !== "sticky" ? undefined : (e) => {
+      e.preventDefault();
+      e.stopPropagation();
+      setMenu({ node, surface, trigger: e.currentTarget, x: e.clientX, y: e.clientY });
+    },
+    onKeyDown: (e) => {
+      if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
+      e.preventDefault();
+      e.stopPropagation();
+      const box = e.currentTarget.getBoundingClientRect();
+      setMenu({ node, surface, trigger: e.currentTarget, x: box.left + 20, y: box.bottom });
+    },
+  });
   const tree = treeFor(s.assets, s.roots, s.folderState);
   const [customize, setCustomize] = useState<FolderNode | null>(null);
   const saved = useMemo(() => new Map(s.folderState?.folders
@@ -372,7 +394,9 @@ function FolderTree() {
     const scanning = isRoot ? s.scanning[n.rootId] : undefined;
     const missing = isRoot && s.missing[n.rootId];
     const status = scanning !== undefined ? "pending" : s.checks[n.rootId]?.status;
-    const label = status && t(`sidebar.availability.${status}`);
+    const phase = isRoot && s.checks[n.rootId] && scanPhase(s.checks[n.rootId]);
+    const label = phase && (scanning !== undefined || phase === "stopped") ? t(`app.scan.${phase}`) :
+      status && t(`sidebar.availability.${status}`);
     const appearance = saved.get(n.key);
     const { backgroundColor, iconColor } = folderColors(appearance, background);
     const Icon = folderIcon(appearance?.icon, active);
@@ -390,7 +414,9 @@ function FolderTree() {
     const isRoot = !shortcut && depth === 0;
     const open = !!search.trim() || s.expanded.has(n.key);
     const { active, scanning, missing, label, appearance, backgroundColor, icon } = folderPresentation(n, isRoot);
-    const rootPath = isRoot ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
+    const rootPath = isRoot || shortcut ? (s.roots.find((r) => r.id === n.rootId)?.path ?? "") : "";
+    const title = isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n"))
+      : shortcut && rootPath ? folderPath(rootPath, n.path) : n.path;
     return (
       <div key={n.key} role="listitem" className={clsx("group relative flex items-center rounded-lg",
         active ? "bg-active font-medium text-fg" : "hover:bg-hover")}
@@ -398,7 +424,7 @@ function FolderTree() {
         onContextMenu={(e) => {
           e.preventDefault();
           const trigger = e.currentTarget.querySelector<HTMLButtonElement>('button[aria-haspopup="menu"]')!;
-          setMenu({ node: n, trigger, x: e.clientX, y: e.clientY });
+          setMenu({ node: n, surface: shortcut ? "pin" : "tree", trigger, x: e.clientX, y: e.clientY });
         }}>
         {active && <span aria-hidden className="absolute inset-y-1 left-0 w-[3px] rounded-full bg-accent" />}
         {!shortcut && <span className="flex w-6 flex-none justify-center" style={{ marginLeft: depth * 12 }}>
@@ -417,18 +443,10 @@ function FolderTree() {
         <button
           type="button"
           id={shortcut ? undefined : "folder-" + n.key}
-          title={isRoot ? (missing ? t("sidebar.folder.unreachableTitle", { path: rootPath }) : [rootPath, label].filter(Boolean).join("\n")) : shortcut ? [s.roots.find((r) => r.id === n.rootId)?.path, n.path].filter(Boolean).join("/") : n.path}
+          title={title}
           onClick={() => s.go("library", { folder: { rootId: n.rootId, path: n.path } })}
           onDoubleClick={() => !shortcut && n.children.length && (search.trim() ? reveal(n) : s.toggleExpanded(n.key))}
-          aria-haspopup="menu"
-          aria-expanded={menu?.node.key === n.key && !!menu.trigger.id !== shortcut}
-          onKeyDown={(e) => {
-            if (e.key !== "ContextMenu" && !(e.shiftKey && e.key === "F10")) return;
-            e.preventDefault();
-            e.stopPropagation();
-            const box = e.currentTarget.getBoundingClientRect();
-            setMenu({ node: n, trigger: e.currentTarget, x: box.left + 20, y: box.bottom });
-          }}
+          {...menuButton(n, shortcut ? "pin" : "tree")}
           aria-current={active ? "page" : undefined}
           className={clsx(
             "flex h-[30px] min-w-0 flex-1 items-center gap-1.5 rounded-lg text-left -outline-offset-2",
@@ -440,8 +458,8 @@ function FolderTree() {
           {icon}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
           {!shortcut && <span className={clsx("flex items-center gap-1 font-mono text-[11px]", backgroundColor ? "text-fg-2" : "text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
-            {scanning !== undefined && <LoaderCircle role="img" aria-label={t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
-            {num(scanning || n.count)}
+            {scanning !== undefined && <LoaderCircle role="img" aria-label={label ?? t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
+            {num(scanning ?? n.count)}
           </span>}
         </button>
         {shortcut && appearance && (
@@ -458,7 +476,8 @@ function FolderTree() {
               </IconButton>
             )}
             {scanning !== undefined ? (
-              <IconButton label={t("sidebar.folder.stopScan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void api.cancelScan(n.rootId).catch(s.setError)}>
+              <IconButton label={s.checks[n.rootId]?.stopping ? t("app.scan.stopping") : t("sidebar.folder.stopScan", { name: n.name })}
+                className="size-6 -outline-offset-2" disabled={s.checks[n.rootId]?.stopping} onClick={() => void s.stopScan(n.rootId)}>
                 <Square className="size-3.5" />
               </IconButton>
             ) : (
@@ -531,10 +550,11 @@ function FolderTree() {
             }} />
         </label>
         {!rows.length && <p role="status" className="px-2 py-1 text-xs text-muted">{t("folderUI.noFolders")}</p>}
-        <FolderViewport rows={rows} renderRow={folderRow} presentation={folderPresentation} request={request} search={search} />
+        <FolderViewport rows={rows} renderRow={folderRow} presentation={folderPresentation}
+          stickyMenu={(node) => menuButton(node, "sticky")} request={request} search={search} />
       </>}
       {customize && <AppearanceDialog node={customize} initial={saved.get(customize.key)} close={() => setCustomize(null)} />}
-      {menu && (
+      {menu && menuRoot && (
         <ContextMenu at={menu} label={menu.node.name} close={closeMenu}>
           <bdi className="max-w-64 truncate px-2.5 py-1 text-xs text-muted">{menu.node.name}</bdi>
           <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
@@ -553,6 +573,7 @@ function FolderTree() {
             onClick={() => { closeMenu(); reveal(menu.node); }}>
             <Crosshair aria-hidden className="size-4" />{t("folderUI.locate")}
           </Button>
+          <CopyPathItem paths={[folderPath(menuRoot.path, menu.node.path)]} close={closeMenu} />
           <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
             onClick={() => {
               closeMenu();

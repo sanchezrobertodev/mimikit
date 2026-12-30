@@ -4,6 +4,9 @@ import type { WebGLRenderer } from "three";
 import { api, assetUrl, type PreviewLookup } from "../api";
 import type { Asset } from "../types";
 import { holdFont } from "./fonts";
+import { previewKey } from "./browsing";
+import { renderHtmlThumbnail } from "./htmlThumbnails";
+import { requestGlbThumbnail } from "./modelThumb.ts";
 import { createScheduler } from "./scheduler.ts";
 
 type Job = { a: Asset; lookup: PreviewLookup };
@@ -29,25 +32,30 @@ async function flush() {
 }
 
 const isModel = (a: Asset) => a.kind === "model" && a.ext !== "blend";
-let modelRevision = 0;
+let linkedRevision = 0;
 const subscribers = new Set<() => void>();
-export const subscribeModels = (notify: () => void) => {
+export const subscribeLinked = (notify: () => void) => {
   subscribers.add(notify);
   return () => { subscribers.delete(notify); };
 };
-export const modelVersion = () => modelRevision;
-export function refreshModels() {
-  modelRevision++;
+export const linkedVersion = () => linkedRevision;
+export function refreshLinkedThumbnails() {
+  cards.clear(null);
+  linkedRevision++;
   subscribers.forEach((notify) => notify());
 }
-const version = (a: Asset) => JSON.stringify([a.path, a.id, a.cacheStamp ?? a.mtime, a.size, isModel(a) ? modelRevision : 0]);
+const version = (a: Asset) => JSON.stringify([a.path, a.id, a.cacheStamp ?? a.mtime, a.size, isModel(a) ? linkedRevision : 0]);
 
-async function lookupAndRender(a: Asset, signal: AbortSignal) {
-  const key = version(a);
-  const lookup = await new Promise<PreviewLookup | null>((resolve) => {
+function lookupThumbnail(a: Asset, signal: AbortSignal) {
+  return new Promise<PreviewLookup | null>((resolve) => {
     if (!pending.length) queueMicrotask(flush);
     pending.push({ a, signal, resolve });
   });
+}
+
+async function lookupAndRender(a: Asset, signal: AbortSignal) {
+  const key = version(a);
+  const lookup = await lookupThumbnail(a, signal);
   if (!lookup || signal.aborted || version(a) !== key) return null;
   if (lookup.path) return lookup.path;
   const queue = isModel(a) ? models : a.kind === "video" ? videos : a.kind === "font" ? samples : images;
@@ -65,7 +73,27 @@ export function requestThumbnail(a: Asset, onReady: (path: string | null) => voi
   return thumbs.request(version(a), a, onReady);
 }
 
+// Share catalog batches, but never send document cards to drag icons or tagging.
+// Limit the PNG payload per batch and render only two misses at a time.
+type Card = string | false | null;
+const documents = createScheduler<Job, Card>(renderHtmlThumbnail, 2, 0);
+const cards = createScheduler(async (a: Asset, signal): Promise<Card> => {
+  if (!a.size || a.size > 1024 * 1024) return false;
+  const lookup = await lookupThumbnail(a, signal);
+  if (!lookup || signal.aborted) return null;
+  if (lookup.card) return lookup.card;
+  return new Promise<Card>((resolve) => {
+    const withdraw = documents.request(previewKey(a), { a, lookup }, resolve);
+    signal.addEventListener("abort", () => { withdraw(); resolve(null); }, { once: true });
+  });
+}, 12, 64);
+
+export function requestHtmlThumbnail(asset: Asset, ready: (src: string | null) => void) {
+  return cards.request(previewKey(asset), asset, result => ready(result || null));
+}
+
 export function forgetThumbnails() {
+  cards.clear(null);
   thumbs.clear(null);
   for (const queue of [images, videos, models, samples]) queue.clear(null);
 }
@@ -83,6 +111,11 @@ export function thumbnailFor(a: Asset): Promise<string | null> {
 let renderer: WebGLRenderer | null = null;
 
 async function renderModelThumb({ a, lookup }: Job, signal: AbortSignal): Promise<string | null> {
+  if (a.ext === "glb") {
+    const png = await requestGlbThumbnail(assetUrl(a), a.size, signal);
+    if (signal.aborted || png === null) return null;
+    if (png) return api.saveThumbnail(a, lookup, png, []);
+  }
   // Loaded on the first model thumbnail so three.js stays out of the startup bundle.
   const [THREE, { addLights, dispose, frame, loadModel }] = await Promise.all([import("three"), import("./models")]);
   // A lost context (a GPU reset, or too many 3D views open) draws nothing: start over with a new renderer.

@@ -9,7 +9,7 @@ const enabled = (() => {
 })();
 
 type Event = "startup.page" | "startup.ready" | "snapshot.request" | "snapshot.unpack" | "missing.count" | "missing.request" | "duplicates.request"
-  | "update.manual" | "update.background" | "update.request" | "grid.first" | "grid.selection";
+  | "update.manual" | "update.background" | "update.request" | "grid.first" | "grid.selection" | "thumbnail.glb.worker";
 
 export function startTiming(name: Event, start?: number) {
   if (!enabled) return;

@@ -1,4 +1,20 @@
 {
+  "scan": {
+    "queued": "Scan vorgemerkt",
+    "preparing": "Scan wird vorbereitet…",
+    "indexing": "Dateien werden indexiert…",
+    "checking": "Änderungen werden geprüft…",
+    "metadata": "Metadaten werden gelesen…",
+    "stopping": "Wird angehalten…",
+    "stopped": "Scan angehalten",
+    "complete": "Scan abgeschlossen",
+    "offline": "Ordner nicht verfügbar",
+    "incomplete": "Scan unvollständig",
+    "stop": "Anhalten",
+    "rescan": "Neu scannen",
+    "checked_one": "{{count}} Datei geprüft",
+    "checked_other": "{{count}} Dateien geprüft"
+  },
   "undo": "Rückgängig",
   "dismiss": "Schließen",
   "scanning": "Scanne {{names}}…",

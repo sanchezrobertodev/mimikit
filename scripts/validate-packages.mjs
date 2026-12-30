@@ -4,8 +4,8 @@ import assert from "node:assert/strict";
 import { execFileSync, spawn } from "node:child_process";
 import { once } from "node:events";
 import {
-  appendFileSync, chmodSync, copyFileSync, existsSync, mkdirSync, mkdtempSync,
-  readdirSync, readFileSync, realpathSync, statSync,
+  appendFileSync, chmodSync, existsSync, mkdirSync, mkdtempSync,
+  readdirSync, readFileSync, realpathSync, statSync, writeFileSync,
 } from "node:fs";
 import { homedir } from "node:os";
 import { join, resolve } from "node:path";
@@ -42,10 +42,16 @@ function run(program, ...args) {
 // A separate root on each launch proves it is this process that scanned it.
 async function scan(label, command, args = [], env = {}) {
   const source = mkdtempSync(join(tmp, "Read only "));
-  const file = join(source, "Tile.png");
-  copyFileSync("src-tauri/icons/32x32.png", file);
-  const original = readFileSync(file);
-  chmodSync(file, 0o444);
+  const originals = new Map([
+    ["Tile.png", readFileSync("src-tauri/icons/32x32.png")],
+    ["Board.HTML", Buffer.from('<h1>Tile board</h1><img src="Tile.png">')],
+    ["Chart.htm", Buffer.from('<canvas></canvas><script>document.title="Chart"</script>')],
+  ]);
+  for (const [name, bytes] of originals) {
+    const file = join(source, name);
+    writeFileSync(file, bytes);
+    chmodSync(file, 0o444);
+  }
   if (!win) chmodSync(source, 0o555);
   const { lastInsertRowid } = db.prepare("INSERT INTO roots(path) VALUES (?)").run(source);
   const app = spawn(command, args, { stdio: "inherit", env: { ...process.env, ...env }, detached: !win });
@@ -55,16 +61,20 @@ async function scan(label, command, args = [], env = {}) {
       await delay(200);
       assert.ok(app.exitCode === null && !app.signalCode, label + " exited before scan");
       if (!db.prepare("SELECT 1 FROM sqlite_master WHERE name = 'available_assets'").get()) continue;
-      const row = db.prepare("SELECT name, size, kind FROM available_assets WHERE root_id = ?").get(lastInsertRowid);
-      if (!row) continue;
-      assert.equal(row.name, "Tile.png");
-      assert.equal(row.size, original.length);
-      assert.equal(row.kind, "image");
-      assert.deepEqual(readFileSync(file), original);
-      assert.deepEqual(readdirSync(source), ["Tile.png"]);
+      const rows = db.prepare("SELECT name, size, kind, ext FROM available_assets WHERE root_id = ?").all(lastInsertRowid);
+      if (rows.length < originals.size) continue;
+      assert.equal(rows.length, originals.size);
       await delay(2000);
+      assert.deepEqual(readdirSync(source).sort(), [...originals.keys()].sort());
+      for (const [name, bytes] of originals) {
+        const row = rows.find(r => r.name === name);
+        assert.equal(row?.size, bytes.length, name);
+        assert.equal(row.ext, name.split(".").pop().toLowerCase());
+        assert.equal(row.kind, name === "Tile.png" ? "image" : "other");
+        assert.deepEqual(readFileSync(join(source, name)), bytes);
+      }
       assert.ok(app.exitCode === null && !app.signalCode, label + " exited after scan");
-      const result = `${label} ${version} launched and indexed a read-only PNG without changing it`;
+      const result = `${label} ${version} launched and indexed read-only PNG, HTML and HTM files without changing them`;
       console.log(result);
       appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- " + result + "\n");
       return;

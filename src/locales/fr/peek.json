@@ -7,6 +7,8 @@
   "open": "Ouvrir",
   "showInFolder": "Afficher dans le dossier",
   "pathCopied": "Chemin copié",
+  "pathsCopied": "Chemins copiés",
+  "copyPaths": "Copier les chemins",
   "copyFailed": "Impossible de copier dans le presse-papiers.",
   "identicalTo": "Identique à {{names}}",
   "review": "Examiner →",

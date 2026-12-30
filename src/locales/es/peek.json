@@ -7,6 +7,8 @@
   "open": "Abrir",
   "showInFolder": "Mostrar en la carpeta",
   "pathCopied": "Ruta copiada",
+  "pathsCopied": "Rutas copiadas",
+  "copyPaths": "Copiar rutas",
   "copyFailed": "No se pudo copiar al portapapeles.",
   "identicalTo": "Idéntico a {{names}}",
   "review": "Revisar →",

@@ -7,6 +7,8 @@
   "open": "Öffnen",
   "showInFolder": "Im Ordner anzeigen",
   "pathCopied": "Pfad kopiert",
+  "pathsCopied": "Pfade kopiert",
+  "copyPaths": "Pfade kopieren",
   "copyFailed": "Kopieren in die Zwischenablage fehlgeschlagen.",
   "identicalTo": "Identisch mit {{names}}",
   "review": "Prüfen →",

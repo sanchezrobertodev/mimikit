@@ -1,12 +1,15 @@
 import clsx from "clsx";
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { FileCode2 } from "lucide-react";
 import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { assetUrl } from "../api";
+import { previewKey } from "../lib/browsing";
 import { holdFont } from "../lib/fonts";
 import { t } from "../lib/i18n";
 import { watchOnScreen } from "../lib/onScreen";
-import { modelVersion, requestThumbnail, subscribeModels } from "../lib/thumbs";
+import { linkedVersion, requestHtmlThumbnail, requestThumbnail, subscribeLinked } from "../lib/thumbs";
 import type { Asset } from "../types";
+import { isHtml } from "./documents/paths";
 
 const stable = () => 0;
 const noop = () => () => {};
@@ -20,6 +23,18 @@ const sizes: Record<"card" | "row" | "strip", { font: string; ext?: string }> = 
   row: { font: "text-[15px]" },
   strip: { font: "text-[22px]", ext: "text-[10px]" },
 };
+
+function HtmlCard({ asset, size }: { asset: Asset; size: keyof typeof sizes }) {
+  const [image, setImage] = useState<string | null>(null);
+  useEffect(() => size !== "row" ? requestHtmlThumbnail(asset, setImage) : undefined, [asset, size]);
+  if (image) return <img alt="" draggable={false} src={image} onError={() => setImage(null)}
+    className="h-full w-full bg-white object-contain object-top" />;
+  if (size === "row") return <FileCode2 className="size-4 text-muted" />;
+  return <div className="flex min-w-0 flex-col items-center gap-2 px-2 text-center">
+    <FileCode2 className="size-6 text-accent" />
+    {size === "card" && <span className="line-clamp-2 break-all text-xs font-medium text-fg-2">{asset.name.slice(0, -asset.ext.length - 1)}</span>}
+  </div>;
+}
 
 /**
  * Square preview: the real thumbnail on a checkerboard for images, models and videos, "Aa" in the font itself for fonts,
@@ -50,7 +65,8 @@ export function Thumb({
   const onScreen = visible ?? observed;
   const box = useRef<HTMLDivElement>(null);
   const model = asset.kind === "model" && asset.ext !== "blend" && onScreen;
-  const revision = useSyncExternalStore(model ? subscribeModels : noop, model ? modelVersion : stable);
+  const linked = model || (onScreen && size !== "row" && isHtml(asset.ext));
+  const revision = useSyncExternalStore(linked ? subscribeLinked : noop, linked ? linkedVersion : stable);
 
   useEffect(() => (saved === undefined && visible === undefined && box.current
     ? watchOnScreen(box.current, setObserved) : undefined), [saved, visible]);
@@ -86,6 +102,7 @@ export function Thumb({
   }, [saved, onScreen, revision, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
   const picture = src && !failed;
+  const html = saved === undefined && onScreen && isHtml(asset.ext);
   return (
     <div
       ref={box}
@@ -93,11 +110,11 @@ export function Thumb({
       data-kind={asset.kind}
       className={clsx(
         "flex items-center justify-center overflow-hidden",
-        picture || asset.kind === "image" ? "checker" : "stripes",
+        html ? "bg-card" : picture || asset.kind === "image" ? "checker" : "stripes",
         className,
       )}
     >
-      {picture ? (
+      {html ? <HtmlCard key={previewKey(asset) + ":" + revision} asset={asset} size={size} /> : picture ? (
         <img
           src={src}
           alt=""
@@ -106,6 +123,11 @@ export function Thumb({
           onError={() => setFailed(true)}
           className={clsx("h-full w-full object-contain", (pixelated || isTiny(asset)) && "pixelated")}
         />
+      ) : failed && asset.ext === "glb" && size === "card" ? (
+        <div className="flex flex-col items-center gap-1 px-2 text-center">
+          <span className="font-mono text-[11px] text-muted">GLB</span>
+          <span className="line-clamp-2 text-xs text-fg-2">{t("thumb.openToPreview")}</span>
+        </div>
       ) : asset.kind === "font" ? (
         <span style={family ? { fontFamily: family } : undefined} className={clsx("leading-none text-fg", sizes[size].font)}>
           {t("thumb.fontSample")}

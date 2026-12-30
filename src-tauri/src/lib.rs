@@ -104,15 +104,42 @@ pub(crate) fn low_priority() {
     }
 }
 
+#[derive(Serialize, Clone, Copy, PartialEq, Eq)]
+#[serde(rename_all = "lowercase")]
+pub(crate) enum ScanPhase {
+    Queued,
+    Preparing,
+    Indexing,
+    Checking,
+    Metadata,
+    Stopped,
+    Complete,
+}
+
 #[derive(Serialize, Clone)]
 #[serde(rename_all = "camelCase")]
 struct ScanProgress {
     root_id: i64,
     count: usize,
+    phase: ScanPhase,
     done: bool,
     status: Availability,
     /// The root folder couldn't be read (an unplugged drive, a renamed folder), so its assets were kept as they were.
     missing: bool,
+}
+
+fn scan_progress(app: &AppHandle, id: i64, count: usize, phase: ScanPhase, status: Availability) {
+    let _ = app.emit(
+        "scan-progress",
+        ScanProgress {
+            root_id: id,
+            count,
+            phase,
+            done: matches!(phase, ScanPhase::Complete | ScanPhase::Stopped),
+            status,
+            missing: status == Availability::Offline,
+        },
+    );
 }
 
 /// Changed or added rows and removed ids, numbered so the UI can tell when it missed one and must reload.
@@ -149,47 +176,67 @@ fn run_scan(
 ) {
     let timer = timings::start();
     let state = app.state::<AppState>();
-    let progress = |count, done, status| {
-        let _ = app.emit(
-            "scan-progress",
-            ScanProgress {
-                root_id: root.id,
-                count,
-                done,
-                status,
-                missing: status == Availability::Offline,
-            },
-        );
+    let phase = std::cell::Cell::new(ScanPhase::Preparing);
+    let index = watch::index(&state, root.id);
+    let monitor = scan::Monitor {
+        index: index.as_ref(),
+        phase: &mut |next, n| {
+            phase.set(next);
+            scan_progress(app, root.id, n, next, Availability::Pending);
+        },
     };
     // Commits in batches and sends each batch's changes, so the UI shows (and thumbnails) assets while it runs.
     let path = Path::new(&root.path);
-    progress(0, false, Availability::Pending);
-    let result = scan::scan_checked(&state.db, root.id, path, stop, |conn, n, touched| {
+    let mut last = None::<std::time::Instant>;
+    let result = scan::reconcile_live(&state.db, root.id, path, path, stop, monitor, |conn, n, touched| {
         emit_delta(app, conn, touched);
         changed.extend_from_slice(touched);
-        progress(n, false, Availability::Pending);
-    });
-    let verified = matches!(result, Ok((Some(_), true))) && identity == maintenance::identity(path);
-    {
-        let mut complete = state.maintenance.complete.lock().unwrap();
-        complete.remove(&root.id);
-        if verified && let Some(identity) = identity {
-            complete.insert(root.id, identity);
+        // Show the first nonempty commit immediately. Metadata updates don't
+        // increase the file count, and should not rerender the whole library.
+        if n > 0 && phase.get() == ScanPhase::Indexing && last.is_none_or(|t| t.elapsed().as_millis() >= 200) {
+            scan_progress(app, root.id, n, phase.get(), Availability::Pending);
+            last = Some(std::time::Instant::now());
         }
-    }
-
+    });
+    let verified = !stop.load(Ordering::Acquire)
+        && matches!(result, Ok((Some(_), true)))
+        && identity == maintenance::identity(path);
     let scanned = result.map(|(count, _)| count).unwrap_or_else(|e| {
         eprintln!("scan {}: {e}", root.path);
         Some(0)
     });
     timer.finish("scan", scanned.unwrap_or(0));
     let mut queue = state.background.lock().unwrap();
-    let status = queue.record(
-        root.id,
-        Availability::completed(scanned, verified, stop.load(Ordering::Acquire)),
-    );
-    drop(queue);
-    progress(scanned.unwrap_or(0), true, status);
+    if !queue.availability.contains_key(&root.id) {
+        return; // The root was removed while the worker was winding down.
+    }
+    let stopped = stop.load(Ordering::Acquire);
+    // Commit completion and eligibility for missing-file review together.
+    // A concurrent Stop or removal must never authorize cleanup on a partial walk.
+    {
+        let mut complete = state.maintenance.complete.lock().unwrap();
+        complete.remove(&root.id);
+        if verified
+            && !stopped
+            && let Some(identity) = identity
+        {
+            complete.insert(root.id, identity);
+        }
+    }
+    let status = queue.record(root.id, Availability::completed(scanned, verified, stopped));
+    let phase = if status == Availability::Pending {
+        ScanPhase::Queued
+    } else if stopped {
+        ScanPhase::Stopped
+    } else {
+        ScanPhase::Complete
+    };
+    let count = if phase == ScanPhase::Queued {
+        0
+    } else {
+        scanned.unwrap_or(0)
+    };
+    scan_progress(app, root.id, count, phase, status);
 }
 
 // Register before walking so a change during the scan is queued for replay.
@@ -350,8 +397,15 @@ fn prioritize_root(state: State<'_, AppState>, id: Option<i64>) {
 }
 
 #[tauri::command]
-fn cancel_scan(state: State<'_, AppState>, id: i64) {
-    state.background.lock().unwrap().cancel(id);
+fn cancel_scan(app: AppHandle, state: State<'_, AppState>, id: i64) {
+    let mut queue = state.background.lock().unwrap();
+    if queue.cancel(id) {
+        state.maintenance.complete.lock().unwrap().remove(&id);
+        if !queue.has_work(id) {
+            state.scanning.lock().unwrap().remove(&id);
+        }
+        scan_progress(&app, id, 0, ScanPhase::Stopped, Availability::Incomplete);
+    }
 }
 
 #[derive(Serialize)]
@@ -1432,6 +1486,7 @@ pub fn run() {
     let launch = timings::start();
     tauri::Builder::default()
         .manage(bridge::Bridge::default())
+        .manage(document::browser::Browser::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
@@ -1551,6 +1606,9 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             document::read_text,
+            document::browser::run_browser,
+            document::browser::stop_browser,
+            document::pictures::html_images,
             document::read_pdf,
             document::document_reference,
             inspection::environment_pixels,

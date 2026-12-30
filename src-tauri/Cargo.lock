@@ -2663,7 +2663,7 @@ checksum = "6877bb514081ee2a7ff5ef9de3281f14a4dd4bceac4c09388074a6b5df8a139a"
 
 [[package]]
 name = "mimikit"
-version = "1.2.0"
+version = "1.2.1"
 dependencies = [
  "base64 0.22.1",
  "blake3",
@@ -2692,6 +2692,7 @@ dependencies = [
  "serde_json",
  "sha2 0.10.9",
  "symphonia",
+ "tao",
  "tauri",
  "tauri-build",
  "tauri-plugin-dialog",
@@ -2704,8 +2705,11 @@ dependencies = [
  "tokio",
  "trash",
  "walkdir",
+ "webview2-com",
  "winapi-util",
+ "windows 0.62.2",
  "windows-sys 0.61.2",
+ "wry",
 ]
 
 [[package]]

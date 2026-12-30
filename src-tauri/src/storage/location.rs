@@ -152,7 +152,7 @@ fn copy_cache(parent: &Path, entries: &[Entry], free: u64) -> Result<tempfile::T
         .prefix("Mimikit-cache-")
         .tempdir_in(parent)
         .map_err(err)?;
-    for name in ["thumbs", "previews"] {
+    for name in ["thumbs", "previews", "thumbs/html"] {
         fs::create_dir(temp.path().join(name)).map_err(err)?;
     }
     for entry in entries {
@@ -160,10 +160,7 @@ fn copy_cache(parent: &Path, entries: &[Entry], free: u64) -> Result<tempfile::T
         if !entry.unchanged() {
             return Err(CHANGED.into());
         }
-        let out = temp
-            .path()
-            .join(if entry.thumb { "thumbs" } else { "previews" })
-            .join(src.file_name().unwrap());
+        let out = temp.path().join(entry.folder()).join(src.file_name().unwrap());
         let mut input = File::open(src).map_err(err)?;
         let mut output = File::create_new(&out).map_err(err)?;
         let copied = std::io::copy(&mut input, &mut output).map_err(err)?;
@@ -202,6 +199,7 @@ impl Storage {
         let base = location.path.clone();
         Ok(Self {
             journal: journal(data, &base),
+            cards: Mutex::default(),
             writer: Mutex::default(),
             base,
             default,
@@ -243,10 +241,7 @@ impl Storage {
             // Carry ownership and LRU order across the copy, never an old file identity.
             let mut log = File::create_new(journal(&state.data_dir, dir.path())).map_err(err)?;
             for e in &entries {
-                let out = dir
-                    .path()
-                    .join(if e.thumb { "thumbs" } else { "previews" })
-                    .join(e.path.file_name().unwrap());
+                let out = dir.path().join(e.folder()).join(e.path.file_name().unwrap());
                 let next = Entry::read(&out, e.thumb).ok_or(CHANGED)?;
                 writeln!(log, "{} {}", next.token, e.used).map_err(err)?;
             }

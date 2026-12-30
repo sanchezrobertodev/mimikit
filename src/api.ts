@@ -1,4 +1,4 @@
-import { convertFileSrc, invoke } from "@tauri-apps/api/core";
+import { Channel, convertFileSrc, invoke } from "@tauri-apps/api/core";
 import { getVersion } from "@tauri-apps/api/app";
 import { listen, type UnlistenFn } from "@tauri-apps/api/event";
 import { open } from "@tauri-apps/plugin-dialog";
@@ -181,7 +181,7 @@ export interface DownloadProgress {
 /** The update found by the last check, kept for installing. */
 let pendingUpdate: Update | null = null;
 
-export interface PreviewLookup { path: string | null; relPath?: string; generation: number; seq: number }
+export interface PreviewLookup { card?: string; path: string | null; relPath?: string; generation: number; seq: number }
 const source = (a: Asset) => ({ id: a.id, size: a.size, stamp: a.cacheStamp ?? a.mtime, path: a.path });
 
 export interface StorageReport {
@@ -283,7 +283,13 @@ export const api = {
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
   /** An Aseprite file's frame durations in ms, and a PNG of its frames side by side (null for a single frame). */
   asepriteFrames: (id: number) => invoke<{ durations: number[]; strip: string | null }>("aseprite_frames", { id }),
-  readText: (id: number) => invoke<TextPreview>("read_text", { id }),
+  readText: (id: number, expected?: Asset) =>
+    invoke<TextPreview>("read_text", { id, source: expected ? source(expected) : null }),
+  htmlImages: (expected: Asset, base: string | null, refs: string[], small: boolean) =>
+    invoke<{ images: (string | null)[]; paths: string[] }>("html_images", { source: source(expected), base, refs, small }),
+  runBrowser: (expected: Asset, text: string, session: string, onReady: () => void) =>
+    invoke<void>("run_browser", { source: source(expected), text, session, ready: new Channel(onReady) }),
+  stopBrowser: (session: string) => invoke<void>("stop_browser", { session }),
   readPdf: (id: number) => invoke<ArrayBuffer>("read_pdf", { id }),
   documentReference: (id: number, relative: string) => invoke<Asset>("document_reference", { id, relative }),
   setFavorite: (ids: number[], favorite: boolean) => invoke<void>("set_favorite", { ids, favorite }),

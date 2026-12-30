@@ -24,6 +24,7 @@ import { Peek } from "./components/Peek";
 import { openSettings, SettingsDialog } from "./components/Settings";
 import { ShortcutsDialog } from "./components/Shortcuts";
 import { Sidebar } from "./components/Sidebar";
+import { ScanProgress } from "./components/ScanProgress";
 import { SavedLibrary } from "./components/SavedLibrary";
 import { rememberPage } from "./lib/startup";
 import { useWorkspace } from "./useWorkspace";
@@ -121,13 +122,15 @@ function Toast() {
 
 /** Tells screen readers when a scan starts and ends, without reading every count update. */
 function ScanStatus() {
-  const { scanning, roots } = useStore();
-  const names = list(Object.keys(scanning).map((id) => rootLabel(roots, Number(id))));
+  const { scanning, roots, scanNotice, folder } = useStore();
+  const shown = scanNotice ?? folder?.rootId;
+  const names = list(Object.keys(scanning).map(Number).filter(id => id !== shown).map(id => rootLabel(roots, id)));
   const [message, setMessage] = useState("");
   useEffect(
     () =>
       setMessage((prev) =>
-        names ? t("app.scanning", { names }) : prev ? t("app.scanFinished", { count: useStore.getState().assets.length }) : "",
+        names ? t("app.scanning", { names }) : prev && scanNotice === null && !Object.keys(scanning).length
+          ? t("app.scanFinished", { count: useStore.getState().assets.length }) : "",
       ),
     [names],
   );
@@ -421,6 +424,7 @@ export default function App() {
   }, [order, groups, navigable, selection, active, details, peekOn, inline, gallery]);
 
   const scanning = Object.keys(s.scanning).length > 0;
+  const checkingFolder = s.view === "library" && s.folder && s.scanning[s.folder.rootId] !== undefined;
   // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
   useEffect(() => {
     if (s.firstImportRoot === null) return;
@@ -474,10 +478,11 @@ export default function App() {
         {t("app.skipToAssets")}
       </button>
       <Sidebar smart={smart} />
-      <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
+      <div className="grid min-h-0 min-w-0 grid-cols-[minmax(0,1fr)_auto]">
         <ExtensionSource.Provider value={extensions}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
           <Header order={order} />
+          <ScanProgress />
           {navigable && selection.hidden > 0 && (
             <div className="flex items-center gap-3 border-b border-line px-7 py-1 text-xs text-muted">
               <span role="status">{t("assetBrowser.hidden", { count: selection.hidden })}</span>
@@ -498,7 +503,7 @@ export default function App() {
               <div className="min-h-0 flex-1">
                 {visible.length ? (
                   <AssetBrowser assets={order} selected={selection.items} groups={groups} gallery={gallery} />
-                ) : scanning && !s.assets.length ? (
+                ) : checkingFolder || (scanning && !s.assets.length) ? (
                   <Empty title={t("app.empty.scanningTitle")} body={t("app.empty.scanningBody")} />
                 ) : s.view === "library" && !s.assets.length && !s.roots.some((root) => s.missing[root.id]) ? (
                   <Empty

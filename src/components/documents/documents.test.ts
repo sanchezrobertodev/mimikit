@@ -1,9 +1,10 @@
 import assert from "node:assert/strict";
-import { localPath, anchorOf } from "./paths.ts";
+import { localPath, anchorOf, isHtml } from "./paths.ts";
 import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
+import { parseHtml, type ImageRequests } from "./parseHtml.ts";
 import { pageScale } from "./pdfBounds.ts";
 import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
 import { openPreviewReference } from "../../lib/previewNavigation.ts";
@@ -62,6 +63,88 @@ assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
 assert.throws(() => parseCode("x".repeat(8193), "ts"));
 assert.throws(() => parseCode("\n".repeat(20001), "py"));
 console.log("Source highlighting, fold boundaries and line caps passed");
+
+const markup = [
+  '<!-- <img', 'src=x> --><my-card data-id=42', ' title="a >', 'b" hidden>',
+  '<script>const s = "<em>";</script>', '🌲 &amp; </my-card>',
+];
+for (const ext of ["html", "htm"]) {
+  assert(isHtml(ext));
+  const lines = parseCode(markup.join("\r\n"), ext);
+  assert.deepEqual(lines.map((line) => line.raw), markup);
+  assert.deepEqual(lines.map(({ raw, spans }) => spans.map(([a, b, style]) => [raw.slice(a, b), style])), [
+    [['<!-- <img', "comment"]],
+    [['src=x> -->', "comment"], ["<my-card", "keyword"], ["data-id", "name"], ["42", "string"]],
+    [["title", "name"], ['"a >', "string"]],
+    [['b"', "string"], ["hidden", "name"]],
+    [["<script", "keyword"], ["</script", "keyword"]],
+    [["</my-card", "keyword"]],
+  ]);
+  assert.deepEqual(visibleLines(lines, new Set(), "<em>"), [4]);
+}
+assert(!isHtml("xhtml"));
+assert.throws(() => parseCode("<".repeat(8193), "html"), /limit/);
+assert.throws(() => parseCode(("<a>".repeat(2001) + "\n").repeat(30), "htm"), /limit/);
+console.log("HTML source, multiline spans and limits passed");
+
+const artifact = [
+  '<!doctype html><html style="color:tomato"><head style="color:lime"><title>Alignment</title>',
+  '<meta http-equiv="refresh" content="0;url=https://example.invalid">',
+  '<style>@import "https://example.invalid";body{color:#eeffdd;background:#142f29}</style>',
+  '<body onload="run()"><h1>Forest &amp; fern</h1><a href="https://example.invalid">Walk</a>',
+  '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="2" fill="url(#pine)"/><script>run()</script></svg>',
+  '<iframe srcdoc="run()"></iframe><img src="https://example.invalid" onerror="run()">',
+  '<img src="file:///sample.png"><img src="asset://localhost/sample.png"><link rel="stylesheet" href="theme.css">',
+  '<form action="/submit"><input name="field"></form><div style="background:url(https://example.invalid)">Notes</div>',
+].join("");
+const page = parseHtml(artifact, "page");
+const thumbnail = parseHtml(artifact, "image");
+assert(page && thumbnail);
+assert.match(page, /^<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none';/);
+assert.match(page, /<body tabindex="0">/);
+assert.match(parseHtml('<button onclick="run()">Draw</button>', "page")!, /<button tabindex="-1">Draw<\/button>/);
+assert(thumbnail.startsWith("data:image/svg+xml;charset=utf-8,"));
+for (const view of [page, decodeURIComponent(thumbnail.split(",", 2)[1])]) {
+  assert.match(view, /Forest &amp; fern/);
+  assert.match(view, /background:#142f29/);
+  assert.match(view, /fill="url\(#pine\)"/);
+  assert.doesNotMatch(view, /example\.invalid|file:|asset:|theme\.css|run\(\)|<script|<iframe|<form|<input|onload=|onerror=|refresh|@import/i);
+}
+assert(parseHtml('<style>.box{background:red;height:40px}</style><div class="box"></div>', "page"));
+assert(parseHtml('<div style="height:20px;background:teal"></div>', "image"));
+assert.equal(parseHtml("<p hidden>Loading...</p><div id='app'></div><script>draw()</script>", "page"), null);
+assert.equal(parseHtml("<p>lost\uFFFD</p>", "page"), null);
+assert.equal(parseHtml("x".repeat(1048577), "image"), null);
+assert.throws(() => parseHtml("<div>".repeat(65) + "nested", "page"), /depth/);
+assert.throws(() => parseHtml("<br>".repeat(12001), "image"), /nodes/);
+console.log("Static HTML reconstruction, CSS and SVG, inactive resources and limits passed");
+
+const sheet = '<base href="file:///Library/review%20images/"><base href="https://ignored.invalid">' +
+  '<img src="north.png"><img src="../out/south.jpg"><img src="north.png">' +
+  '<img src="https://example.invalid/a"><img src="//server/share/file.png"><img src="asset://other">' +
+  '<script>draw("unlisted.png")</script><div hidden><img src="hidden.png"></div>';
+const png = "data:image/png;base64,Aw==";
+for (const target of ["page", "image"] as const) {
+  const request: ImageRequests = { base: null, refs: [], missing: false };
+  assert.equal(parseHtml(sheet, target, request), null);
+  assert.equal(request.base, "file:///Library/review%20images/");
+  assert.deepEqual(request.refs, ["north.png", "../out/south.jpg"]);
+  assert(request.missing);
+  const images = new Map([["north.png", png], ["../out/south.jpg", "file:///outside.jpg"]]);
+  const result = decodeURIComponent(parseHtml(sheet, target, request, images)!);
+  assert.equal(result.split(png).length, 3);
+  assert.doesNotMatch(result, /<base|file:|asset:|https:|server|\.png|\.jpg|<script/);
+  const many: ImageRequests = { base: null, refs: [], missing: false };
+  parseHtml(Array.from({ length: 30 }, (_, i) => '<img src="' + i + '.png">').join(""), target, many);
+  assert.equal(many.refs.length, target === "page" ? 24 : 6);
+  assert(many.missing);
+}
+const bounded: ImageRequests = { base: null, refs: [], missing: false };
+const large = "data:image/png;base64," + "a".repeat(300000);
+const repeated = parseHtml('<img src="big">'.repeat(100), "image", bounded, new Map([["big", large]]));
+assert(repeated && repeated.length < 524288 && bounded.missing);
+console.log("Local HTML image discovery, deduplication, reconstruction and expansion limits passed");
+
 for (const thumb of [true, false]) {
   const scale = pageScale(9000, 24000, 6000, 3, thumb);
   assert(9000 * 24000 * scale ** 2 <= (thumb ? 100001 : 6000001));
