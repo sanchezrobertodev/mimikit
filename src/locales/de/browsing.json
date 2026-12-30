@@ -26,5 +26,8 @@
   "folders": "Ordner",
   "direct": "Dateien hier",
   "offline": "Offline",
-  "noMatch": "Keine passenden Dateien in diesem Ordner"
+  "noMatch": "Keine passenden Dateien in diesem Ordner",
+  "filmstrip": "Filmstreifen",
+  "choose": "Datei für die Vorschau auswählen",
+  "leave": "Zum vorigen Layout (Esc)"
 }

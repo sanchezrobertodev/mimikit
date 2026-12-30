@@ -34,6 +34,7 @@ import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantCol
 import { displayOrder } from "./lib/browsing";
 import { useAssetGroups } from "./components/useAssetGroups";
 import { useGallery } from "./components/useGallery";
+import { leaveFilmstrip } from "./components/InlinePreview";
 import { ViewCache } from "./lib/viewCache";
 import { extensionSource } from "./lib/extensionOptions";
 import { ExtensionSource } from "./components/ExtensionFilter";
@@ -254,7 +255,7 @@ export default function App() {
   }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const peekOn = s.peek && !!details && (navigable || s.full);
+  const peekOn = s.layout !== "filmstrip" && s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
   const lastView = useRef(s.view);
@@ -320,6 +321,7 @@ export default function App() {
       }
       if (e.key === "Escape") {
         if (st.full) st.setFull(false);
+        else if (navigable && st.layout === "filmstrip") leaveFilmstrip();
         else if (st.peek) st.setPeek(false);
         else if (st.selected.size) st.setSelected([]);
         else if (st.meaningQuery) st.clearMeaning();
@@ -347,7 +349,8 @@ export default function App() {
         if (st.full) st.setFull(false);
         else if (details || selectFirstIfEmpty()) {
           if (details && !active) useStore.setState({ activeId: details.id });
-          st.setPeek(!peekOn);
+          if (st.layout === "filmstrip") st.setFull(true);
+          else st.setPeek(!peekOn);
         }
       } else if (e.key === "Enter") {
         e.preventDefault();
@@ -510,7 +513,7 @@ export default function App() {
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "tags" && s.roots.length > 0 && <TagsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
-          {navigable && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
+          {navigable && s.layout !== "filmstrip" && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
             <div className="pointer-events-none absolute bottom-3.5 left-[calc(var(--sidebar-w)+16px)] z-[5] flex h-[30px] max-w-[calc(100%-var(--sidebar-w)-32px)] flex-wrap content-start items-center gap-x-3.5 gap-y-4 overflow-hidden rounded-[9px] border border-line-soft bg-bg/90 px-3 py-1.5 text-xs whitespace-nowrap text-faint">
               <span>

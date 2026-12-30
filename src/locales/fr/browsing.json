@@ -26,5 +26,8 @@
   "folders": "Dossiers",
   "direct": "Fichiers ici",
   "offline": "Hors connexion",
-  "noMatch": "Aucun fichier correspondant dans ce dossier"
+  "noMatch": "Aucun fichier correspondant dans ce dossier",
+  "filmstrip": "Pellicule",
+  "choose": "Sélectionnez un fichier à prévisualiser",
+  "leave": "Revenir à la disposition précédente (Échap)"
 }

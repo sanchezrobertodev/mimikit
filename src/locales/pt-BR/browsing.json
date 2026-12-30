@@ -26,5 +26,8 @@
   "folders": "Pastas",
   "direct": "Arquivos aqui",
   "offline": "Offline",
-  "noMatch": "Nenhum arquivo correspondente nesta pasta"
+  "noMatch": "Nenhum arquivo correspondente nesta pasta",
+  "filmstrip": "Tira de miniaturas",
+  "choose": "Selecione um arquivo para visualizar",
+  "leave": "Voltar ao layout anterior (Esc)"
 }

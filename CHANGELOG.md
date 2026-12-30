@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Filmstrip combines a large preview with a scrollable thumbnail rail.
 - Inspect saved Blender thumbnails, version information and related models, textures and documents.
 - Read source with syntax colors, folding, line numbers, wrapping and search.
 - Inspect CSV and TSV tables and explore JSON and YAML trees with search and source mode.

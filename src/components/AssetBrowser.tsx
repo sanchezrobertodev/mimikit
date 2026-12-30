@@ -15,6 +15,7 @@ import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
 import { AssetActions } from "./AssetActions";
 import { FolderGallery } from "./FolderGallery";
+import { InlinePreview } from "./InlinePreview";
 import type { Gallery } from "./useGallery";
 import { KindPill, ThumbBadges } from "./ui";
 
@@ -146,10 +147,10 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 /** `assets` contains just the visible, expanded groups in display order. */
 export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups, gallery }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null; gallery: Gallery | null }) {
   const layout = useStore((s) => s.layout);
-  useEffect(() => () => hoverPlay(null), []);
+  useEffect(() => () => hoverPlay(null), [layout]);
   return (
     <AssetActions order={assets} selected={selected}>
-      {gallery ? <FolderGallery gallery={gallery}>
+      {layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> : gallery ? <FolderGallery gallery={gallery}>
         {gallery.loose.length > 0 && <Grid assets={assets} groups={groups} />}
       </FolderGallery> : layout === "list" ? <List assets={assets} groups={groups} /> : <Grid assets={assets} groups={groups} />}
     </AssetActions>
@@ -193,6 +194,58 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
     if (ready && ranked !== undefined) scrollTo(0);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ranked, ready]);
+}
+
+function Filmstrip({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+  const rail = useRef<HTMLDivElement>(null);
+  const { activeId, selected, pixelated, select } = useStore();
+  const handlers = useHandlers(assets);
+  const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
+  const active = assets.find((a) => a.id === activeId);
+  const v = useVirtualizer({
+    horizontal: true,
+    count: items.length,
+    getScrollElement: () => rail.current,
+    estimateSize: (i) => items[i].type === "head" ? 208 : 108,
+    overscan: 3,
+  });
+  useLayoutEffect(() => v.measure(), [items, v]);
+  useActiveScroll(assets, (i) => items.findIndex((l) => l.type === "items" && l.items[0].id === assets[i].id),
+    (line) => { if (line >= 0) v.scrollToIndex(line, { align: "auto" }); });
+  const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
+  return <div className="flex h-full min-h-0 flex-col gap-2 px-7 pb-4">
+    <div className="min-h-0 flex-1"><InlinePreview asset={active} strip /></div>
+    <div ref={rail} {...lb} aria-orientation="horizontal" className={clsx("h-[132px] max-h-[42%] shrink-0 overflow-x-auto", lb.className)}
+      onKeyDown={(e) => {
+        if (assets.length && (e.key === "Home" || e.key === "End")) {
+          e.preventDefault();
+          select(assets[e.key === "Home" ? 0 : assets.length - 1].id);
+        }
+      }}>
+      <div className="relative h-full" style={{ width: v.getTotalSize() }}>
+        {v.getVirtualItems().map((r) => {
+          const l = items[r.index];
+          const style = { left: r.start, width: r.size };
+          if (l.type === "head") return <div key={l.group.key} style={style}
+            className="absolute inset-y-0 flex items-center justify-center border-l border-line-soft">
+            <GroupHead group={l.group} />
+          </div>;
+          const a = l.items[0];
+          return <div key={a.id} id={`asset-${a.id}`} style={style} role="option" draggable
+            aria-selected={selected.has(a.id)} aria-label={assetLabel(a)} title={a.relPath}
+            {...handlers(a)} onMouseEnter={undefined} onMouseLeave={undefined}
+            className="absolute inset-y-0 flex cursor-pointer flex-col gap-1 p-1.5">
+            <div className={clsx("min-h-0 flex-1 overflow-hidden rounded-lg outline-offset-2",
+              selected.has(a.id) && "outline-2 outline-accent", activeId === a.id && "ring-2 ring-fg")}>
+              <Thumb asset={a} pixelated={pixelated} className="h-full w-full"
+                visible={!!v.range && r.index >= v.range.startIndex && r.index <= v.range.endIndex} />
+            </div>
+            <span className="truncate text-xs">{a.name}</span>
+          </div>;
+        })}
+      </div>
+    </div>
+  </div>;
 }
 
 function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
