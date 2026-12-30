@@ -8,6 +8,7 @@ import { groupedTags } from "../lib/tags";
 import { useStore } from "../store";
 import { AnalysisNote } from "./Analysis";
 import { ExtensionFilter } from "./ExtensionFilter";
+import { SavedViews, useSavedView } from "./SavedViews";
 import { IconButton } from "./ui";
 
 const MB = 1024 * 1024;
@@ -95,6 +96,7 @@ function NumField({ label, value, onChange, scale = 1 }: { label: string; value:
 const toggle = (list: string[], v: string) => (list.includes(v) ? list.filter((x) => x !== v) : [...list, v]);
 
 export function FilterButton() {
+  useSavedView();
   const { assets, filters: f, setFilters, ai, tagGroups, go } = useStore();
   const [open, setOpen] = useState(false);
   const root = useRef<HTMLDivElement>(null);
@@ -202,6 +204,7 @@ export function FilterButton() {
             </div>
           </div>
           <div className="overflow-y-auto">
+            <SavedViews />
             <Group title={t("filterPanel.groups.extension")} active={f.exts.length > 0} onClear={() => setFilters({ exts: [] })}>
               <ExtensionFilter />
             </Group>
