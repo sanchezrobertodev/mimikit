@@ -41,5 +41,13 @@
   "reset": "Spalten zurücksetzen",
   "narrow": "Liste bei wenig Platz",
   "masonry": "Mosaik",
-  "contact": "Kontaktbogen"
+  "contact": "Kontaktbogen",
+  "compare": "Ausgewählte Dateien vergleichen",
+  "swap": "A und B tauschen",
+  "replace": "{{side}} ersetzen",
+  "find": "Datei oder Ordner filtern",
+  "fit": "Beide einpassen",
+  "zoom": "Gemeinsamer Zoom",
+  "unavailable": "Datei nicht verfügbar",
+  "thumb": "Nur Vorschaubild"
 }

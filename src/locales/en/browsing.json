@@ -41,5 +41,13 @@
   "reset": "Reset columns",
   "narrow": "List shown while space is limited",
   "masonry": "Masonry",
-  "contact": "Contact sheet"
+  "contact": "Contact sheet",
+  "compare": "Compare selected files",
+  "swap": "Swap A and B",
+  "replace": "Replace {{side}}",
+  "find": "Filter by file or folder",
+  "fit": "Fit both",
+  "zoom": "Linked zoom",
+  "unavailable": "File unavailable",
+  "thumb": "Thumbnail only"
 }

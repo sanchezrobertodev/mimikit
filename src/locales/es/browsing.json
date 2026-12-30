@@ -41,5 +41,13 @@
   "reset": "Restablecer columnas",
   "narrow": "Lista por falta de espacio",
   "masonry": "Mosaico",
-  "contact": "Hoja de contactos"
+  "contact": "Hoja de contactos",
+  "compare": "Comparar archivos seleccionados",
+  "swap": "Intercambiar A y B",
+  "replace": "Reemplazar {{side}}",
+  "find": "Filtrar por archivo o carpeta",
+  "fit": "Ajustar ambos",
+  "zoom": "Zoom sincronizado",
+  "unavailable": "Archivo no disponible",
+  "thumb": "Solo miniatura"
 }
