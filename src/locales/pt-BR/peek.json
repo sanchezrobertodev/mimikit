@@ -7,6 +7,8 @@
   "open": "Abrir",
   "showInFolder": "Mostrar na pasta",
   "pathCopied": "Caminho copiado",
+  "pathsCopied": "Caminhos copiados",
+  "copyPaths": "Copiar caminhos",
   "copyFailed": "Não foi possível copiar para a área de transferência.",
   "identicalTo": "Idêntico a {{names}}",
   "review": "Revisar →",

@@ -7,6 +7,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { CollectionChecks, revealAsset, TagEditor } from "./Peek";
 import { CopyDialog } from "./CopyDialog";
+import { CopyPathItem } from "./CopyPath";
 import { ContextMenu } from "./ContextMenu";
 import { Projects } from "./Projects";
 import { Compare } from "./Compare";
@@ -95,6 +96,7 @@ export function AssetActions({ order, selected, children }: { order: Asset[]; se
         <ContextMenu at={menu} label={t("assetBrowser.assets")} close={close}>
           <span className="px-2.5 py-1 text-xs text-muted">{count}</span>
           {buttons(true)}
+          <CopyPathItem paths={selected.map((a) => a.path)} close={close} />
           {ids.length === 1 && <Button size="sm" variant="ghost" role="menuitem" className="justify-start hover:bg-active"
             onClick={() => { close(); void revealAsset(selected[0]); }}>
             <FolderOpen className="size-4" />{t("peek.showInFolder")}

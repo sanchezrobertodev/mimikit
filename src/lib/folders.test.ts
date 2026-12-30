@@ -3,7 +3,13 @@ import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { groupByFolder, noFilters, visibleAssets, type Scope } from "./filter.ts";
 import { ancestorKeys, buildTree, parentOf, pathTo } from "./folders.ts";
-import { differingParts, rootLabel } from "./format.ts";
+import { differingParts, folderPath, rootLabel } from "./format.ts";
+
+assert.equal(folderPath("C:\\Dev\\hub", ""), "C:\\Dev\\hub");
+assert.equal(folderPath("C:\\", "Art/Old maps"), "C:\\Art\\Old maps");
+assert.equal(folderPath("\\\\nas\\Packs", "3D/岩"), "\\\\nas\\Packs\\3D\\岩");
+assert.equal(folderPath("/", "art/props"), "/art/props");
+assert.equal(folderPath("/home/Studio\\A", "Art/#1"), "/home/Studio\\A/Art/#1");
 
 const asset = (id: number, relPath: string, size = 10, rootId = 1): Asset => ({
   id,

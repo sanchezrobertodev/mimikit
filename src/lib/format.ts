@@ -10,6 +10,13 @@ export function baseName(path: string): string {
   return path.split(/[\\/]/).filter(Boolean).pop() ?? path;
 }
 
+/** Sidebar nodes use "/" within a root. Keep native separators, including for drive and share roots. */
+export function folderPath(root: string, relative: string): string {
+  if (!relative) return root;
+  const separator = root.startsWith("/") ? "/" : "\\";
+  return root + (root.endsWith(separator) ? "" : separator) + relative.replaceAll("/", separator);
+}
+
 /**
  * A library folder's name. When another library folder has the same name, the nearest parent folder that tells them
  * apart follows it: "files · assets" and "files · audio".

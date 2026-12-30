@@ -1,4 +1,4 @@
-import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ReactNode } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState, type ButtonHTMLAttributes, type ReactNode } from "react";
 import clsx from "clsx";
 import { ChevronRight, Ellipsis } from "lucide-react";
 import { t } from "../lib/i18n";
@@ -54,10 +54,11 @@ export function SidebarGrip() {
   );
 }
 
-export function FolderViewport({ rows, renderRow, presentation, request, search }: {
+export function FolderViewport({ rows, renderRow, presentation, stickyMenu, request, search }: {
   rows: FolderRow[];
   renderRow: (node: FolderNode, depth: number) => ReactNode;
   presentation: (node: FolderNode) => { active: boolean; backgroundColor?: string; icon: ReactNode };
+  stickyMenu: (node: FolderNode) => ButtonHTMLAttributes<HTMLButtonElement>;
   request: { key: string } | null;
   search: string;
 }) {
@@ -134,7 +135,7 @@ export function FolderViewport({ rows, renderRow, presentation, request, search 
                 </select>
               </label>
             ) : (
-              <button type="button" key={node.key} onClick={() => focusRow(index)}
+              <button type="button" key={node.key} onClick={() => focusRow(index)} {...stickyMenu(node)}
                 title={node.path || node.name} className={className} style={style}>
                 {content}
               </button>
