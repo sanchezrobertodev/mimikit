@@ -73,6 +73,7 @@
     "runFailed": "Stopped. This page needs unsupported features or exceeded the preview limits. For trusted files, try Open with.",
     "runChanged": "This file changed or is unavailable. Reopen it before running.",
     "runBlocked": "This page uses external scripts or modules. Try Open with for a file you trust.",
+    "runUnavailable": "This system’s webview blocks interactive controls. For a file you trust, use Open with to choose a browser.",
     "runHint": "Open full screen to run scripts.",
     "preview": "Preview",
     "source": "Source",

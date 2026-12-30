@@ -23,6 +23,8 @@ Mimikit checks up to 24 distinct references per page and six per card. Linked PN
 
 In full screen or Filmstrip, choose **Run** and confirm **Run once**. [Running offline](library-review/html-running.png) supports basic inline JavaScript, including buttons, sliders, tabs, timers, SVG and simple 2D canvas drawings. Only interact with files you trust. Avoid entering private information.
 
+Some older WebKit versions on Linux and macOS block input inside the isolated viewer. Mimikit checks this before offering **Run**. If controls are unavailable, use **Preview** or **Source**. For a trusted file, **Open with** can launch your regular browser outside Mimikit’s offline restrictions.
+
 **Restart** resets the page. **Stop** returns to the static preview. Switching to Source, closing the viewer, selecting another file or detecting a changed revision also discards the session. The original stays unchanged.
 
 Scripts run in a separate QuickJS worker with a virtual document. They have no access to app commands, other files, network services, downloads or browser storage. Some browser APIs, external scripts, JavaScript modules and WebGL are unavailable. If a trusted page needs these, use **Open with** to choose a browser. A page that takes too long or fails to run returns to Preview.

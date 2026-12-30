@@ -9,6 +9,37 @@ export const emptyFrame = `<!doctype html><html><head><meta http-equiv="Content-
   <style>body:focus{outline:none}@media(prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}</style>
   </head><body tabindex="0"></body></html>`;
 
+// Older WebKit blocks even a listener installed by the parent in a scriptless
+// document. Check once with an empty output frame before offering Run.
+let inputSupport: Promise<boolean> | undefined;
+export function supportsRunInput() {
+  return inputSupport ??= new Promise<boolean>(resolve => {
+    const frame = document.createElement("iframe");
+    frame.hidden = true;
+    frame.setAttribute("sandbox", "allow-same-origin");
+    const finish = (ok: boolean) => {
+      clearTimeout(timeout);
+      frame.onload = null;
+      frame.remove();
+      resolve(ok);
+    };
+    const timeout = window.setTimeout(() => finish(false), 2500);
+    frame.onload = () => {
+      let received = false;
+      try {
+        const doc = frame.contentDocument!;
+        const button = doc.createElement("button");
+        doc.body.append(button);
+        doc.addEventListener("click", () => { received = true; }, { once: true });
+        button.click();
+      } catch { /* Treat an inaccessible frame as unsupported. */ }
+      finish(received);
+    };
+    frame.srcdoc = emptyFrame;
+    document.body.append(frame);
+  });
+}
+
 // With scripting disabled the browser shows fallback content even when the parent
 // can draw into the bitmap. Only copy changed canvases, finishing before the next step.
 function showDrawing(canvas: HTMLCanvasElement) {

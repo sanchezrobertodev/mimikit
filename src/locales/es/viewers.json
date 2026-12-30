@@ -73,6 +73,7 @@
     "runFailed": "Ejecución detenida. Esta página necesita funciones no compatibles o superó los límites de la vista previa. Si confías en el archivo, prueba «Abrir con».",
     "runChanged": "El archivo cambió o no está disponible. Vuelve a abrirlo antes de ejecutarlo.",
     "runBlocked": "Esta página usa scripts externos o módulos. Si confías en el archivo, prueba «Abrir con».",
+    "runUnavailable": "El visor web del sistema bloquea los controles interactivos. Si confías en el archivo, elige un navegador en «Abrir con».",
     "runHint": "Abre la vista de pantalla completa para ejecutar scripts.",
     "preview": "Vista previa",
     "source": "Fuente",

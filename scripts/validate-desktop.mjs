@@ -588,24 +588,44 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       ensure(image && !image.hasAttribute("src") && !image.naturalWidth, "unexpected image in Run " + id);
     }
   };
-  await runOnce();
-  await checkRunImages();
-  const policy = output().querySelector('meta[http-equiv="Content-Security-Policy"]');
-  ensure(policy?.content.includes("default-src 'none'") && !output().querySelector("script, a[href]"),
-    "active content reached the HTML output frame");
-  ensure(node("boundary").textContent === "Offline" && !window.artifactRan, "HTML guest exposed host APIs");
-  ensure(node("map").getContext("2d").getImageData(8, 8, 1, 1).data[3] === 255, "missing canvas drawing");
-  await until(() => node("map").querySelector("img")?.naturalWidth === 16, "missing scriptless canvas fallback");
-  node("visit").click();
-  await until(() => node("visits")?.textContent === "1" && node("marker")?.getAttribute("fill") === "#2a9d8f",
-    "HTML button did not update the count and SVG");
-  node("toggle").click();
-  await until(() => node("route")?.textContent === "Ridge", "HTML route did not switch");
-  mode("Restart").click();
-  await until(ready, "Restart retained HTML state");
-  await checkRunImages();
-  mode("Stop").click();
-  await until(() => mode("Run") && viewer().querySelector('iframe[sandbox=""]') && !output(), "Stop did not restore Preview");
+  // Independently verify the webview restriction before accepting the fallback.
+  // A missing Run control on a capable engine is always a failure.
+  const probe = document.createElement("iframe");
+  probe.setAttribute("sandbox", "allow-same-origin");
+  probe.hidden = true;
+  probe.srcdoc = '<button>Test</button>';
+  document.body.append(probe);
+  await until(() => probe.contentDocument?.querySelector("button"), "input probe did not load");
+  const target = probe.contentDocument.querySelector("button");
+  let runSupported = false;
+  target.addEventListener("click", () => { runSupported = true; });
+  target.click();
+  probe.remove();
+  if (!runSupported) {
+    ensure(!/^Win/.test(navigator.platform), "Windows blocked interactive input");
+    await until(() => viewer().textContent.includes("webview blocks interactive controls"), "missing compatibility notice");
+    ensure(!mode("Run") && !output(), "offered an inert interactive session");
+  } else {
+    await until(() => mode("Run"), "no Run on a capable webview");
+    await runOnce();
+    await checkRunImages();
+    const policy = output().querySelector('meta[http-equiv="Content-Security-Policy"]');
+    ensure(policy?.content.includes("default-src 'none'") && !output().querySelector("script, a[href]"),
+      "active content reached the HTML output frame");
+    ensure(node("boundary").textContent === "Offline" && !window.artifactRan, "HTML guest exposed host APIs");
+    ensure(node("map").getContext("2d").getImageData(8, 8, 1, 1).data[3] === 255, "missing canvas drawing");
+    await until(() => node("map").querySelector("img")?.naturalWidth === 16, "missing scriptless canvas fallback");
+    node("visit").click();
+    await until(() => node("visits")?.textContent === "1" && node("marker")?.getAttribute("fill") === "#2a9d8f",
+      "HTML button did not update the count and SVG");
+    node("toggle").click();
+    await until(() => node("route")?.textContent === "Ridge", "HTML route did not switch");
+    mode("Restart").click();
+    await until(ready, "Restart retained HTML state");
+    await checkRunImages();
+    mode("Stop").click();
+    await until(() => mode("Run") && viewer().querySelector('iframe[sandbox=""]') && !output(), "Stop did not restore Preview");
+  }
   if (/^Win/.test(navigator.platform)) {
     mode("Browser preview").click();
     await until(() => mode("Open once"), "missing browser confirmation");
@@ -616,7 +636,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     mode("Stop").click();
     await until(() => mode("Browser preview") && !mode("Stop"), "browser did not close");
   }
-  await runOnce();
+  if (runSupported) await runOnce();
   mode("Source").click();
   for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
   ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
@@ -716,12 +736,12 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(rows.filter(row => row[1] === added.id).length === second.count &&
     rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
   return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder"),
-    modelCheck, card: cardPng, stopMs: Math.round(stopped - requested) };
+    modelCheck, runSupported, card: cardPng, stopMs: Math.round(stopped - requested) };
 }
 
 // Reopen the disposable catalog in each language. Limit the content to
 // the smallest supported window even when the runner has a larger screen.
-async function checkDashboard({ language, labels }) {
+async function checkDashboard({ language, labels, runSupported }) {
   const ensure = (ok, what) => { if (!ok) throw Error(language + " / " + what); };
   const wait = () => new Promise(resolve => setTimeout(resolve, 50));
   const until = async (read, what) => {
@@ -753,16 +773,24 @@ async function checkDashboard({ language, labels }) {
   ensure(phone, "phone label");
   phone.click();
   await until(() => frame.style.width === "390px", "phone width");
-  button("run").click();
-  const cancel = await until(() => button("cancelRun"), "confirmation");
-  ensure(document.activeElement === cancel && button("runOnce"), "safe initial focus");
+  if (runSupported) {
+    await until(() => button("run"), "Run");
+    button("run").click();
+    const cancel = await until(() => button("cancelRun"), "confirmation");
+    ensure(document.activeElement === cancel && button("runOnce"), "safe initial focus");
+  } else {
+    await until(() => viewer.textContent.includes(labels.runUnavailable), "compatibility notice");
+    ensure(!button("run"), "inert Run control");
+  }
   for (const b of viewer.querySelectorAll("button")) {
     const rect = b.getBoundingClientRect();
     ensure(rect.width && rect.left >= 0 && rect.right <= 961 && rect.bottom <= 501 &&
       b.scrollWidth <= b.clientWidth + 1, "clipped control " + b.textContent);
   }
-  cancel.click();
-  await until(() => button("run"), "cancel");
+  if (runSupported) {
+    button("cancelRun").click();
+    await until(() => button("run"), "cancel");
+  }
   ensure(!viewer.querySelector('iframe[sandbox="allow-same-origin"]') && !window.cardRan, "unexpected script");
   button("source").click();
   await until(() => viewer.querySelector("code") && viewer.textContent.includes("cardRan"), "literal source");
@@ -858,8 +886,10 @@ try {
   console.log(previous.card ? "HTML card persisted, checking offline restart" : "Session-only HTML fallback");
   assert.deepEqual(readFileSync(join(source, "Swatch.glb")), glb);
   console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
-  console.log("Local HTML images resolved against the base in Preview and Run. Missing, remote and guest paths stayed blocked.");
-  console.log("HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed");
+  console.log("Local HTML pictures in Preview passed. Missing and remote paths stayed blocked.");
+  console.log(previous.runSupported
+    ? "HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed"
+    : "Webview blocked sandbox input. Verified compatibility notice, Preview and Source.");
   if (process.platform === "win32") console.log("Browser preview confirmation, separate WebView2 startup and Stop passed");
   assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
   console.log("HTML thumbnail, sandboxed preview, source search and unchanged original passed");
@@ -878,9 +908,9 @@ try {
   console.log("Credits, focus, high contrast, reduced-motion styles, cancellation and 192 MiB retry passed");
   for (const language of ["en", "de", "es", "fr", "ja", "pt-BR", "zh-CN"]) {
     const labels = JSON.parse(readFileSync("src/locales/" + language + "/viewers.json", "utf8")).doc;
-    localeCheck = { language, labels };
+    localeCheck = { language, labels, runSupported: previous.runSupported };
     assert.equal((await launch()).language, language);
-    console.log("HTML dashboard, keyboard, phone width, confirmation and Source at 960 x 600 passed", language);
+    console.log("HTML dashboard, keyboard, phone width, Run availability and Source at 960 x 600 passed", language);
   }
   localeCheck = undefined;
   assert.equal(readFileSync(join(source, "Dashboard.htm"), "utf8"), dashboard);
