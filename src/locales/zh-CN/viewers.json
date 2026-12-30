@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "无法预览此文件。",
+    "large": "文件超出预览限制。",
+    "unsupported": "可预览 ZIP 中的 PNG、JPEG、WebP 和文本文档。"
+  },
   "blender": {
     "open": "在 Blender 中打开",
     "choose": "选择 Blender…",

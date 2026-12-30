@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "This file could not be previewed.",
+    "large": "This file exceeds the preview limits.",
+    "unsupported": "Preview PNG, JPEG, WebP and text documents inside ZIPs."
+  },
   "blender": {
     "open": "Open in Blender",
     "choose": "Choose Blender…",

@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "このファイルをプレビューできません。",
+    "large": "プレビューの上限を超えています。",
+    "unsupported": "ZIP 内の PNG、JPEG、WebP、テキスト文書をプレビューできます。"
+  },
   "blender": {
     "open": "Blender で開く",
     "choose": "Blender を選択…",

@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Read supported text and data files directly inside ZIPs.
 - Compare two selected assets with swap, replacement, linked zoom and file information.
 - Masonry preserves asset proportions and Contact Sheet fits more thumbnails on screen.
 - Columns shows folders, files and a preview. Details lets you rearrange and resize metadata columns.

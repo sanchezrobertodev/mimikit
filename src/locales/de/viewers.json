@@ -1,4 +1,9 @@
 {
+  "archive": {
+    "invalid": "Dateivorschau fehlgeschlagen.",
+    "large": "Datei zu groß für die Vorschau.",
+    "unsupported": "Vorschau von PNG, JPEG, WebP und Textdokumenten in ZIPs."
+  },
   "blender": {
     "open": "In Blender öffnen",
     "choose": "Blender auswählen…",
