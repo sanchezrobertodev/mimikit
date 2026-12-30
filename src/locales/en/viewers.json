@@ -1,4 +1,16 @@
 {
+  "apps": {
+    "retry": "Retry",
+    "default": "Open with the default app",
+    "with": "Open with",
+    "changed": "File unavailable or changed. Reconnect the folder and rescan.",
+    "unavailable": "Couldn’t open this file. Choose an app for this format.",
+    "invalid": "Choose an installed application and try again.",
+    "format": "App for .{{ext}} files",
+    "choose": "Choose app…",
+    "clear": "Forget app",
+    "trust": "Choose only an app you trust. Saved on this device."
+  },
   "image": {
     "decoding": "Decoding…",
     "animateTitle": "Play the image as a sprite sheet",

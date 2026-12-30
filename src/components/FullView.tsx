@@ -6,7 +6,8 @@ import { t } from "../lib/i18n";
 import { shortcut } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Asset } from "../types";
-import { DuplicateBanner, MetaRows, openAsset, PreviewBoundary, revealAsset, Stars } from "./Peek";
+import { DuplicateBanner, MetaRows, PreviewBoundary, revealAsset, Stars } from "./Peek";
+import { PreviewActions } from "./PreviewActions";
 import { Thumb } from "./Thumb";
 import { Button, IconButton, KindPill, Kbd, Label, trapTab } from "./ui";
 import { Viewer } from "./Viewers";
@@ -72,11 +73,7 @@ export function FullView({ list }: { list: Asset[] }) {
           <Heart className={clsx("size-4", a.favorite && "fill-current text-fav")} />
         </IconButton>
         <Button onClick={() => void revealAsset(a)}>{t("fullView.showInFolder")}</Button>
-        {a.kind !== "other" && (
-          <Button variant="accent" onClick={() => void openAsset(a)}>
-            {t("fullView.open")}
-          </Button>
-        )}
+        <PreviewActions key={a.id} asset={a} full />
       </div>
 
       <div className="grid min-h-0 grid-cols-[minmax(0,1fr)_320px]">

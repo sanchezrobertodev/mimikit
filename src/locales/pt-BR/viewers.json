@@ -1,4 +1,16 @@
 {
+  "apps": {
+    "retry": "Tentar de novo",
+    "default": "Abrir no aplicativo padrão",
+    "with": "Abrir com",
+    "changed": "Arquivo indisponível ou alterado. Reconecte a pasta e verifique novamente.",
+    "unavailable": "Não foi possível abrir. Escolha um aplicativo para este formato.",
+    "invalid": "Escolha um aplicativo instalado e tente novamente.",
+    "format": "Aplicativo para arquivos .{{ext}}",
+    "choose": "Escolher aplicativo…",
+    "clear": "Esquecer aplicativo",
+    "trust": "Use um aplicativo confiável. A escolha fica neste dispositivo."
+  },
   "image": {
     "decoding": "Decodificando…",
     "animateTitle": "Reproduzir a imagem como sprite sheet",

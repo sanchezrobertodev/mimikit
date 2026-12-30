@@ -17,6 +17,7 @@ mod meaning;
 mod packs;
 #[cfg(test)]
 mod performance;
+mod preview_app;
 mod preview_cache;
 mod projects;
 mod receipts;
@@ -1312,7 +1313,7 @@ fn reveal(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), Str
 #[tauri::command(async)]
 fn open_default(app: AppHandle, state: State<'_, AppState>, id: i64) -> Result<(), String> {
     let a = asset(&state, id)?;
-    if a.kind == "other" {
+    if !preview_app::can_open_default(&a.ext) {
         return Err("Mimikit only opens known asset types. Use Show in folder instead.".into());
     }
     app.opener().open_path(checked_source(a)?, None::<&str>).map_err(err)
@@ -1617,6 +1618,7 @@ pub fn run() {
             reveal_path,
             reveal_folder,
             open_default,
+            preview_app::preview_app,
             drag_icon,
             app_updates_supported,
             ignored_folders,

@@ -1,4 +1,16 @@
 {
+  "apps": {
+    "retry": "重试",
+    "default": "用默认应用打开",
+    "with": "打开方式",
+    "changed": "文件已更改或不可用。请重新连接文件夹并扫描。",
+    "unavailable": "无法打开文件，请为此格式选择应用。",
+    "invalid": "请选择已安装的应用并重试。",
+    "format": ".{{ext}} 文件的应用",
+    "choose": "选择应用…",
+    "clear": "忘记应用",
+    "trust": "请仅选择可信应用。此设置保存在本机。"
+  },
   "image": {
     "decoding": "正在解码…",
     "animateTitle": "将图片作为 sprite sheet 播放",
