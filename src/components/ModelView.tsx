@@ -27,6 +27,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
   const showClip = useRef<(i: number) => void>(() => {});
   const reset = useRef<() => void>(() => {});
   const rotate = useRef<(on: boolean) => void>(() => {});
+  const redraw = useRef<() => void>(() => {});
 
   useEffect(() => {
     const el = box.current;
@@ -44,7 +45,6 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
     rotate.current = (on) => {
       controls.autoRotate = on;
     };
-    const clock = new THREE.Clock();
     let mixer: THREE.AnimationMixer | null = null;
     let object: THREE.Object3D | null = null;
     let grid: THREE.GridHelper | null = null;
@@ -59,35 +59,46 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
       scene.add(grid);
     };
     let regrid = () => {};
-    const offTheme = onThemeColors(() => regrid());
-    let raf = 0;
     let live = true;
+    let raf: number | undefined;
+    let lastFrame: number | undefined;
+
+    // Static models can be millions of triangles. Draw only when the view
+    // changes. OrbitControls emits changes during damping as well as input.
+    const requestDraw = () => {
+      if (live && object && raf === undefined) raf = requestAnimationFrame(draw);
+    };
+    function draw(now: number) {
+      raf = undefined;
+      const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
+      if (playing.current) mixer?.update(dt);
+      controls.update(dt);
+      renderer.render(scene, camera);
+      if (controls.autoRotate || (playing.current && mixer)) requestDraw();
+      lastFrame = raf === undefined ? undefined : now;
+    }
+    redraw.current = requestDraw;
+    controls.addEventListener("change", requestDraw);
+    renderer.domElement.addEventListener("webglcontextrestored", requestDraw);
+    const offTheme = onThemeColors(() => { regrid(); requestDraw(); });
 
     const resize = () => {
       const { clientWidth: w, clientHeight: h } = el;
       renderer.setSize(w, h);
       camera.aspect = w / Math.max(1, h);
       camera.updateProjectionMatrix();
+      requestDraw();
     };
     const ro = new ResizeObserver(resize);
     ro.observe(el);
     resize();
-    const loop = () => {
-      raf = requestAnimationFrame(loop);
-      const dt = clock.getDelta();
-      if (playing.current) mixer?.update(dt);
-      controls.update();
-      renderer.render(scene, camera);
-    };
-    loop();
-
     loadModel(asset, renderer)
       .then(({ object: o, animations }) => {
         if (!live) return dispose(o);
         object = o;
         scene.add(o);
         const r = frame(camera, o, controls.target);
-        reset.current = () => frame(camera, o, controls.target);
+        reset.current = () => { frame(camera, o, controls.target); requestDraw(); };
         const floor = new THREE.Box3().setFromObject(o).min.y;
         regrid = () => placeGrid(r * 4, floor);
         regrid();
@@ -99,6 +110,7 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
             m.stopAllAction();
             m.clipAction(animations[i]).play();
             m.update(0);
+            requestDraw();
           };
           showClip.current(0);
         }
@@ -114,9 +126,12 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
     return () => {
       live = false;
       offTheme();
-      cancelAnimationFrame(raf);
+      if (raf !== undefined) cancelAnimationFrame(raf);
+      controls.removeEventListener("change", requestDraw);
+      renderer.domElement.removeEventListener("webglcontextrestored", requestDraw);
       ro.disconnect();
       controls.dispose();
+      grid?.dispose();
       if (object) dispose(object);
       renderer.dispose();
       // Frees the WebGL context now, not at garbage collection: past 16 live contexts the browser kills the oldest,
@@ -126,8 +141,9 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
     };
   }, [asset.id, asset.path, asset.mtime, asset.cacheStamp, fail]);
 
-  useEffect(() => wire.current(wireframe), [wireframe, info]);
-  useEffect(() => rotate.current(spin), [spin, info]);
+  useEffect(() => { wire.current(wireframe); redraw.current(); }, [wireframe, info]);
+  useEffect(() => { rotate.current(spin); redraw.current(); }, [spin, info]);
+  useEffect(() => { redraw.current(); }, [playClip]);
 
   return (
     <div className={clsx("stripes relative w-full overflow-hidden rounded-xl", full ? "h-full" : "h-[200px]")}>

@@ -33,6 +33,7 @@ ui-test:
 	node --experimental-strip-types src/lib/folders.test.ts
 	node --experimental-strip-types src/lib/workspace.test.ts
 	node --experimental-strip-types src/lib/scheduler.test.ts
+	node --experimental-strip-types src/lib/modelThumb.test.ts
 	node --experimental-strip-types src/lib/sprites.test.ts
 	node --experimental-strip-types src/lib/delta.test.ts
 	node --experimental-strip-types src/lib/folderState.test.ts

@@ -13,6 +13,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Fixed
 
+- Browsing folders with large self-contained GLB models stays responsive while thumbnails render in the background on supported devices. Static 3D previews stop redrawing when idle.
 - Folder scans show the current step, elapsed time and files checked. Stop responds sooner in large folders, and Rescan reports completion even when no files changed.
 
 ## [1.2.0] - 2026-12-29

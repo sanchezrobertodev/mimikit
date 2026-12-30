@@ -5,6 +5,7 @@ import { api, assetUrl, type PreviewLookup } from "../api";
 import type { Asset } from "../types";
 import { holdFont } from "./fonts";
 import { clearHtmlThumbnails } from "./htmlThumbnails";
+import { requestGlbThumbnail } from "./modelThumb.ts";
 import { createScheduler } from "./scheduler.ts";
 
 type Job = { a: Asset; lookup: PreviewLookup };
@@ -85,6 +86,11 @@ export function thumbnailFor(a: Asset): Promise<string | null> {
 let renderer: WebGLRenderer | null = null;
 
 async function renderModelThumb({ a, lookup }: Job, signal: AbortSignal): Promise<string | null> {
+  if (a.ext === "glb") {
+    const png = await requestGlbThumbnail(assetUrl(a), a.size, signal);
+    if (signal.aborted || png === null) return null;
+    if (png) return api.saveThumbnail(a, lookup, png, []);
+  }
   // Loaded on the first model thumbnail so three.js stays out of the startup bundle.
   const [THREE, { addLights, dispose, frame, loadModel }] = await Promise.all([import("three"), import("./models")]);
   // A lost context (a GPU reset, or too many 3D views open) draws nothing: start over with a new renderer.

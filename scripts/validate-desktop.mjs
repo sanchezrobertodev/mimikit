@@ -79,6 +79,39 @@ writeFileSync(join(source, "Tile.obj"), [
 ].join("\n"));
 writeFileSync(join(source, "Tile.mtl"), "newmtl oak\nmap_Kd Oak/wood.png\nnewmtl pine\nmap_Kd Pine/wood.png\n");
 
+// One textured triangle in a binary glTF. Keep this independent of any user's models.
+const glb = (() => {
+  const chunk = (data, kind, fill) => {
+    const out = Buffer.alloc(8 + Math.ceil(data.length / 4) * 4, fill);
+    out.writeUInt32LE(out.length - 8);
+    out.write(kind, 4);
+    data.copy(out, 8);
+    return out;
+  };
+  const texture = readFileSync("src-tauri/icons/32x32.png");
+  const geometry = new Float32Array([-1,-1,0, 1,-1,0, 0,1,0, 0,1, 1,1, .5,0]);
+  const bin = Buffer.concat([Buffer.from(geometry.buffer), texture]);
+  const json = {
+    asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
+    meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
+    accessors: [
+      { bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [-1,-1,0], max: [1,1,0] },
+      { bufferView: 1, componentType: 5126, count: 3, type: "VEC2" },
+    ],
+    materials: [{ doubleSided: true, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0 } }],
+    textures: [{ source: 0 }], images: [{ bufferView: 2, mimeType: "image/png" }],
+    buffers: [{ byteLength: bin.length }],
+    bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 24 },
+      { buffer: 0, byteOffset: 60, byteLength: texture.length }],
+  };
+  const bytes = Buffer.concat([Buffer.alloc(12), chunk(Buffer.from(JSON.stringify(json)), "JSON", 32), chunk(bin, "BIN\0", 0)]);
+  bytes.write("glTF");
+  bytes.writeUInt32LE(2, 4);
+  bytes.writeUInt32LE(bytes.length, 8);
+  return bytes;
+})();
+writeFileSync(join(source, "Swatch.glb"), glb);
+
 // One selectable image, one unselected document, one collision with the model.
 const archive = join(source, "Extras.zip");
 const fixture = join(dir, "fixture");
@@ -293,7 +326,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 9, "fixture rescan incomplete");
+  ensure((await completed).count === 10, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
@@ -367,6 +400,72 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(document.activeElement === trigger, "Layers lost fullscreen focus");
   key("Escape");
   while (document.querySelector('[role="dialog"]')) await wait();
+
+  // Count actual WebGL draws in the viewer. An idle, static model should not
+  // keep submitting geometry, but both single changes and movement must wake it.
+  let modelCheck = "WebGL2 unavailable";
+  if (document.createElement("canvas").getContext("webgl2")) {
+    const swatch = document.querySelector('[data-assets] [role="option"][aria-label^="Swatch.glb"]');
+    swatch.scrollIntoView({ block: "center" });
+    const picture = () => swatch.querySelector('[data-kind="model"] img');
+    for (let i = 0; i < 120 && !picture()?.naturalWidth; i++) await wait();
+    ensure(picture()?.naturalWidth === 256 && picture().naturalHeight === 256, "missing GLB card");
+    const workers = performance.getEntriesByName("mimikit.thumbnail.glb.worker", "measure").length;
+    if (navigator.userAgent.includes("Windows") &&
+        typeof OffscreenCanvas !== "undefined" && new OffscreenCanvas(1, 1).getContext("webgl2")) {
+      ensure(workers > 0, "GLB did not use the thumbnail worker");
+    }
+    const proto = WebGL2RenderingContext.prototype;
+    const original = { drawArrays: proto.drawArrays, drawElements: proto.drawElements };
+    let draws = 0;
+    for (const [method, draw] of Object.entries(original)) {
+      proto[method] = function (...args) {
+        if (this.canvas.closest?.('[role="dialog"]')) draws++;
+        return draw.apply(this, args);
+      };
+    }
+    const nextFrame = () => new Promise((resolve) => requestAnimationFrame(resolve));
+    const checkIdle = async () => {
+      // Damping eases the camera to rest after auto-rotation. Wait for it
+      // to settle, then observe actual frames so a busy host cannot fake idle.
+      let last = draws, quiet = 0;
+      for (let i = 0; i < 180 && quiet < 5; i++) {
+        await nextFrame();
+        quiet = draws === last ? quiet + 1 : 0;
+        last = draws;
+      }
+      ensure(quiet === 5, "viewer did not settle after 180 frames");
+      await wait();
+      ensure(draws === last, "idle viewer continued drawing");
+    };
+    try {
+      swatch.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+      for (let i = 0; i < 80 && (!button("Auto-rotate") || !draws); i++) await wait();
+      ensure(draws && button("Wireframe"), "GLB did not draw in full screen");
+      await checkIdle();
+      const idle = draws;
+      button("Wireframe").click();
+      await wait();
+      ensure(draws > idle, "wireframe did not redraw the model");
+      button("Wireframe").click();
+      button("Auto-rotate").click();
+      await wait();
+      const spinning = draws;
+      await wait();
+      ensure(draws > spinning, "auto-rotate stalled");
+      button("Auto-rotate").click();
+      await checkIdle();
+      const paused = draws;
+      button("Reset view").click();
+      await wait();
+      ensure(draws > paused, "reset did not wake the viewer");
+      key("Escape");
+      while (document.querySelector('[role="dialog"]')) await wait();
+      modelCheck = "GLB card, idle viewer, wireframe and rotation passed (" + workers + " worker renders)";
+    } finally {
+      Object.assign(proto, original);
+    }
+  }
 
   // Long documents must scroll inside the middle row, leaving the filmstrip clickable.
   const viewer = () => document.querySelector('[role="dialog"] .document-view');
@@ -586,7 +685,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(rows.filter(row => row[1] === added.id).length === second.count &&
     rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
   return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder"),
-    stopMs: Math.round(stopped - requested) };
+    modelCheck, stopMs: Math.round(stopped - requested) };
 }
 
 const html = readFileSync("dist/index.html", "utf8");
@@ -672,6 +771,8 @@ try {
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
+  console.log(previous.modelCheck);
+  assert.deepEqual(readFileSync(join(source, "Swatch.glb")), glb);
   console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
   console.log("Local HTML images resolved against the base in Preview and Run. Missing, remote and guest paths stayed blocked.");
   console.log("HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed");
