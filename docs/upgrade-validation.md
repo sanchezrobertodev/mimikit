@@ -4,6 +4,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
+| release/1.2.0 | [1.1.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.1.0) | 11 → 11 | None |
+| release/1.2.0, direct upgrade | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 11 | Required |
+| release/1.2.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 11 | Required |
 | release/1.1.0 | [1.0.3](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.3) | 10 → 11 | Required |
 | release/1.1.0, direct upgrade | [1.0.2](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.2) | 10 → 11 | Required |
 | release/1.1.0, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 11 | Required |
@@ -12,7 +15,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 | release/1.0.2 | [1.0.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.1) | 10 → 10 | None |
 | release/1.0.1 | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 10 | Required |
 
-On `release/1.1.0`, the upgrade job runs twice against one optimized candidate. The second step uses a separate standard Windows account, working directory and WebView profile. Each step verifies its own published installer and compares hashes within that profile. Both must pass. Manual legacy runs retain the separate schema 9 migration check.
+On `release/1.2.0` and `release/1.1.0`, the upgrade job runs twice against one optimized candidate. The second step uses a separate standard Windows account, working directory and WebView profile. Each step verifies its own published installer and compares hashes within that profile. Both must pass. Manual legacy runs retain the separate schema 9 migration check.
+
+The Windows job keeps screenshots of the generated library at warmup, upgrade and restore for 14 days. Each profile has its own folder in `windows-upgrade-screenshots`. Capture runs outside timed samples. The [published 1.1.0 build](https://github.com/sanchezrobertodev/mimikit/commit/08e609b0cb54c1dbf536cb62f0d8cfb46b8466e8) uses schema 11. Its [final check](https://github.com/sanchezrobertodev/mimikit/actions/runs/52622771616/job/162841258712) reached the grid at a median 645.5 ms on the 1.0.3 profile. First selection took 13.3 ms. Compare both builds within each new job because runners vary.
 
 The release branch determines the target before the version bump. Other manual refs and synthetic installer tests use the checked-out app version. Add a reviewed entry in [upgrade-baselines.mjs](../scripts/upgrade-baselines.mjs) only after verifying the previous public installer and both schemas. Unknown targets stop the test.
 

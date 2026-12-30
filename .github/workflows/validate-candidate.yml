@@ -55,13 +55,21 @@ jobs:
         run: ./scripts/validate-upgrade.ps1
       - name: Verify an upgrade skipping one release in a second Windows profile
         if: >-
-          ((github.base_ref || github.ref_name) == 'release/1.1.0' ||
+          ((github.base_ref || github.ref_name) == 'release/1.2.0' ||
+          (github.base_ref || github.ref_name) == 'release/1.1.0' ||
           (github.base_ref || github.ref_name) == 'release/1.0.3') && !inputs.legacy
         env:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
           MIMIKIT_DIRECT: 'true'
         run: ./scripts/validate-upgrade.ps1
+      - name: Keep the generated library before upgrade, after upgrade and after restore
+        uses: actions/upload-artifact@v7
+        with:
+          name: windows-upgrade-screenshots
+          path: ${{ runner.temp }}/upgrade-Mimikit*/fixture-*.png
+          if-no-files-found: error
+          retention-days: 14
 
   validate:
     if: github.event_name == 'workflow_dispatch' || startsWith(github.event.pull_request.title, '[validate]')

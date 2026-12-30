@@ -236,6 +236,17 @@ async function run(exe, mode) {
     if (error) throw new Error(error.message);
     const failure = result.exceptionDetails;
     if (failure) throw new Error(failure.exception?.description || failure.exception?.value || failure.text);
+    // Keep screenshots of the generated fixture out of all measured samples.
+    if (["warmup", "upgrade", "restore"].includes(mode)) {
+      ws.send(JSON.stringify({ id: 2, method: "Page.captureScreenshot", params: { format: "png" } }));
+      const [reply] = await once(ws, "message", { signal });
+      const capture = JSON.parse(reply.data);
+      assert.equal(capture.id, 2);
+      if (capture.error) throw new Error(capture.error.message);
+      const png = Buffer.from(capture.result.data, "base64");
+      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+      writeFileSync(`fixture-${mode}.png`, png);
+    }
     if (mode !== "seed") console.log(mode, result.result.value);
     return result.result.value;
   } finally {
