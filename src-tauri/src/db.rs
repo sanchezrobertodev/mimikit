@@ -165,6 +165,7 @@ const MIGRATIONS: &[&[&str]] = &[
     &[crate::projects::workspace::SCHEMA],
     &[TAG_GROUPS],
     &[crate::archive::browse::imports::SCHEMA],
+    &[crate::folder_state::SCHEMA],
 ];
 
 pub fn schema_version(conn: &Connection) -> Result<usize, String> {
@@ -186,7 +187,8 @@ pub fn validate(conn: &Connection) -> Result<()> {
     // Exercise the same columns used by the library without loading every asset on startup.
     roots(conn)?;
     assets(conn, Some(&[]))?;
-    conn.prepare("SELECT file_identity, created_ns FROM assets LIMIT 0")?;
+    conn.prepare("SELECT file_identity, created_ns, first_indexed FROM assets LIMIT 0")?;
+    crate::folder_state::validate(conn)?;
     conn.prepare("SELECT p.title,p.creator,p.source_url,p.version,p.root_id,p.folder,p.cover_id,m.asset_id FROM packs p JOIN pack_assets m ON m.pack_id=p.id LIMIT 0")?;
     conn.prepare("SELECT pack_id,asset_id,license,attribution,reviewed,tags,document_id,document_stamp,document_size FROM licenses LIMIT 0")?;
     conn.prepare("SELECT id,asset_id,source_id,source_path,destination,relative_path,fingerprint,copied_at FROM export_receipts LIMIT 0")?;
@@ -304,6 +306,7 @@ pub struct Asset {
     pub size: i64,
     pub mtime: i64,
     pub cache_stamp: i64,
+    pub first_indexed: Option<i64>,
     pub width: Option<i64>,
     pub height: Option<i64>,
     pub favorite: bool,
@@ -374,7 +377,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
     const SELECT: &str = "SELECT a.id, a.root_id, a.rel_path, a.name, a.ext, a.kind, a.size, a.mtime, a.width, a.height, a.favorite,
                 (SELECT group_concat(tag, char(31)) FROM asset_tags t WHERE t.asset_id = a.id), coalesce(m.rating, 0),
                 i.duration_ms, i.sample_rate, i.channels, i.bits,
-                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp
+                (SELECT group_concat(tag, char(31)) FROM tag_suggestions s WHERE s.asset_id = a.id), a.cache_stamp, a.first_indexed
          FROM available_assets a LEFT JOIN asset_meta m ON m.asset_id = a.id
          LEFT JOIN audio_info i ON i.asset_id = a.id AND a.kind = 'audio' AND i.size = a.size AND i.mtime = a.cache_stamp";
     // Keep the ID predicate separate so SQLite can seek by primary key.
@@ -404,6 +407,7 @@ pub fn assets(conn: &Connection, only: Option<&[i64]>) -> Result<Vec<Asset>> {
             size: r.get(6)?,
             mtime: r.get(7)?,
             cache_stamp: r.get(18)?,
+            first_indexed: r.get(19)?,
             width: r.get(8)?,
             height: r.get(9)?,
             favorite: r.get(10)?,
@@ -1173,26 +1177,26 @@ mod tests {
     use super::*;
 
     #[test]
-    fn both_1_0_patch_profiles_keep_a_schema_10_recovery_copy() {
-        for version in ["1.0.2", "1.0.3"] {
+    fn released_profiles_keep_a_recovery_copy_at_the_original_schema() {
+        for (version, schema) in [("1.0.2", 10), ("1.0.3", 10), ("1.1.0", 11)] {
             let dir = tempfile::tempdir().unwrap();
             let path = dir.path().join("library.db");
             let backups = dir.path().join("backups");
             std::fs::create_dir(&backups).unwrap();
             let old = Connection::open(&path).unwrap();
-            for sql in MIGRATIONS[..10].iter().copied().flatten() {
+            for sql in MIGRATIONS[..schema].iter().copied().flatten() {
                 old.execute_batch(sql).unwrap();
             }
-            old.pragma_update(None, "user_version", 10).unwrap();
+            old.pragma_update(None, "user_version", schema as i64).unwrap();
             old.execute("INSERT INTO tag_groups(name,position) VALUES(?1,0)", [version])
                 .unwrap();
             drop(old);
             let upgraded = open_library(&path, Some(&backups)).unwrap();
-            assert_eq!(schema_version(&upgraded).unwrap(), 11);
+            assert_eq!(schema_version(&upgraded).unwrap(), MIGRATIONS.len());
             validate(&upgraded).unwrap();
             let saved = backups.read_dir().unwrap().next().unwrap().unwrap().path();
             let original = Connection::open(saved).unwrap();
-            assert_eq!(schema_version(&original).unwrap(), 10);
+            assert_eq!(schema_version(&original).unwrap(), schema);
             for db in [&original, &upgraded] {
                 assert_eq!(
                     db.query_row("SELECT name FROM tag_groups", [], |r| r.get::<_, String>(0))
@@ -1201,6 +1205,24 @@ mod tests {
                 );
             }
         }
+    }
+
+    #[test]
+    fn interrupted_folder_migration_rolls_back_without_changing_archive_data() {
+        let mut conn = Connection::open_in_memory().unwrap();
+        for sql in MIGRATIONS[..11].iter().copied().flatten() {
+            conn.execute_batch(sql).unwrap();
+        }
+        conn.pragma_update(None, "user_version", 11).unwrap();
+        let mut failed = MIGRATIONS.to_vec();
+        failed[11] = &[crate::folder_state::SCHEMA, "INVALID SQL"];
+        assert!(migrate(&mut conn, 11, &failed).is_err());
+        assert_eq!(schema_version(&conn).unwrap(), 11);
+        assert!(conn.prepare("SELECT first_indexed FROM assets").is_err());
+        assert!(conn.prepare("SELECT * FROM folder_state").is_err());
+        assert!(conn.prepare("SELECT revision FROM archive_imports").is_ok());
+        migrate(&mut conn, 11, MIGRATIONS).unwrap();
+        validate(&conn).unwrap();
     }
 
     #[test]

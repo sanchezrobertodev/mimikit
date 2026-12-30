@@ -35,6 +35,7 @@ beforeEach(async () => {
   Object.assign(api, {
     startupPage: async () => null,
     listRoots: async () => [],
+    folderState: async () => ({ libraryId: "test", folders: [] }),
     listAssets: async () => ({ assets, seq: 0 }),
     listCollections: async () => [{ id: 7, name: "Loot", assetIds: [...members], rule: null }],
     listNotes: async () => ({}),

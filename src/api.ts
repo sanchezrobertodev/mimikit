@@ -7,6 +7,8 @@ import { check, type Update } from "@tauri-apps/plugin-updater";
 import { startDrag } from "@crabnebula/tauri-plugin-drag";
 import type { Swatch } from "./lib/colors";
 import type { ArchiveLocation } from "./types";
+import type { FolderFilter } from "./types";
+import type { FolderEdit, FolderPreference, FolderState } from "./lib/folderState";
 import { startTiming, timedRequest } from "./lib/timings";
 import { unpackAssets, type AssetSnapshot, type AssetsDelta } from "./lib/delta";
 import { t, translateError } from "./lib/i18n";
@@ -223,6 +225,9 @@ export const api = {
     invoke<void>("update_pack", { id, details, purchase: purchase ?? null }),
   deletePack: (id: number) => invoke<void>("delete_pack", { id }),
   listRoots: () => invoke<Root[]>("list_roots"),
+  folderState: () => invoke<FolderState>("folder_state"),
+  updateFolder: ({ rootId, path }: FolderFilter, edit: FolderEdit) =>
+    invoke<FolderPreference>("update_folder", { rootId, path, edit }),
   workspaceId: () => invoke<string>("workspace_id"),
   startupPage: async (hints: number[]) => {
     const page = await timedRequest("startup.page", invoke<{

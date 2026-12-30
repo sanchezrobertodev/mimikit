@@ -27,6 +27,8 @@ export interface Asset {
   mtime: number;
   /** Cache version for same-size replacements with the same modification date. */
   cacheStamp?: number;
+  /** First library observation in milliseconds. Unknown for pre-1.2 assets. */
+  firstIndexed?: number | null;
   width: number | null;
   height: number | null;
   favorite: boolean;

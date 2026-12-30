@@ -5,6 +5,10 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+### Added
+
+- Library backups now include folder preferences and the first date Mimikit saw each new asset. Older files keep an unknown date.
+
 ### Changed
 
 - Windows upgrade checks now compare the new build with 1.1.0 and 1.0.3 and keep screenshots of the restored sample libraries.
