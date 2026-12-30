@@ -123,6 +123,11 @@ export function Thumb({
           onError={() => setFailed(true)}
           className={clsx("h-full w-full object-contain", (pixelated || isTiny(asset)) && "pixelated")}
         />
+      ) : failed && asset.ext === "glb" && size === "card" ? (
+        <div className="flex flex-col items-center gap-1 px-2 text-center">
+          <span className="font-mono text-[11px] text-muted">GLB</span>
+          <span className="line-clamp-2 text-xs text-fg-2">{t("thumb.openToPreview")}</span>
+        </div>
       ) : asset.kind === "font" ? (
         <span style={family ? { fontFamily: family } : undefined} className={clsx("leading-none text-fg", sizes[size].font)}>
           {t("thumb.fontSample")}
