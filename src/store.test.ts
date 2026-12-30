@@ -231,21 +231,70 @@ test("mixed ratings still restore each previous value", async () => {
   assert.deepEqual(assets, initial());
 });
 
+function stubStartupEvents() {
+  const noop = async () => {};
+  Object.assign(api, {
+    onAssetsDelta: noop, onFoldersChanged: noop, onScanProgress: noop,
+    onImageFeatures: noop, onAnalysisStatus: noop, analysisStatus: noop,
+    onMeaningStatus: noop, meaningStatus: noop, onMeaningPreview: noop, meaningWindow: noop,
+    onTaggingStatus: noop, taggingStatus: noop, restoreResult: noop, onAssetsChanged: noop,
+    findDuplicates: noop,
+  });
+}
+
+test("a watcher rename refreshes saved folders alone and beats stale snapshots and edit replies", async () => {
+  stubStartupEvents();
+  const pin = { id: "pin", rootId: 1, path: "old", pinned: 1, icon: "Gem", tint: "#123456" };
+  const snapshot = (path: string) => ({ libraryId: "test", folders: [{ ...pin, path }] });
+  const stale = Promise.withResolvers<ReturnType<typeof snapshot>>();
+  const edit = Promise.withResolvers<typeof pin>();
+  let changed: () => void;
+  let reads = 0;
+  let path = "moved";
+  let assetReads = 0;
+  Object.assign(api, {
+    listRoots: async () => [{ id: 1, status: "online" }],
+    listAssets: async () => { assetReads++; return { assets, seq: 0 }; },
+    folderState: async () => ++reads === 1 ? stale.promise : snapshot(path),
+    updateFolder: () => edit.promise,
+    onFoldersChanged: (cb: () => void) => { changed = cb; },
+  });
+  useStore.setState({ folderState: null });
+  await state().init();
+  const original = state().assets;
+  const before = state().missingVersion;
+  changed!();
+  await setImmediate();
+  assert.deepEqual(state().folderState, snapshot("moved"));
+  stale.resolve(snapshot("old"));
+  await setImmediate();
+  assert.deepEqual(state().folderState, snapshot("moved"));
+
+  // An older command reply cannot move the pin back after a second rename.
+  const saving = state().rememberFolder({ rootId: 1, path });
+  path = "renamed";
+  changed!();
+  await setImmediate();
+  edit.resolve({ ...pin, path: "moved" });
+  await saving;
+  await setImmediate();
+  assert.deepEqual(state().folderState, snapshot("renamed"));
+  assert.equal(assetReads, 1);
+  assert.equal(state().assets, original);
+  assert.equal(state().missingVersion, before);
+});
+
 test("a saved page stays separate while a folder stalls and live changes arrive", async () => {
+  stubStartupEvents();
   let delta: (event: unknown) => void;
   let progress: (event: unknown) => void;
   const ready = Promise.withResolvers<void>();
   const full = Promise.withResolvers<void>();
-  const noop = async () => {};
   const file = { ...assets[0], rootId: 1, path: "/local/A", size: 1 };
   const roots = [{ id: 1, status: "pending" }, { id: 2, status: "pending" }];
   Object.assign(api, {
     onAssetsDelta: (cb: typeof delta) => { delta = cb; },
     onScanProgress: (cb: typeof progress) => { progress = cb; },
-    onImageFeatures: noop, onAnalysisStatus: noop, analysisStatus: noop,
-    onMeaningStatus: noop, meaningStatus: noop, onMeaningPreview: noop, meaningWindow: noop,
-    onTaggingStatus: noop, taggingStatus: noop, restoreResult: noop, onAssetsChanged: noop,
-    findDuplicates: noop,
     listRoots: async () => roots,
     startupPage: async () => ({ assets: [file], seq: 1, counts: { 1: 1, 2: 30000 } }),
     listAssets: async () => {

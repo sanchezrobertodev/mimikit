@@ -712,10 +712,15 @@ impl Change {
         }
     }
 
-    pub fn apply(&self, conn: &Connection, id: i64, touched: &mut Vec<i64>) -> Result<()> {
+    /// Returns whether saved folder paths changed, independently of asset IDs.
+    pub fn apply(&self, conn: &Connection, id: i64, touched: &mut Vec<i64>) -> Result<bool> {
         match self {
-            Self::Rename(from, to) => rename_rows(conn, id, from, to, touched),
-            Self::Missing(rel) => mark_missing(conn, id, rel, touched),
+            Self::Rename(from, to) => {
+                let moved = crate::folder_state::rename(conn, id, from, to)?;
+                rename_rows(conn, id, from, to, touched)?;
+                return Ok(moved);
+            }
+            Self::Missing(rel) => mark_missing(conn, id, rel, touched)?,
             Self::File(f) => {
                 // A ZIP can be rewritten in place and have its original timestamp
                 // restored. Forward this watcher hint even without a catalog edit.
@@ -725,9 +730,9 @@ impl Change {
                 {
                     touched.push(unchanged);
                 }
-                Ok(())
             }
         }
+        Ok(false)
     }
 }
 
@@ -772,7 +777,7 @@ pub fn refresh_path(conn: &Connection, id: i64, root: &Path, path: &Path, touche
     observe(root, None, path, &mut |mut c| {
         c.lookup(conn, id)?;
         c.verify(root);
-        c.apply(conn, id, touched)
+        c.apply(conn, id, touched).map(|_| ())
     })
 }
 
@@ -788,14 +793,12 @@ pub fn rename_path(
     observe(root, Some(from), to, &mut |mut c| {
         c.lookup(conn, id)?;
         c.verify(root);
-        c.apply(conn, id, touched)
+        c.apply(conn, id, touched).map(|_| ())
     })
 }
 
 /// Moves rows in place so a renamed file or folder keeps edits.
 fn rename_rows(conn: &Connection, root_id: i64, from_rel: &str, to_rel: &str, touched: &mut Vec<i64>) -> Result<()> {
-    // A watched empty directory can still have a saved appearance or pin.
-    crate::folder_state::rename(conn, root_id, from_rel, to_rel)?;
     // Editors commonly rename a short-lived, unindexed temp file over a saved
     // asset. With no indexed source this is an in-place edit, or a replayed event.
     if !conn.prepare(

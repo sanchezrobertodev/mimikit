@@ -337,11 +337,15 @@ export const useStore = create<State>((set, get, store) => {
   // A slow, offline root must not delay loading the library. Ignore responses
   // that predate an edit or a newer snapshot.
   let folderRevision = 0;
+  let loadedFolderRevision = 0;
   const refreshFolders = async () => {
     const revision = ++folderRevision;
     try {
       const state = await api.folderState();
-      if (revision === folderRevision) set({ folderState: state });
+      if (revision === folderRevision) {
+        loadedFolderRevision = revision;
+        set({ folderState: state });
+      }
     } catch (error) {
       if (revision === folderRevision) get().setError(error);
     }
@@ -460,10 +464,14 @@ export const useStore = create<State>((set, get, store) => {
     folderState: null,
     rememberFolder: (f) => get().editFolder(f, { type: "remember" }),
     editFolder: async (f, edit) => {
+      const revision = loadedFolderRevision;
       const updated = await api.updateFolder(f, edit);
-      ++folderRevision;
-      set((s) => s.folderState ? { folderState: mergePreference(s.folderState, updated, edit) } : {});
-      if (!get().folderState) await refreshFolders();
+      // A watcher or reload may have moved this or another folder during
+      // the edit. Neither the edit reply nor an overlapping read is enough.
+      const state = get().folderState;
+      if (!state) await refreshFolders();
+      else if (revision !== folderRevision) void refreshFolders();
+      else set({ folderState: mergePreference(state, updated, edit) });
       return updated;
     },
     beforeFilmstrip: "grid",
@@ -524,6 +532,7 @@ export const useStore = create<State>((set, get, store) => {
         incoming.push(d);
         flush();
       });
+      await api.onFoldersChanged(() => void refreshFolders());
       await api.onScanProgress((p) =>
         set((s) => {
           const scanning = { ...s.scanning };
