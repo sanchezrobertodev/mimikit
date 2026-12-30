@@ -56,7 +56,7 @@ globalThis.atob = input => {
 globalThis.Intl = { NumberFormat: class { format(n) { return String(n); } } };
 `;
 
-export async function startEngine(source: string, library: string, guest: string, size: Step) {
+export async function startEngine(source: string, library: string, guest: string, size: Step, imageKeys?: string[]) {
   const { markup, scripts } = prepare(source);
   const module = await newQuickJSWASMModuleFromVariant(variant);
   const vm = module.newContext();
@@ -102,6 +102,6 @@ export async function startEngine(source: string, library: string, guest: string
     drain();
     const encoded = evaluate("globalThis.__artifactRuntime.output()", true);
     if (encoded.length > 2 * 1024 * 1024) throw Error("output");
-    return filterOutput(JSON.parse(encoded));
+    return filterOutput(JSON.parse(encoded), imageKeys);
   };
 }

@@ -10,13 +10,19 @@ const numeric = {
 export const canvasShim = `(() => {
   const proto = Object.getPrototypeOf(document.createElement("canvas"));
   const contexts = new WeakMap();
+  const defaults = {fillStyle:"#000000", strokeStyle:"#000000", lineWidth:1, globalAlpha:1,
+    font:"10px sans-serif", textAlign:"start", textBaseline:"alphabetic"};
   let batch = [];
   globalThis.__artifactRuntime.takeDrawing = () => { const out = batch; batch = []; return out; };
   // linkedom's canvas stub doesn't reflect dimensions parsed from markup.
   for (const [key, fallback] of [["width", 300], ["height", 150]]) {
     Object.defineProperty(proto, key, {
       get() { return Math.min(1024, Math.max(0, Number(this.getAttribute(key) ?? fallback))); },
-      set(value) { this.setAttribute(key, String(value)); }
+      set(value) {
+        this.setAttribute(key, String(value));
+        // Even assigning the current size clears everything drawn up to this point.
+        contexts.get(this)?.reset();
+      }
     });
   }
   proto.getContext = function(type) {
@@ -31,8 +37,8 @@ export const canvasShim = `(() => {
       ctx[op] = (...args) => record(op, ...args);
     }
     for (const op of ["fillText", "strokeText"]) ctx[op] = (text, ...args) => record(op, String(text), ...args);
-    const state = {fillStyle:"#000000", strokeStyle:"#000000", lineWidth:1, globalAlpha:1,
-      font:"10px sans-serif", textAlign:"start", textBaseline:"alphabetic"};
+    const state = {...defaults};
+    ctx.reset = () => { record("reset"); Object.assign(state, defaults); };
     for (const key of Object.keys(state)) Object.defineProperty(ctx, key, {
       get() { return state[key]; },
       set(value) { record(key, value); state[key] = value; }
@@ -68,7 +74,19 @@ export function paintCanvas(commands: unknown, nodes: ReadonlyMap<number, Elemen
     const limit = limits.get(ctx) ?? { path: 0, depth: 0 };
     limits.set(ctx, limit);
     const [value, x, y] = args;
-    if (Object.hasOwn(numeric, op)) {
+    if (op === "reset") {
+      if (args.length) throw Error("canvas reset");
+      // Reconciliation already applied the final dimensions. Reset in stream order
+      // without changing the attributes again on the next frame.
+      if (ctx.reset) ctx.reset();
+      else {
+        const width = canvas.getAttribute("width");
+        canvas.width = canvas.width;
+        if (width === null) canvas.removeAttribute("width");
+        else canvas.setAttribute("width", width);
+      }
+      limits.delete(ctx);
+    } else if (Object.hasOwn(numeric, op)) {
       const method = op as keyof typeof numeric;
       if (args.length !== numeric[method] || !args.every(number)) throw Error("canvas arguments");
       if (method === "beginPath") limit.path = 0;

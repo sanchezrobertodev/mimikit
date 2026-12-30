@@ -13,6 +13,10 @@ Use **Preview** to inspect a file and **Source** to read its text when both view
 
 Select a file in the [contact sheet](library-review/html-contact.png). Double-click the preview in the side panel for a larger view. The device button switches between desktop and [phone width](library-review/html-phone.png). In full screen, use Tab to focus the page, Page Down or Page Up to scroll and Tab again to return to the controls.
 
+**Linked pictures** appear automatically in Preview, Run and contact sheets. Mimikit checks the original `<img src>` references against the library index. Relative paths and local `<base href>` directories work within the same imported root. Keep the HTML and its picture folders under that root. Remote images, links through symlinks, CSS backgrounds, animated files and paths created by scripts are excluded.
+
+Mimikit checks up to 24 distinct references per page and six per card. Linked PNG, JPEG and WebP images must fit within 8 MiB and 16 megapixels each, with a combined limit of 12 MiB and 32 megapixels. Cards use reduced images. If pictures are missing, check the index, the paths and these limits.
+
 ### Run a trusted file
 
 In full screen or Filmstrip, choose **Run** and confirm **Run once**. [Running offline](library-review/html-running.png) supports basic inline JavaScript, including buttons, sliders, tabs, timers, SVG and simple 2D canvas drawings. Only interact with files you trust. Avoid entering private information.
@@ -20,6 +24,12 @@ In full screen or Filmstrip, choose **Run** and confirm **Run once**. [Running o
 **Restart** resets the page. **Stop** returns to the static preview. Switching to Source, closing the viewer, selecting another file or detecting a changed revision also discards the session. The original stays unchanged.
 
 Scripts run in a separate QuickJS worker with a virtual document. They have no access to app commands, other files, network services, downloads or browser storage. Some browser APIs, external scripts, JavaScript modules and WebGL are unavailable. If a trusted page needs these, use **Open with** to choose a browser. A page that takes too long or fails to run returns to Preview.
+
+### Interactive maps and advanced canvas on Windows
+
+For a trusted, self-contained page, choose **Browser preview** and **Open once**. This opens the HTML in a separate WebView2 window with a temporary profile. It has a real browser layout engine and supports features such as image buffers, paths and canvas zoom. It receives only the selected HTML. Pictures and fonts need to be embedded in the file for this mode. External resources, navigation, downloads and app commands are blocked. Avoid sharing files or entering private information.
+
+Close the window, press **Stop** in Mimikit or switch files to end the session. Changes are discarded. This option requires a compatible Windows WebView2 runtime. On other systems use **Open with** for trusted files that need a full browser.
 
 ## Limits
 

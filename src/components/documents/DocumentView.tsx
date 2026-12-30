@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { FileCode2, Monitor, Play, RotateCcw, Smartphone, Square } from "lucide-react";
+import { FileCode2, Monitor, PanelsTopLeft, Play, RotateCcw, Smartphone, Square } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
@@ -73,12 +73,38 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
   const [source, setSource] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [query, setQuery] = useState("");
-  const [state, status] = useState<RunState>("off");
+  const [state, status] = useState<RunState | "confirmBrowser" | "browserStarting" | "browser" | "browserFailed">("off");
+  const browser = useRef<string | null>(null);
   const [session, restart] = useState(0);
   const html = isHtml(ext);
   const runnable = html && full && asset && !truncated && text.length > 0 && !/[\uFFFD\u0000]/.test(text);
   const active = state === "starting" || state === "running";
   const start = () => { restart(n => n + 1); status("starting"); };
+  // Browser preview receives just the HTML. Keep picture boards on the indexed-image path.
+  const canBrowse = runnable && /^Win/.test(navigator.platform) && /<script\b/i.test(text);
+  const advanced = canBrowse && /\b(?:Path2D|createImageData|putImageData|drawImage|ResizeObserver)\b/.test(text);
+  function closeBrowser() {
+    const id = browser.current;
+    browser.current = null;
+    if (id) void api.stopBrowser(id).catch(() => status("browserFailed"));
+  }
+  useEffect(() => () => closeBrowser(), [text, full, asset?.id, asset?.path, asset?.cacheStamp, asset?.mtime, asset?.size]);
+  async function openBrowser() {
+    if (!asset || !canBrowse || browser.current || state !== "confirmBrowser") return;
+    const id = crypto.randomUUID();
+    browser.current = id;
+    status("browserStarting");
+    try {
+      await api.runBrowser(asset, text, id, () => {
+        if (browser.current === id) status("browser");
+      });
+      if (browser.current === id) status("off");
+    } catch (error) {
+      if (browser.current === id) status(error === "changed" ? "runChanged" : "browserFailed");
+    } finally {
+      if (browser.current === id) browser.current = null;
+    }
+  }
   const Reader = markdown(ext) ? Markdown
     : ["csv", "tsv", "json", "yml", "yaml"].includes(ext) ? Structured
     : html || code.has(ext) ? SourceCode : null;
@@ -100,7 +126,7 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
       ) : Reader && !truncated && (
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5" onDoubleClick={e => e.stopPropagation()}>
           <button type="button" className={toggleChip(!source)} aria-pressed={!source} onClick={() => setSource(false)}>{t("viewers.doc.preview")}</button>
-          <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => { status("off"); setSource(true); }}>{t("viewers.doc.source")}</button>
+          <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => { closeBrowser(); status("off"); setSource(true); }}>{t("viewers.doc.source")}</button>
           {html ? <>
             {!source && <button type="button" className="rounded-md p-1.5 text-fg-2 hover:bg-active"
               title={t(narrow ? "viewers.doc.desktop" : "viewers.doc.phone")}
@@ -108,7 +134,12 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
               onClick={() => setNarrow(!narrow)}>
               {narrow ? <Monitor className="size-4" /> : <Smartphone className="size-4" />}
             </button>}
-            {active ? <>
+            {state === "browser" || state === "browserStarting" ? <>
+              <span role="status" className="ml-auto text-[11px] text-accent">{t(state === "browser" ? "viewers.doc.browser" : "viewers.doc.starting")}</span>
+              <button type="button" className={toggleChip(true) + " flex items-center gap-1"} onClick={() => { closeBrowser(); status("off"); }}>
+                <Square aria-hidden className="size-3" />{t("viewers.doc.stop")}
+              </button>
+            </> : active ? <>
               <span role="status" className="ml-auto text-[11px] text-accent">{t(state === "running" ? "viewers.doc.running" : "viewers.doc.starting")}</span>
               <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={start} disabled={state === "starting"}>
                 <RotateCcw aria-hidden className="size-3" />{t("viewers.doc.restart")}
@@ -118,29 +149,35 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
               </button>
             </> : <>
               <span className="ml-auto text-[11px] text-muted" title={!full ? t("viewers.doc.runHint") : undefined}>{t("viewers.doc.scriptsOff")}</span>
-              {runnable && !source && state !== "confirm" &&
+              {runnable && !source && state !== "confirm" && state !== "confirmBrowser" && <>
                 <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={() => status("confirm")}>
                   <Play aria-hidden className="size-3 text-accent" />{t("viewers.doc.run")}
+                </button>
+                {canBrowse && <button type="button" className={toggleChip(!!advanced || state === "runFailed") + " flex items-center gap-1"} onClick={() => status("confirmBrowser")}>
+                  <PanelsTopLeft aria-hidden className="size-3" />{t("viewers.doc.browser")}
                 </button>}
+              </>}
             </>}
           </> : !source && find}
         </div>
       )}
-      {runnable && !source && state === "confirm" && (
+      {runnable && !source && (state === "confirm" || state === "confirmBrowser") && (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
           <div className="min-w-48 flex-1">
             <p className="font-semibold text-fg">{t("viewers.doc.runTrust")}</p>
-            <p className="text-muted">{t("viewers.doc.runLimits")}</p>
+            <p className="text-muted">{t(state === "confirmBrowser" ? "viewers.doc.browserLimits" : "viewers.doc.runLimits")}</p>
           </div>
           <button type="button" className={toggleChip(false)} autoFocus onClick={() => status("off")}>{t("viewers.doc.cancelRun")}</button>
-          <button type="button" className={toggleChip(true)} onClick={start}>{t("viewers.doc.runOnce")}</button>
+          <button type="button" className={toggleChip(true)} onClick={state === "confirmBrowser" ? openBrowser : start}>
+            {t(state === "confirmBrowser" ? "viewers.doc.openBrowser" : "viewers.doc.runOnce")}
+          </button>
         </div>
       )}
-      {(state === "runFailed" || state === "runBlocked" || state === "runChanged") &&
+      {(state === "runFailed" || state === "runBlocked" || state === "runChanged" || state === "browserFailed") &&
         <p role="alert" className="border-b border-line px-3 py-2 text-fg">{t(`viewers.doc.${state}`)}</p>}
       {truncated && <p role="status" className="border-b border-line p-2 text-muted">{t("viewers.text.truncated", { size: bytes(size) })}</p>}
       <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={preview ? undefined : 0}>
-        {preview ? <HtmlView text={text} narrow={narrow} label={links.path} full={full}
+        {preview ? <HtmlView asset={asset} text={text} narrow={narrow} label={links.path} full={full}
           run={active && runnable && asset ? { asset, session, status } : undefined} /> : rich ? (
           <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
             <Reader text={text} ext={ext} links={links} query={query} full={full} find={html ? find : undefined} />

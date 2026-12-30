@@ -1,6 +1,7 @@
 import { common, css, elements, geometry, vectors } from "../parseHtml.ts";
+import { raster } from "../rasters.ts";
 
-export type Picture = { id: number; tag: string; svg: boolean; attrs: Record<string, string>; children: (Picture | string)[] };
+export type Picture = { id: number; tag: string; svg: boolean; attrs: Record<string, string>; image?: number; children: (Picture | string)[] };
 export type Output = { body: Picture; delay: number | null; drawing: unknown };
 
 const controls = new Set(["canvas", "input", "select", "option", "textarea", "output", "form", "style"]);
@@ -11,7 +12,7 @@ const svgAttrs = new Map(Array.from(geometry, name => [name.toLowerCase(), name]
 
 // Validate the VM's JSON in the worker. No markup, arbitrary properties, handlers or URLs
 // cross into the browser. The output frame also has its own sandbox and deny-by-default CSP.
-export function filterOutput(data: { body: unknown; delay: unknown; drawing: unknown }): Output {
+export function filterOutput(data: { body: unknown; delay: unknown; drawing: unknown }, imageKeys: string[] = []): Output {
   const ids = new Set<number>();
   let count = 0, canvases = 0;
   function visit(item: unknown, parentSvg: boolean, depth: number): Picture | string | null {
@@ -29,6 +30,7 @@ export function filterOutput(data: { body: unknown; delay: unknown; drawing: unk
     if (!svg && (!elements.has(tag) && !controls.has(tag) || ["html", "head", "body"].includes(tag) && depth)) return null;
     if (tag === "canvas" && ++canvases > 4) throw Error("canvas count");
     const attrs: Record<string, string> = Object.create(null);
+    let image: number | undefined, group: string | undefined;
     for (const pair of attributes) {
       if (!Array.isArray(pair) || pair.length !== 2 || typeof pair[0] !== "string") throw Error("attribute");
       const [name, value] = pair;
@@ -42,12 +44,17 @@ export function filterOutput(data: { body: unknown; delay: unknown; drawing: unk
         if (!inputs.has(value.toLowerCase())) return null;
         attrs.type = value;
       } else if (tag === "button" && name === "type" && /^(button|submit)$/.test(value)) attrs.type = value;
-      else if (tag === "img" && name === "src" && /^data:image\/(?:png|jpeg|gif|webp);base64,[a-z0-9+/=]+$/i.test(value)) attrs.src = value;
+      else if (tag === "input" && name === "name" && value) group = value;
+      else if (tag === "img" && name === "src") {
+        if (raster.test(value)) attrs.src = value;
+        else if (imageKeys.includes(value)) image = imageKeys.indexOf(value);
+      }
       else if (common.has(name) || controlAttrs.has(name) || /^(data|aria)-[a-z0-9_-]+$/.test(name)) attrs[name] = value;
     }
+    if (group && attrs.type === "radio") attrs.name = "radio-" + group;
     if (tag === "input" || tag === "textarea" || tag === "form") attrs.autocomplete = "off";
     if (tag === "style") return { id, tag, svg, attrs, children: [css(children.filter(c => typeof c === "string").join(""))] };
-    return { id, tag, svg, attrs, children: children.map(c => visit(c, svg, depth + 1)).filter(c => c !== null) };
+    return { id, tag, svg, attrs, image, children: children.map(c => visit(c, svg, depth + 1)).filter(c => c !== null) };
   }
   const body = visit(data.body, false, 0);
   if (!body || typeof body === "string") throw Error("body");

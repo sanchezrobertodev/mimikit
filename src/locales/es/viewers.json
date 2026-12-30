@@ -51,6 +51,11 @@
     "resize": "Cambiar ancho de {{name}}"
   },
   "doc": {
+    "missingImages": "Faltan algunas imágenes. Comprueba si están indexadas en la misma carpeta de la biblioteca.",
+    "browser": "Vista en navegador",
+    "openBrowser": "Abrir una vez",
+    "browserLimits": "Para páginas interactivas, mapas y gráficos de confianza. Ejecuta scripts en otra ventana del navegador de Windows con un perfil temporal. Los recursos externos están bloqueados. No compartas archivos ni datos privados.",
+    "browserFailed": "No se pudo abrir la vista en navegador. Cierra otras vistas o usa «Abrir con» si confías en el archivo.",
     "desktop": "Ancho de escritorio",
     "phone": "Ancho de móvil",
     "noStatic": "Sin vista estática. Consulta el código o usa «Abrir con» si confías en el archivo.",

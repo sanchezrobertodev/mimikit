@@ -5,6 +5,9 @@ use crate::{AppState, Asset, TEXT_LIMIT, TextPreview, asset, checked_source, db,
 use std::path::Path;
 use tauri::State;
 
+pub(crate) mod browser;
+pub(crate) mod pictures;
+
 fn contained(root: &Path, relative: &str) -> bool {
     let mut path = root.to_path_buf();
     for part in relative.split('/') {

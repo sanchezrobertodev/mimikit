@@ -51,6 +51,11 @@
     "resize": "Redimensionar {{name}}"
   },
   "doc": {
+    "missingImages": "Algumas imagens estão indisponíveis. Verifique se estão indexadas na mesma pasta da biblioteca.",
+    "browser": "Prévia no navegador",
+    "openBrowser": "Abrir uma vez",
+    "browserLimits": "Para páginas interativas, mapas e gráficos confiáveis. Executa scripts em outra janela do navegador do Windows com um perfil temporário. Recursos externos são bloqueados. Não compartilhe arquivos nem dados privados.",
+    "browserFailed": "Não foi possível abrir a prévia no navegador. Feche outras prévias ou use “Abrir com” para arquivos confiáveis.",
     "desktop": "Largura do computador",
     "phone": "Largura do celular",
     "noStatic": "Sem prévia estática. Veja o código ou use “Abrir com” se confiar no arquivo.",

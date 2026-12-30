@@ -51,6 +51,11 @@
     "resize": "Resize {{name}}"
   },
   "doc": {
+    "missingImages": "Some images are unavailable. Check that they’re indexed in the same library folder.",
+    "browser": "Browser preview",
+    "openBrowser": "Open once",
+    "browserLimits": "For trusted interactive pages, maps and charts. Runs scripts in a separate Windows browser window with a temporary profile. External resources are blocked. Don’t share files or enter private information.",
+    "browserFailed": "Couldn’t open the browser preview. Close any other preview or use Open with for a trusted file.",
     "desktop": "Desktop width",
     "phone": "Phone width",
     "noStatic": "No static preview. Try Source, or use Open with for a file you trust.",

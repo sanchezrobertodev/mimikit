@@ -1,4 +1,5 @@
 import { paintCanvas } from "./canvas";
+import { imageBudget } from "../rasters";
 import type { Interaction } from "./engine";
 import type { Output, Picture } from "./output";
 
@@ -30,10 +31,13 @@ function showDrawing(canvas: HTMLCanvasElement) {
 }
 
 export function connectFrame(frame: HTMLIFrameElement, source: string,
-  status: (state: "running" | "runFailed" | "runBlocked" | "off") => void) {
+  status: (state: "running" | "runFailed" | "runBlocked" | "off") => void, images?: ReadonlyMap<string, string>) {
   const doc = frame.contentDocument!;
   if (!doc?.body || frame.getAttribute("sandbox") !== "allow-same-origin") throw Error("output unavailable");
   const worker = new Worker(new URL("./run.worker.ts", import.meta.url), { type: "module" });
+  // The interpreter never receives the bytes and cannot request any new lookups.
+  const sources = Array.from(images?.values() ?? []);
+  const painted = new WeakMap<Element, string>();
   let nodes = new Map<number, Element>();
   const ids = new WeakMap<Node, number>();
   let events: Interaction[] = [];
@@ -42,6 +46,7 @@ export function connectFrame(frame: HTMLIFrameElement, source: string,
 
   // Reuse nodes instead of reloading the frame. This preserves focus, scroll and canvas pixels.
   function paint(output: Output) {
+    let remaining = imageBudget;
     const next = new Map<number, Element>();
     const deadline = performance.now() + (first ? 180 : 70);
     function sync(view: Picture): Element {
@@ -52,7 +57,14 @@ export function connectFrame(frame: HTMLIFrameElement, source: string,
         old : doc.createElementNS(ns, view.tag);
       ids.set(el, view.id);
       next.set(view.id, el);
+      const src = view.tag === "img" && view.image !== undefined ? sources[view.image] : undefined;
+      if (src && src.length <= remaining) {
+        remaining -= src.length;
+        if (painted.get(el) !== src) el.setAttribute("src", src);
+        painted.set(el, src);
+      } else painted.delete(el);
       for (const attr of el.getAttributeNames()) {
+        if (attr === "src" && painted.has(el)) continue;
         if (!Object.hasOwn(view.attrs, attr) && attr !== "tabindex") el.removeAttribute(attr);
       }
       for (const [name, value] of Object.entries(view.attrs)) {
@@ -106,7 +118,8 @@ export function connectFrame(frame: HTMLIFrameElement, source: string,
       pending = false;
       last = performance.now();
       watchdog = window.setTimeout(() => fail(), first ? 6000 : 1200);
-      worker.postMessage({ source: first ? source : undefined, events, width: frame.clientWidth, height: frame.clientHeight });
+      worker.postMessage({ source: first ? source : undefined, imageKeys: first && images ? [...images.keys()] : undefined,
+        events, width: frame.clientWidth, height: frame.clientHeight });
       events = [];
     }, Math.max(delay, 40 - (performance.now() - last)));
   }

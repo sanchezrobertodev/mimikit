@@ -19,10 +19,41 @@
   });
 
   const bridge = root.__artifactRuntime = {};
+  // LinkeDOM exposes innerText as read-only and doesn't dispatch window.onload.
+  Object.defineProperty(win.HTMLElement.prototype, "innerText", {
+    get: Object.getOwnPropertyDescriptor(win.Element.prototype, "innerText").get,
+    set(value) { this.textContent = String(value); }
+  });
+  win.addEventListener("load", event => {
+    if (typeof win.onload === "function") win.onload(event);
+  });
+
+  // The browser reports only the newly checked radio. Update its peers before
+  // dispatch so handlers and the next snapshot see the same selection.
+  const radio = node => node.type?.toLowerCase() === "radio" && node.name;
   Object.defineProperty(win.HTMLInputElement.prototype, "checked", {
     get() { return this.hasAttribute("checked"); },
-    set(v) { this.toggleAttribute("checked", !!v); }
+    set(v) {
+      if (v && radio(this)) {
+        const form = this.closest("form");
+        for (const peer of (form || this.getRootNode()).querySelectorAll("input[checked]")) {
+          if (peer !== this && radio(peer) === this.name && peer.closest("form") === form) peer.removeAttribute("checked");
+        }
+      }
+      this.toggleAttribute("checked", !!v);
+    }
   });
+  // Markup with more than one checked radio selects the last in each group.
+  const groups = new Map();
+  for (const node of doc.querySelectorAll("input[checked]")) {
+    if (!radio(node)) continue;
+    const form = node.closest("form");
+    if (!groups.has(form)) groups.set(form, new Map());
+    const group = groups.get(form);
+    group.get(node.name)?.removeAttribute("checked");
+    group.set(node.name, node);
+  }
+  groups.clear();
   let nextId = 0;
   const ids = new WeakMap();
   const index = new Map();

@@ -51,6 +51,11 @@
     "resize": "Breite von {{name}} ändern"
   },
   "doc": {
+    "missingImages": "Einige Bilder fehlen. Prüfe, ob sie im selben Bibliotheksordner erfasst sind.",
+    "browser": "Browservorschau",
+    "openBrowser": "Einmal öffnen",
+    "browserLimits": "Für vertrauenswürdige interaktive Seiten, Karten und Diagramme. Skripte laufen in einem eigenen Windows-Browserfenster mit temporärem Profil. Externe Inhalte sind gesperrt. Teile keine Dateien oder privaten Daten.",
+    "browserFailed": "Die Browservorschau konnte nicht geöffnet werden. Schließe andere Vorschauen oder nutze bei vertrauenswürdigen Dateien „Öffnen mit“.",
     "desktop": "Desktopbreite",
     "phone": "Smartphonebreite",
     "noStatic": "Keine statische Vorschau. Nutze den Quelltext oder bei vertrauenswürdigen Dateien „Öffnen mit“.",
