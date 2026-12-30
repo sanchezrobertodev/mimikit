@@ -231,6 +231,12 @@ impl Budget {
     }
 }
 
+#[derive(serde::Serialize)]
+pub(crate) struct Pictures {
+    images: Vec<Option<String>>,
+    paths: Vec<String>,
+}
+
 fn pictures(
     db: &Mutex<Connection>,
     root: &Path,
@@ -238,7 +244,7 @@ fn pictures(
     base: Option<&str>,
     refs: &[String],
     small: bool,
-) -> Result<Vec<Option<String>>, String> {
+) -> Result<Pictures, String> {
     let base_dir = Url::from_directory_path(root).map_err(|_| "changed")?;
     if base_dir.has_host()
         || root.components().any(|c| c == std::path::Component::ParentDir)
@@ -262,6 +268,7 @@ fn pictures(
         pixels: 2 * MAX_PIXELS,
         small_bytes: 256 << 10,
     };
+    let mut paths = Vec::new();
     let picture = |raw: &String| {
         let url = resolve(&scope, base.as_ref()?, raw)?;
         if url.path().ends_with('/') {
@@ -278,13 +285,19 @@ fn pictures(
         }
         let pic = lookup(db, doc.root_id, &rel)?;
         let data = budget.read(&root.join(&rel), &pic, small)?;
-        (lookup(db, doc.root_id, &rel)? == pic).then_some(data)
+        if lookup(db, doc.root_id, &rel)? != pic {
+            return None;
+        }
+        if small {
+            paths.push(rel);
+        }
+        Some(data)
     };
     let images = refs.iter().map(picture).collect();
     if !unchanged() {
         return Err("changed".into());
     }
-    Ok(images)
+    Ok(Pictures { images, paths })
 }
 
 #[tauri::command]
@@ -295,7 +308,7 @@ pub(crate) async fn html_images(
     base: Option<String>,
     refs: Vec<String>,
     small: bool,
-) -> Result<Vec<Option<String>>, String> {
+) -> Result<Pictures, String> {
     let max_refs = if small { 6 } else { 24 };
     if refs.len() > max_refs {
         return Err("limit".into());
@@ -348,7 +361,7 @@ mod tests {
         fs::copy(&image, folder.join("unindexed.png")).unwrap();
         let get = |base: Option<&str>, refs: &[&str], small| {
             let refs = refs.iter().map(|s| s.to_string()).collect::<Vec<_>>();
-            pictures(&db, &root, &doc, base, &refs, small)
+            pictures(&db, &root, &doc, base, &refs, small).map(|result| result.images)
         };
         let url = Url::from_directory_path(&folder).unwrap();
         let expected = Some(format!(
@@ -356,6 +369,9 @@ mod tests {
             STANDARD.encode(fs::read(&image).unwrap())
         ));
         let refs = ["turn%2001.png", "unindexed.png", "fake.jpg", "broken.png", "vector.svg"];
+        let small_refs = refs.map(String::from);
+        let small = pictures(&db, &root, &doc, Some(url.as_str()), &small_refs, true).unwrap();
+        assert_eq!(small.paths, ["review images/turn 01.png"]);
         let selected = get(Some(url.as_str()), &refs, false).unwrap();
         assert_eq!(selected[0], expected);
         assert!(selected[1..].iter().all(Option::is_none));

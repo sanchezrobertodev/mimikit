@@ -70,6 +70,7 @@ const artifact = [
   ...Array(160).fill("<p>Along the ridge.</p>"),
 ].join("\n");
 writeFileSync(join(source, "Trail.HTML"), artifact);
+writeFileSync(join(source, "Vista.htm"), '<h1>Vista</h1><img src="Oak/wood.png"><script>window.cardRan=true</script>');
 const partial = join(dir, "large.txt");
 writeFileSync(large, "");
 truncateSync(large, 192 * 1024 ** 2);
@@ -163,10 +164,20 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   const id = Number(card.id.slice("asset-".length));
   ensure(id > 0, "missing model ID");
 
+  async function cachedCard(name) {
+    const row = (await invoke("list_assets")).rows.find(row => row[4] === name);
+    const source = { id: row[0], path: row[3], size: row[7], stamp: Array.isArray(row[9]) ? row[9][0] : row[9] };
+    const [hit] = await invoke("thumbnail_lookup", { sources: [source] });
+    return hit?.card;
+  }
+
   if (previous) {
     ensure((await invoke("workspace_id")) !== previous.workspace, "restored library reused a workspace identity");
     const root = (await invoke("list_roots"))[0];
     ensure(root.missing, "source still available");
+    if (previous.card) {
+      ensure(await cachedCard("Vista.htm") === previous.card, "HTML card lost after offline restart");
+    }
     ensure((await invoke("list_notes"))[id] === "before backup", "note did not restore");
     ensure((await invoke("list_packs"))[0].assetIds.includes(id), "lost pack membership");
     const pending = await invoke("pending_imports");
@@ -326,7 +337,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 10, "fixture rescan incomplete");
+  ensure((await completed).count === 11, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
@@ -499,6 +510,20 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   };
   for (let i = 0; i < 100 && !hasThumbnail(); i++) await wait();
   ensure(hasThumbnail(), "missing HTML thumbnail");
+  const vista = document.querySelector('[data-assets] [role="option"][aria-label^="Vista.htm"]');
+  vista.scrollIntoView({ block: "center" });
+  const vistaImage = () => vista.querySelector('[data-kind="other"] img');
+  for (let i = 0; i < 100 && !vistaImage()?.naturalWidth; i++) await wait();
+  ensure(vistaImage()?.naturalWidth && !window.cardRan, "missing or active HTML card");
+  const cardPng = await cachedCard("Vista.htm");
+  if (vistaImage().src.startsWith("data:image/png") || navigator.userAgent.includes("Windows")) {
+    ensure(cardPng?.startsWith("data:image/png;base64,"), "missing persistent HTML thumbnail");
+    const png = new Image();
+    png.src = cardPng;
+    await png.decode();
+    ensure(png.naturalWidth === 320 && png.naturalHeight === 320, "bad cached HTML dimensions");
+  }
+  ensure(!await cachedCard("Trail.HTML"), "persisted an incomplete HTML card");
   const trailId = Number(trail.id.slice("asset-".length));
   const stale = { id: trailId, path: "old/Trail.HTML", size: 0, stamp: 0 };
   const changed = await invoke("read_text", { id: trailId, source: stale }).then(() => false, e => e === "changed");
@@ -685,7 +710,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(rows.filter(row => row[1] === added.id).length === second.count &&
     rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
   return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder"),
-    modelCheck, stopMs: Math.round(stopped - requested) };
+    modelCheck, card: cardPng, stopMs: Math.round(stopped - requested) };
 }
 
 const html = readFileSync("dist/index.html", "utf8");
@@ -772,6 +797,7 @@ try {
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
   console.log(previous.modelCheck);
+  console.log(previous.card ? "HTML card persisted, checking offline restart" : "Session-only HTML fallback");
   assert.deepEqual(readFileSync(join(source, "Swatch.glb")), glb);
   console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
   console.log("Local HTML images resolved against the base in Preview and Run. Missing, remote and guest paths stayed blocked.");

@@ -56,8 +56,41 @@ beforeEach(async () => {
   await state().reload();
 });
 
+test("HTML cards skip source reads on disk hits and retire obsolete lookups", async () => {
+  const { requestHtmlThumbnail, forgetThumbnails, refreshLinkedThumbnails } = await vite.ssrLoadModule("/src/lib/thumbs.ts");
+  const { thumbnailLookup, readText } = api;
+  const file = { id: 1, path: "/board.htm", ext: "htm", size: 27, mtime: 42 };
+  let reads = 0, requests = 0;
+  const request = (a = file) => new Promise(resolve => requestHtmlThumbnail(a, resolve));
+  try {
+    api.readText = async () => { reads++; throw Error("offline"); };
+    api.thumbnailLookup = async () => [{ card: "card" + ++requests }];
+    assert.equal(await request(), "card1");
+    assert.equal(await request(), "card1");
+    refreshLinkedThumbnails();
+    assert.equal(await request(), "card2");
+    assert.equal(await request({ ...file, path: "/new.htm" }), "card3");
+    assert.equal(await request({ ...file, mtime: 43 }), "card4");
+    assert.equal(await request({ ...file, size: 1048577 }), null);
+    const late = { ...file, id: 2 };
+    api.thumbnailLookup = async () => { await setImmediate(); return [{}]; };
+    const withdraw = requestHtmlThumbnail(late, () => assert.fail("withdrawn card published"));
+    withdraw();
+    await setImmediate();
+    await setImmediate();
+    assert.equal(reads, 0);
+    assert.equal(await request(late), null);
+    assert.equal(reads, 1);
+    api.thumbnailLookup = async () => [{ card: "retried" }];
+    assert.equal(await request(late), "retried");
+  } finally {
+    forgetThumbnails();
+    Object.assign(api, { thumbnailLookup, readText });
+  }
+});
+
 test("visible preview requests share batches, skip withdrawn cards and retire stale responses", async () => {
-  const { requestThumbnail, thumbnailFor, saveFontSample, forgetThumbnails, refreshModels } =
+  const { requestThumbnail, thumbnailFor, saveFontSample, forgetThumbnails, refreshLinkedThumbnails } =
     await vite.ssrLoadModule("/src/lib/thumbs.ts");
   const original = { thumbnailLookup: api.thumbnailLookup, thumbnail: api.thumbnail, saveThumbnail: api.saveThumbnail };
   const calls: number[][] = [];
@@ -78,7 +111,7 @@ test("visible preview requests share batches, skip withdrawn cards and retire st
     assert.deepEqual(await Promise.all(pending), ["cached-1", "cached-1", "cached-2", "cached-3", true]);
     assert.deepEqual(calls, [[1, 2, 3, 4]]);
     await thumbnailFor(model);
-    refreshModels();
+    refreshLinkedThumbnails();
     await thumbnailFor(model);
     await thumbnailFor({ ...image, cacheStamp: 7 });
     await thumbnailFor({ ...image, path: "/moved" });

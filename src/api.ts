@@ -181,7 +181,7 @@ export interface DownloadProgress {
 /** The update found by the last check, kept for installing. */
 let pendingUpdate: Update | null = null;
 
-export interface PreviewLookup { path: string | null; relPath?: string; generation: number; seq: number }
+export interface PreviewLookup { card?: string; path: string | null; relPath?: string; generation: number; seq: number }
 const source = (a: Asset) => ({ id: a.id, size: a.size, stamp: a.cacheStamp ?? a.mtime, path: a.path });
 
 export interface StorageReport {
@@ -286,7 +286,7 @@ export const api = {
   readText: (id: number, expected?: Asset) =>
     invoke<TextPreview>("read_text", { id, source: expected ? source(expected) : null }),
   htmlImages: (expected: Asset, base: string | null, refs: string[], small: boolean) =>
-    invoke<(string | null)[]>("html_images", { source: source(expected), base, refs, small }),
+    invoke<{ images: (string | null)[]; paths: string[] }>("html_images", { source: source(expected), base, refs, small }),
   runBrowser: (expected: Asset, text: string, session: string, onReady: () => void) =>
     invoke<void>("run_browser", { source: source(expected), text, session, ready: new Channel(onReady) }),
   stopBrowser: (session: string) => invoke<void>("stop_browser", { session }),

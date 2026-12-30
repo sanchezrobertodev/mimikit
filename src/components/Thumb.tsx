@@ -5,10 +5,9 @@ import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { assetUrl } from "../api";
 import { previewKey } from "../lib/browsing";
 import { holdFont } from "../lib/fonts";
-import { requestHtmlThumbnail } from "../lib/htmlThumbnails";
 import { t } from "../lib/i18n";
 import { watchOnScreen } from "../lib/onScreen";
-import { modelVersion, requestThumbnail, subscribeModels } from "../lib/thumbs";
+import { linkedVersion, requestHtmlThumbnail, requestThumbnail, subscribeLinked } from "../lib/thumbs";
 import type { Asset } from "../types";
 import { isHtml } from "./documents/paths";
 
@@ -66,7 +65,8 @@ export function Thumb({
   const onScreen = visible ?? observed;
   const box = useRef<HTMLDivElement>(null);
   const model = asset.kind === "model" && asset.ext !== "blend" && onScreen;
-  const revision = useSyncExternalStore(model ? subscribeModels : noop, model ? modelVersion : stable);
+  const linked = model || (onScreen && size !== "row" && isHtml(asset.ext));
+  const revision = useSyncExternalStore(linked ? subscribeLinked : noop, linked ? linkedVersion : stable);
 
   useEffect(() => (saved === undefined && visible === undefined && box.current
     ? watchOnScreen(box.current, setObserved) : undefined), [saved, visible]);
@@ -114,7 +114,7 @@ export function Thumb({
         className,
       )}
     >
-      {html ? <HtmlCard key={previewKey(asset)} asset={asset} size={size} /> : picture ? (
+      {html ? <HtmlCard key={previewKey(asset) + ":" + revision} asset={asset} size={size} /> : picture ? (
         <img
           src={src}
           alt=""

@@ -1,8 +1,5 @@
-import { api } from "../api";
+import { api, type PreviewLookup } from "../api";
 import type { Asset } from "../types";
-import { previewKey } from "./browsing";
-import { createScheduler } from "./scheduler";
-
 // A document card never owns a webview. Rasterize the sanitized desktop image once,
 // so scrolling a sheet of HTML files doesn't retain a DOM for each page.
 function snapshot(svg: string, signal: AbortSignal): Promise<string | null> {
@@ -31,7 +28,9 @@ function snapshot(svg: string, signal: AbortSignal): Promise<string | null> {
           ctx.fillStyle = "#fff";
           ctx.fillRect(0, 0, canvas.width, canvas.height);
           ctx.drawImage(image, 0, 0, canvas.width, canvas.height);
-          result = canvas.toDataURL("image/webp", 0.9);
+          result = canvas.toDataURL("image/png");
+          // Keep unusually dense images in the session only.
+          if (result.length > 350000) result = canvas.toDataURL("image/webp", 0.9);
         }
       } catch { /* Keep the inert image on WebKit. */ }
       finish(result.length <= 512 * 1024 ? result : null);
@@ -40,12 +39,8 @@ function snapshot(svg: string, signal: AbortSignal): Promise<string | null> {
   });
 }
 
-// Separate from disk-backed thumbnails used for native drag icons and tagging.
-// Keep at most 64 cards for the session, with only two files rendering at a time.
-// Cache deterministic misses (false) by revision, while transient failures (null) can retry.
-const cards = createScheduler(async (asset: Asset, signal): Promise<string | false | null> => {
+export async function renderHtmlThumbnail({ a: asset, lookup }: { a: Asset; lookup: PreviewLookup }, signal: AbortSignal) {
   try {
-    if (!asset.size || asset.size > 1024 * 1024) return false;
     const { text, truncated } = await api.readText(asset.id, asset);
     if (signal.aborted) return null;
     if (truncated || text.includes("\uFFFD")) return false;
@@ -54,16 +49,16 @@ const cards = createScheduler(async (asset: Asset, signal): Promise<string | fal
     const preview = await renderHtml(text, "image", signal, asset);
     if (preview === undefined || signal.aborted) return null;
     if (!preview?.content) return preview?.missing ? null : false;
-    return snapshot(preview.content, signal);
+    const image = await snapshot(preview.content, signal);
+    if (!image || signal.aborted) return null;
+    const prefix = "data:image/png;base64,";
+    if (!preview.missing && image.startsWith(prefix)) {
+      const png = Uint8Array.from(atob(image.slice(prefix.length)), c => c.charCodeAt(0));
+      // A full or unavailable cache must not hide a usable preview.
+      await api.saveThumbnail(asset, lookup, png, preview.paths).catch(() => null);
+    }
+    return signal.aborted ? null : image;
   } catch {
     return null;
   }
-}, 2, 64);
-
-export function requestHtmlThumbnail(asset: Asset, ready: (src: string | null) => void) {
-  return cards.request(previewKey(asset), asset, result => ready(result || null));
-}
-
-export function clearHtmlThumbnails() {
-  cards.clear(null);
 }
