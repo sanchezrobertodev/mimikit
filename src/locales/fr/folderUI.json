@@ -41,5 +41,12 @@
   "reveal": "Afficher le dossier actuel",
   "parents": "Dossiers précédents du chemin",
   "resize": "Redimensionner la barre latérale",
-  "noFolders": "Aucun dossier trouvé"
+  "noFolders": "Aucun dossier trouvé",
+  "back": "Retour",
+  "forward": "Suivant",
+  "recent": "Visites récentes",
+  "clearHistory": "Effacer l’historique",
+  "none": "Aucun emplacement récent",
+  "locationChanged": "Cet emplacement est indisponible.",
+  "selectionChanged": "Certains fichiers sélectionnés ne sont plus disponibles ici."
 }

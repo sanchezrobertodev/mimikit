@@ -12,6 +12,7 @@ import { useStore } from "../store";
 import { KINDS, type Asset } from "../types";
 import { AnalysisNote, LooksNote } from "./Analysis";
 import { FilterButton } from "./FilterPanel";
+import { NavigationControls } from "./NavigationControls";
 import { Beta, Button, focusAssets, IconButton, KindDot, KindName, Kbd, Segmented, T } from "./ui";
 
 const titles = {
@@ -25,12 +26,13 @@ const titles = {
   ai: t("header.titles.ai"),
 };
 
-export function Header() {
+export function Header({ order }: { order: Asset[] }) {
   const { view, query, folder, roots, setPalette, importFolder, fullscreen, setFullscreen } = useStore();
   return (
-    <div className="flex h-[60px] flex-none items-center gap-3.5 border-b border-line-soft px-7">
+    <div className="flex h-[60px] flex-none items-center gap-2 border-b border-line-soft pr-7 pl-4">
+      <NavigationControls order={order} />
       {(view === "library" || view === "favorites") && folder ? (
-        <div className="flex min-w-0 flex-none items-center gap-1.5">
+        <div className="flex min-w-0 items-center gap-1.5">
           {view === "favorites" ? (
             <T k="header.favoritesIn" tags={[<h1 className="text-[17px] font-semibold tracking-[-.01em]" />, <span className="text-muted" />, <Breadcrumbs />]} />
           ) : (
@@ -417,7 +419,7 @@ function Breadcrumbs() {
   useEffect(close, [s.folder, close]);
 
   return (
-    <nav aria-label={t("header.folderPath")} className="flex min-w-0 flex-none items-center gap-0.5 text-[17px] tracking-[-.01em]">
+    <nav aria-label={t("header.folderPath")} className="flex min-w-0 items-center gap-0.5 text-[17px] tracking-[-.01em]">
       {chain.map((n, i) => {
         const last = i === chain.length - 1;
         return (
@@ -427,7 +429,7 @@ function Breadcrumbs() {
                 /
               </span>
             )}
-            <div className="relative flex items-center">
+            <div className="relative flex min-w-0 items-center">
               <button
                 type="button"
                 aria-current={last ? "location" : undefined}

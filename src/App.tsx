@@ -445,7 +445,7 @@ export default function App() {
       <Sidebar smart={smart} />
       <div className="grid min-h-0 min-w-0" style={{ gridTemplateColumns: `minmax(0,1fr) ${peekOn ? "clamp(300px,30vw,400px)" : "0px"}` }}>
         <main tabIndex={-1} className="flex min-h-0 min-w-0 flex-col focus-visible:outline-none">
-          <Header />
+          <Header order={order} />
           {navigable && selection.hidden > 0 && (
             <div className="flex items-center gap-3 border-b border-line px-7 py-1 text-xs text-muted">
               <span role="status">{t("assetBrowser.hidden", { count: selection.hidden })}</span>

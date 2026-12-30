@@ -41,5 +41,12 @@
   "reveal": "显示当前文件夹",
   "parents": "此路径中的上级文件夹",
   "resize": "调整侧栏宽度",
-  "noFolders": "没有匹配的文件夹"
+  "noFolders": "没有匹配的文件夹",
+  "back": "后退",
+  "forward": "前进",
+  "recent": "最近访问",
+  "clearHistory": "清除历史记录",
+  "none": "没有最近访问的位置",
+  "locationChanged": "此位置已不可用。",
+  "selectionChanged": "部分所选文件在此处已不可用。"
 }
