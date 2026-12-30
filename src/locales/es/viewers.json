@@ -51,6 +51,9 @@
     "resize": "Cambiar ancho de {{name}}"
   },
   "doc": {
+    "desktop": "Ancho de escritorio",
+    "phone": "Ancho de móvil",
+    "noStatic": "Sin vista estática. Consulta el código o usa «Abrir con» si confías en el archivo.",
     "htmlSource": "Código HTML",
     "scriptsOff": "Scripts desactivados",
     "preview": "Vista previa",

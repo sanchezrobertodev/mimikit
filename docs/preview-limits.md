@@ -6,10 +6,16 @@ Use **Preview** to inspect a file and **Source** to read its text when both view
 - **CSV and TSV** use the first row as column names. Click a heading to sort, drag its edge to resize, or focus the edge and use the arrow keys. Formulas stay as text.
 - **JSON and YAML** show collapsible data. Search includes each matching item’s parents. YAML aliases and custom tags fall back to source.
 - **Source files** use lightweight syntax highlighting. Search shows matching lines. Fold controls recognize braces and Python-style indentation. Scripts and shaders are never run by the viewer.
-- **HTML files** stay under **Other**. Filter by `.html` or `.htm` to find them. The [source viewer](library-review/html-source.png) displays markup as text, without running scripts or loading linked resources. Search and wrapping controls appear when highlighting is available. Extract HTML files from ZIPs first. To run a trusted file, use **Open with** and choose your browser.
+- **HTML files** stay under **Other**. Filter by `.html` or `.htm` to find them. Open **Preview** at desktop or phone width, or switch to [Source](library-review/html-source.png) to search the markup. Static previews support common HTML, inline styles, embedded raster images and basic SVG. Scripts, navigation and external resources stay off. If a page depends on JavaScript or linked files, use **Open with** to choose a browser for a file you trust. Extract HTML files from ZIPs first.
 - **PDF** shows one page at a time. In full view use Page Up, Page Down, Home, End and + or −. Select the zoom percentage to fit the width. Links, attachments, forms and scripting are inactive. Use a dedicated reader for encrypted files or unsupported fonts and encodings.
 
+## Browsing HTML
+
+Select a file in the [contact sheet](library-review/html-contact.png). Double-click the preview in the side panel for a larger view. The device button switches between desktop and [phone width](library-review/html-phone.png). In full screen, use Tab to focus the page, Page Down or Page Up to scroll and Tab again to return to the controls.
+
 ## Limits
+
+HTML previews require a complete text read within 1 MiB. The viewer limits parsing to 12,000 nodes, 60 levels of nesting and 2.5 seconds. Missing or unsupported content can leave part of the page blank. The contact sheet keeps filenames visible and falls back to a file card if there is no static preview. Up to two thumbnails are generated at a time, with the last 64 kept in memory for the session.
 
 Text reads stop at 1 MiB. ZIP text must fit that limit and be UTF-8. Markdown and YAML readers accept up to 262,144 characters. Tables accept up to 20,000 rows, 128 columns and 60,000 cells. Trees accept 12,000 nodes and 40 levels. Code highlighting stops at 524,288 characters, 20,000 lines or 8,192 characters on a single line. Expensive parsing runs in disposable workers. Over-limit documents retain a plain text view when a safe text read is available.
 

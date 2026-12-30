@@ -4,6 +4,7 @@ import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
+import { parseHtml } from "./parseHtml.ts";
 import { pageScale } from "./pdfBounds.ts";
 import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
 import { openPreviewReference } from "../../lib/previewNavigation.ts";
@@ -85,6 +86,38 @@ assert(!isHtml("xhtml"));
 assert.throws(() => parseCode("<".repeat(8193), "html"), /limit/);
 assert.throws(() => parseCode(("<a>".repeat(2001) + "\n").repeat(30), "htm"), /limit/);
 console.log("HTML source, multiline spans and limits passed");
+
+const artifact = [
+  '<!doctype html><html style="color:tomato"><head style="color:lime"><title>Alignment</title>',
+  '<meta http-equiv="refresh" content="0;url=https://example.invalid">',
+  '<style>@import "https://example.invalid";body{color:#eeffdd;background:#142f29}</style>',
+  '<body onload="run()"><h1>Forest &amp; fern</h1><a href="https://example.invalid">Walk</a>',
+  '<svg viewBox="0 0 10 10"><circle cx="5" cy="5" r="2" fill="url(#pine)"/><script>run()</script></svg>',
+  '<iframe srcdoc="run()"></iframe><img src="https://example.invalid" onerror="run()">',
+  '<img src="file:///sample.png"><img src="asset://localhost/sample.png"><link rel="stylesheet" href="theme.css">',
+  '<form action="/submit"><input name="field"></form><div style="background:url(https://example.invalid)">Notes</div>',
+].join("");
+const page = parseHtml(artifact, "page");
+const thumbnail = parseHtml(artifact, "image");
+assert(page && thumbnail);
+assert.match(page, /^<!doctype html><html><head><meta http-equiv="Content-Security-Policy" content="default-src 'none';/);
+assert.match(page, /<body tabindex="0">/);
+assert.match(parseHtml('<button onclick="run()">Draw</button>', "page")!, /<button tabindex="-1">Draw<\/button>/);
+assert(thumbnail.startsWith("data:image/svg+xml;charset=utf-8,"));
+for (const view of [page, decodeURIComponent(thumbnail.split(",", 2)[1])]) {
+  assert.match(view, /Forest &amp; fern/);
+  assert.match(view, /background:#142f29/);
+  assert.match(view, /fill="url\(#pine\)"/);
+  assert.doesNotMatch(view, /example\.invalid|file:|asset:|theme\.css|run\(\)|<script|<iframe|<form|<input|onload=|onerror=|refresh|@import/i);
+}
+assert(parseHtml('<style>.box{background:red;height:40px}</style><div class="box"></div>', "page"));
+assert(parseHtml('<div style="height:20px;background:teal"></div>', "image"));
+assert.equal(parseHtml("<p hidden>Loading...</p><div id='app'></div><script>draw()</script>", "page"), null);
+assert.equal(parseHtml("<p>lost\uFFFD</p>", "page"), null);
+assert.equal(parseHtml("x".repeat(1048577), "image"), null);
+assert.throws(() => parseHtml("<div>".repeat(65) + "nested", "page"), /depth/);
+assert.throws(() => parseHtml("<br>".repeat(12001), "image"), /nodes/);
+console.log("Static HTML reconstruction, CSS and SVG, inactive resources and limits passed");
 
 for (const thumb of [true, false]) {
   const scale = pageScale(9000, 24000, 6000, 3, thumb);

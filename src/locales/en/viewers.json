@@ -51,6 +51,9 @@
     "resize": "Resize {{name}}"
   },
   "doc": {
+    "desktop": "Desktop width",
+    "phone": "Phone width",
+    "noStatic": "No static preview. Try Source, or use Open with for a file you trust.",
     "htmlSource": "HTML source",
     "scriptsOff": "Scripts off",
     "preview": "Preview",

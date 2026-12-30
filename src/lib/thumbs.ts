@@ -4,6 +4,7 @@ import type { WebGLRenderer } from "three";
 import { api, assetUrl, type PreviewLookup } from "../api";
 import type { Asset } from "../types";
 import { holdFont } from "./fonts";
+import { clearHtmlThumbnails } from "./htmlThumbnails";
 import { createScheduler } from "./scheduler.ts";
 
 type Job = { a: Asset; lookup: PreviewLookup };
@@ -66,6 +67,7 @@ export function requestThumbnail(a: Asset, onReady: (path: string | null) => voi
 }
 
 export function forgetThumbnails() {
+  clearHtmlThumbnails();
   thumbs.clear(null);
   for (const queue of [images, videos, models, samples]) queue.clear(null);
 }
