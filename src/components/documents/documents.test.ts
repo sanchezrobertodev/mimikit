@@ -4,7 +4,7 @@ import { parseMarkdown } from "./parseMarkdown.ts";
 import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
-import { parseHtml } from "./parseHtml.ts";
+import { parseHtml, type ImageRequests } from "./parseHtml.ts";
 import { pageScale } from "./pdfBounds.ts";
 import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
 import { openPreviewReference } from "../../lib/previewNavigation.ts";
@@ -118,6 +118,32 @@ assert.equal(parseHtml("x".repeat(1048577), "image"), null);
 assert.throws(() => parseHtml("<div>".repeat(65) + "nested", "page"), /depth/);
 assert.throws(() => parseHtml("<br>".repeat(12001), "image"), /nodes/);
 console.log("Static HTML reconstruction, CSS and SVG, inactive resources and limits passed");
+
+const sheet = '<base href="file:///Library/review%20images/"><base href="https://ignored.invalid">' +
+  '<img src="north.png"><img src="../out/south.jpg"><img src="north.png">' +
+  '<img src="https://example.invalid/a"><img src="//server/share/file.png"><img src="asset://other">' +
+  '<script>draw("unlisted.png")</script><div hidden><img src="hidden.png"></div>';
+const png = "data:image/png;base64,Aw==";
+for (const target of ["page", "image"] as const) {
+  const request: ImageRequests = { base: null, refs: [], missing: false };
+  assert.equal(parseHtml(sheet, target, request), null);
+  assert.equal(request.base, "file:///Library/review%20images/");
+  assert.deepEqual(request.refs, ["north.png", "../out/south.jpg"]);
+  assert(request.missing);
+  const images = new Map([["north.png", png], ["../out/south.jpg", "file:///outside.jpg"]]);
+  const result = decodeURIComponent(parseHtml(sheet, target, request, images)!);
+  assert.equal(result.split(png).length, 3);
+  assert.doesNotMatch(result, /<base|file:|asset:|https:|server|\.png|\.jpg|<script/);
+  const many: ImageRequests = { base: null, refs: [], missing: false };
+  parseHtml(Array.from({ length: 30 }, (_, i) => '<img src="' + i + '.png">').join(""), target, many);
+  assert.equal(many.refs.length, target === "page" ? 24 : 6);
+  assert(many.missing);
+}
+const bounded: ImageRequests = { base: null, refs: [], missing: false };
+const large = "data:image/png;base64," + "a".repeat(300000);
+const repeated = parseHtml('<img src="big">'.repeat(100), "image", bounded, new Map([["big", large]]));
+assert(repeated && repeated.length < 524288 && bounded.missing);
+console.log("Local HTML image discovery, deduplication, reconstruction and expansion limits passed");
 
 for (const thumb of [true, false]) {
   const scale = pageScale(9000, 24000, 6000, 3, thumb);

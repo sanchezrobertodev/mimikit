@@ -7,6 +7,7 @@ import { once } from "node:events";
 import { copyFileSync, mkdirSync, mkdtempSync, readFileSync, realpathSync, renameSync, statSync, truncateSync, unlinkSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { basename, dirname, join, resolve } from "node:path";
+import { pathToFileURL } from "node:url";
 import { build, preview } from "vite";
 
 // Extraction refuses linked ancestors, including macOS's /var alias.
@@ -26,10 +27,41 @@ for (const [i, name] of textures.entries()) {
 const large = join(source, "large.txt");
 writeFileSync(join(source, "Notes.md"), "# Field notes\n\n" + "Along the ridge.\n\n".repeat(160) + "End of trail");
 const artifact = [
-  '<!doctype html><style>body { background: #142f29; color: white; }</style>',
+  `<!doctype html><base href="${pathToFileURL(join(source, "Oak")).href}/">`,
+  '<style>body { background: #142f29; color: white; }</style>',
   '<h1 id="sample">Forest trail</h1>',
+  '<img id="oak" src="wood.png"><img id="pine" src="../Pine/wood.png">',
+  '<img id="missing" src="missing.png"><img id="remote" src="https://example.invalid/remote.png">',
   '<a href="https://example.invalid/trail">Map</a>',
-  '<script>window.artifactRan = true</script>',
+  '<button id="visit">Visit</button><span id="visits">0</span>',
+  '<button id="toggle">Switch route</button><span id="route">Bridge</span>',
+  '<svg width="16" height="16"><circle id="marker" cx="8" cy="8" r="6" fill="#fff"/></svg>',
+  '<canvas id="map" width="16" height="16"></canvas><span id="boundary"></span><span id="clock"></span>',
+  `<script>
+    window.artifactRan = true;
+    const el = id => document.getElementById(id);
+    // A new path to an indexed texture was never declared in the original image tags.
+    const guest = document.createElement("img");
+    guest.id = "guest";
+    guest.setAttribute("src", "../Oak/wood.png");
+    document.body.appendChild(guest);
+    const unavailable = [typeof window.__TAURI_INTERNALS__, typeof window.__TAURI__, typeof fetch,
+      typeof XMLHttpRequest, typeof WebSocket, typeof indexedDB, typeof localStorage, typeof sessionStorage]
+      .every(type => type === "undefined") && (typeof navigator === "undefined" || typeof navigator.sendBeacon === "undefined");
+    el("boundary").textContent = unavailable ? "Offline" : "Host access";
+    let visits = 0;
+    el("visit").addEventListener("click", () => {
+      el("visits").textContent = String(++visits);
+      el("marker").setAttribute("fill", "#2a9d8f");
+    });
+    el("toggle").addEventListener("click", () => {
+      el("route").textContent = el("route").textContent === "Bridge" ? "Ridge" : "Bridge";
+    });
+    const ctx = el("map").getContext("2d");
+    ctx.fillStyle = "#2a9d8f";
+    ctx.fillRect(0, 0, 16, 16);
+    setTimeout(() => { el("clock").textContent = "Ready"; }, 50);
+  </script>`,
   ...Array(160).fill("<p>Along the ridge.</p>"),
 ].join("\n");
 writeFileSync(join(source, "Trail.HTML"), artifact);
@@ -332,9 +364,81 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     "HTML preview must stay sandboxed and keyboard accessible");
   ensure(frame.srcdoc.includes("Forest trail") && !/artifactRan|example\.invalid|<script\b/i.test(frame.srcdoc),
     "HTML preview lost its heading or retained active content");
+  ensure(!/<base\b|file:|wood\.png|missing\.png|remote\.png/i.test(frame.srcdoc), "HTML preview exposed an image path");
+  // The sandbox prevents inspecting the static frame. Decode its embedded images independently.
+  const staticPage = new DOMParser().parseFromString(frame.srcdoc, "text/html");
+  const images = [["oak", 32], ["pine", 64]];
+  for (const [id, width] of images) {
+    const src = staticPage.getElementById(id)?.getAttribute("src");
+    ensure(/^data:image\/[a-z]+;base64,/i.test(src), "missing embedded image in Preview " + id);
+    const image = new Image();
+    image.src = src;
+    await image.decode();
+    ensure(image.naturalWidth === width, "wrong local image in Preview " + id);
+  }
+  for (const id of ["missing", "remote"]) {
+    ensure(!staticPage.getElementById(id)?.hasAttribute("src"), "unexpected image in Preview " + id);
+  }
   ensure(mode("Preview")?.getAttribute("aria-pressed") === "true" &&
     mode("Source")?.getAttribute("aria-pressed") === "false", "HTML did not open in Preview");
   checkFilmstrip();
+
+  // Only a confirmed run starts the guest. The frame receives its output, never its script.
+  const output = () => viewer().querySelector('iframe[sandbox="allow-same-origin"]')?.contentDocument;
+  const node = (id) => output()?.getElementById(id);
+  const ready = () => node("clock")?.textContent === "Ready" && node("visits")?.textContent === "0" &&
+    node("route")?.textContent === "Bridge";
+  const until = async (test, message) => {
+    for (let i = 0; i < 100; i++) {
+      if (test()) return;
+      await wait();
+    }
+    throw Error(message);
+  };
+  const runOnce = async () => {
+    mode("Run").click();
+    await until(() => mode("Run once"), "missing Run confirmation");
+    ensure(!output(), "HTML ran before confirmation");
+    mode("Run once").click();
+    await until(ready, "HTML guest did not start or fire its timer");
+  };
+  const checkRunImages = async () => {
+    await until(() => images.every(([id, width]) => node(id)?.naturalWidth === width &&
+      node(id).src.startsWith("data:image/")), "Run did not decode both local images");
+    for (const id of ["missing", "remote", "guest"]) {
+      const image = node(id);
+      ensure(image && !image.hasAttribute("src") && !image.naturalWidth, "unexpected image in Run " + id);
+    }
+  };
+  await runOnce();
+  await checkRunImages();
+  const policy = output().querySelector('meta[http-equiv="Content-Security-Policy"]');
+  ensure(policy?.content.includes("default-src 'none'") && !output().querySelector("script, a[href]"),
+    "active content reached the HTML output frame");
+  ensure(node("boundary").textContent === "Offline" && !window.artifactRan, "HTML guest exposed host APIs");
+  ensure(node("map").getContext("2d").getImageData(8, 8, 1, 1).data[3] === 255, "missing canvas drawing");
+  await until(() => node("map").querySelector("img")?.naturalWidth === 16, "missing scriptless canvas fallback");
+  node("visit").click();
+  await until(() => node("visits")?.textContent === "1" && node("marker")?.getAttribute("fill") === "#2a9d8f",
+    "HTML button did not update the count and SVG");
+  node("toggle").click();
+  await until(() => node("route")?.textContent === "Ridge", "HTML route did not switch");
+  mode("Restart").click();
+  await until(ready, "Restart retained HTML state");
+  await checkRunImages();
+  mode("Stop").click();
+  await until(() => mode("Run") && viewer().querySelector('iframe[sandbox=""]') && !output(), "Stop did not restore Preview");
+  if (/^Win/.test(navigator.platform)) {
+    mode("Browser preview").click();
+    await until(() => mode("Open once"), "missing browser confirmation");
+    ensure(!mode("Stop"), "browser opened before confirmation");
+    mode("Open once").click();
+    await until(() => [...viewer().querySelectorAll('[role="status"]')].some(el => el.textContent === "Browser preview"),
+      "browser companion did not finish loading");
+    mode("Stop").click();
+    await until(() => mode("Browser preview") && !mode("Stop"), "browser did not close");
+  }
+  await runOnce();
   mode("Source").click();
   for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
   ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
@@ -485,6 +589,9 @@ try {
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
   console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
+  console.log("Local HTML images resolved against the base in Preview and Run. Missing, remote and guest paths stayed blocked.");
+  console.log("HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed");
+  if (process.platform === "win32") console.log("Browser preview confirmation, separate WebView2 startup and Stop passed");
   assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
   console.log("HTML thumbnail, sandboxed preview, source search and unchanged original passed");
   assert.deepEqual(readFileSync(archive), originalZip);

@@ -51,9 +51,10 @@ const cards = createScheduler(async (asset: Asset, signal): Promise<string | fal
     if (truncated || text.includes("\uFFFD")) return false;
     const { renderHtml } = await import("../components/documents/htmlPreview");
     if (signal.aborted) return null;
-    const image = await renderHtml(text, "image", signal);
-    if (image === null) return false;
-    return image && !signal.aborted ? await snapshot(image, signal) : null;
+    const preview = await renderHtml(text, "image", signal, asset);
+    if (preview === undefined || signal.aborted) return null;
+    if (!preview?.content) return preview?.missing ? null : false;
+    return snapshot(preview.content, signal);
   } catch {
     return null;
   }

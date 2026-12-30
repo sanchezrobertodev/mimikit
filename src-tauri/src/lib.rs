@@ -1432,6 +1432,7 @@ pub fn run() {
     let launch = timings::start();
     tauri::Builder::default()
         .manage(bridge::Bridge::default())
+        .manage(document::browser::Browser::default())
         .plugin(tauri_plugin_opener::init())
         .plugin(tauri_plugin_dialog::init())
         .plugin(tauri_plugin_drag::init())
@@ -1551,6 +1552,9 @@ pub fn run() {
             playable_audio,
             aseprite_frames,
             document::read_text,
+            document::browser::run_browser,
+            document::browser::stop_browser,
+            document::pictures::html_images,
             document::read_pdf,
             document::document_reference,
             inspection::environment_pixels,

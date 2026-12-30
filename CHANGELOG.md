@@ -7,7 +7,8 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
-- See HTML pages on the contact sheet and in the viewer. Switch between desktop and phone widths or search the source. Scripts stay off.
+- See HTML pages on the contact sheet and in the viewer. Switch between desktop and phone widths or search the source. Scripts stay off until you confirm a trusted file.
+- HTML previews can show linked PNG, JPEG and WebP images from the same indexed folder tree. On Windows, try **Browser preview** for trusted, self-contained maps and interactive pages.
 
 ## [1.2.0] - 2026-12-29
 
