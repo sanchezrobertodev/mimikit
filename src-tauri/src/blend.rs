@@ -6,6 +6,8 @@ use std::path::Path;
 
 use image::RgbaImage;
 
+pub(crate) mod workbench;
+
 /// Largest preview read; Blender saves 128×128.
 const MAX_SIDE: u32 = 1024;
 const NO_PREVIEW: &str = "This .blend file has no saved preview.";
@@ -119,6 +121,7 @@ fn read_preview(mut r: impl Read) -> io::Result<RgbaImage> {
 pub(crate) struct Info {
     version: String,
     related: Vec<crate::Asset>,
+    workbench: Option<workbench::Status>,
 }
 
 fn related(conn: &rusqlite::Connection, id: i64, stem: &str) -> rusqlite::Result<Vec<crate::Asset>> {
@@ -160,6 +163,7 @@ pub(crate) fn blend_info(state: tauri::State<'_, crate::AppState>, id: i64) -> R
     Ok(Info {
         version: format!("{}.{}", version / 100, version % 100),
         related,
+        workbench: workbench::status(&state, &a),
     })
 }
 

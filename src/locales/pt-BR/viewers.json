@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "Prévia de malha gerada",
+    "create": "Criar imagem com o Blender",
+    "explain": "O Blender local usa uma cópia temporária sem execução automática de scripts. Apenas malhas são exibidas. Sem isolamento de segurança.",
+    "trust": "Confio em {{name}}",
+    "cancel": "Cancelar renderização",
+    "generate": "Gerar prévia",
+    "empty": "Nenhuma malha visível na cena.",
+    "large": "Muito grande para a prévia da malha.",
+    "unsupported": "Use o Blender de 4.2 a 5.x.",
+    "timeout": "Renderização interrompida após 45 segundos.",
+    "busy": "Outra prévia está em andamento.",
+    "failed": "Falha ao criar a imagem. Use a prévia salva ou uma exportação 3D.",
+    "unavailable": "É necessário um arquivo local estável de até 256 MiB."
+  },
   "pdf": {
     "page": "Página {{page}}",
     "prev": "Página anterior",

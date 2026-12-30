@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "已生成的网格预览",
+    "create": "使用 Blender 生成静态图",
+    "explain": "本机 Blender 将打开临时副本，禁用脚本自动运行。仅显示网格，不使用沙盒。",
+    "trust": "我信任 {{name}}",
+    "cancel": "取消渲染",
+    "generate": "生成预览",
+    "empty": "场景中没有可见网格。",
+    "large": "文件过大，无法预览网格。",
+    "unsupported": "请使用 Blender 4.2 至 5.x。",
+    "timeout": "渲染已在 45 秒后停止。",
+    "busy": "正在生成另一个预览。",
+    "failed": "Blender 无法生成图片。请尝试已保存的预览或 3D 导出。",
+    "unavailable": "需要不超过 256 MiB 的稳定本地文件。"
+  },
   "pdf": {
     "page": "第 {{page}} 页",
     "prev": "上一页",

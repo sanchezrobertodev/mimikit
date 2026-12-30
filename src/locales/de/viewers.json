@@ -1,4 +1,19 @@
 {
+  "workbench": {
+    "cached": "Erzeugte Mesh-Vorschau",
+    "create": "Standbild mit Blender erstellen",
+    "explain": "Blender nutzt eine temporäre Kopie ohne Skript-Autostart. Nur Meshes werden angezeigt. Keine Sandbox.",
+    "trust": "Ich vertraue {{name}}",
+    "cancel": "Rendern abbrechen",
+    "generate": "Vorschau erzeugen",
+    "empty": "Keine sichtbaren Meshes in der Szene.",
+    "large": "Zu groß für eine Mesh-Vorschau.",
+    "unsupported": "Blender 4.2 bis 5.x verwenden.",
+    "timeout": "Rendern nach 45 Sekunden abgebrochen.",
+    "busy": "Eine andere Vorschau läuft.",
+    "failed": "Bild konnte nicht erzeugt werden. Gespeicherte Vorschau oder 3D-Export verwenden.",
+    "unavailable": "Stabile lokale Datei bis 256 MiB erforderlich."
+  },
   "pdf": {
     "page": "Seite {{page}}",
     "prev": "Vorherige Seite",
