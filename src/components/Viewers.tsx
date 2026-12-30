@@ -480,6 +480,7 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
 }
 
 const AssetDocument = lazy(() => import("./documents/DocumentView"));
+const PdfView = lazy(() => import("./documents/PdfView"));
 
 const BlendView = lazy(() => import("./BlendView"));
 
@@ -493,6 +494,11 @@ const LayeredView = lazy(() => import("./LayeredView"));
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
   const fail = usePreviewFailure();
+  if (asset.ext === "pdf") return (
+    <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+      <PdfView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+    </Suspense>
+  );
   switch (asset.kind) {
     case "image":
       if (asset.ext === "psd" || ASEPRITE.has(asset.ext)) {

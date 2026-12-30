@@ -16,7 +16,7 @@ type Apps = BTreeMap<String, PathBuf>;
 
 pub(crate) fn can_open_default(ext: &str) -> bool {
     // A readable source file can be an executable association on Windows.
-    crate::kind::kind_of(ext) != "other"
+    (ext == "pdf" || crate::kind::kind_of(ext) != "other")
         && !matches!(
             ext,
             "py" | "pyw"
@@ -171,6 +171,7 @@ mod tests {
             assert!(!can_open_default(ext));
         }
         assert!(can_open_default("md"));
+        assert!(can_open_default("pdf"));
         assert!(can_open_default("blend"));
     }
 }

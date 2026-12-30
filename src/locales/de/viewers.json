@@ -1,4 +1,14 @@
 {
+  "pdf": {
+    "page": "Seite {{page}}",
+    "prev": "Vorherige Seite",
+    "next": "Nächste Seite",
+    "in": "Vergrößern",
+    "out": "Verkleinern",
+    "fit": "An Breite anpassen",
+    "password": "Passwort erforderlich. In der PDF-App öffnen.",
+    "large": "PDF-Vorschauen bis 32 MiB und 2.000 Seiten."
+  },
   "archive": {
     "invalid": "Dateivorschau fehlgeschlagen.",
     "large": "Datei zu groß für die Vorschau.",
