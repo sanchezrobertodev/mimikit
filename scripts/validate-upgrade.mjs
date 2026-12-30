@@ -267,7 +267,7 @@ async function run(exe, mode) {
     const steps = mode === "restore" ? restoreSteps : mode === "revisit" ? ["revisit"] : [];
     for (const step of steps) {
       try {
-        await evaluate(journey, step);
+        await evaluate(journey, { step, source });
         await capture(step);
       } catch (error) {
         await capture("failed-" + step).catch(() => {});
