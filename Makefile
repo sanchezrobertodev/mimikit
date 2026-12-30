@@ -40,6 +40,8 @@ ui-test:
 	node --experimental-strip-types src/lib/navigation.test.ts
 	node --experimental-strip-types src/lib/mtl.test.ts
 	node --experimental-strip-types src/components/documents/documents.test.ts
+	node --experimental-strip-types src/components/documents/run/engine.test.ts
+	node --experimental-strip-types src/components/documents/run/canvas.test.ts
 	node --experimental-strip-types src/lib/ply.test.ts
 	node --experimental-strip-types src/lib/latest.test.ts
 	node --experimental-strip-types src/lib/fonts.test.ts

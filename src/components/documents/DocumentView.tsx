@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { FileCode2, Monitor, Smartphone } from "lucide-react";
+import { FileCode2, Monitor, Play, RotateCcw, Smartphone, Square } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
@@ -10,7 +10,7 @@ import { useStore } from "../../store";
 import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
 import { isHtml, markdown } from "./paths";
-import { HtmlView } from "./HtmlView";
+import { HtmlView, type RunState } from "./HtmlView";
 import "./documents.css";
 
 export type DocumentLinks = {
@@ -53,7 +53,7 @@ export default function AssetDocument({ asset, full }: { asset: Asset; full: boo
       if (latest.current === request) openPreviewReference(useStore.getState(), asset.id, target);
     },
   }), [asset.id, asset.relPath]);
-  return value ? <DocumentView {...value} full={full} links={links} size={asset.size} ext={asset.ext} /> : <Note busy>{t("viewers.text.reading")}</Note>;
+  return value ? <DocumentView {...value} asset={asset} full={full} links={links} size={asset.size} ext={asset.ext} /> : <Note busy>{t("viewers.text.reading")}</Note>;
 }
 
 export function RawText({ text }: { text: string }) {
@@ -67,13 +67,18 @@ export function ReaderError({ text }: { text: string }) {
   </>;
 }
 
-export function DocumentView({ text, truncated, links, size, ext, full }: TextPreview & {
-  links: DocumentLinks; size: number; ext: string; full: boolean;
+export function DocumentView({ text, truncated, links, size, ext, full, asset }: TextPreview & {
+  links: DocumentLinks; size: number; ext: string; full: boolean; asset?: Asset;
 }) {
   const [source, setSource] = useState(false);
   const [narrow, setNarrow] = useState(false);
   const [query, setQuery] = useState("");
+  const [state, status] = useState<RunState>("off");
+  const [session, restart] = useState(0);
   const html = isHtml(ext);
+  const runnable = html && full && asset && !truncated && text.length > 0 && !/[\uFFFD\u0000]/.test(text);
+  const active = state === "starting" || state === "running";
+  const start = () => { restart(n => n + 1); status("starting"); };
   const Reader = markdown(ext) ? Markdown
     : ["csv", "tsv", "json", "yml", "yaml"].includes(ext) ? Structured
     : html || code.has(ext) ? SourceCode : null;
@@ -95,7 +100,7 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
       ) : Reader && !truncated && (
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5" onDoubleClick={e => e.stopPropagation()}>
           <button type="button" className={toggleChip(!source)} aria-pressed={!source} onClick={() => setSource(false)}>{t("viewers.doc.preview")}</button>
-          <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => setSource(true)}>{t("viewers.doc.source")}</button>
+          <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => { status("off"); setSource(true); }}>{t("viewers.doc.source")}</button>
           {html ? <>
             {!source && <button type="button" className="rounded-md p-1.5 text-fg-2 hover:bg-active"
               title={t(narrow ? "viewers.doc.desktop" : "viewers.doc.phone")}
@@ -103,13 +108,40 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
               onClick={() => setNarrow(!narrow)}>
               {narrow ? <Monitor className="size-4" /> : <Smartphone className="size-4" />}
             </button>}
-            <span className="ml-auto text-[11px] text-muted">{t("viewers.doc.scriptsOff")}</span>
+            {active ? <>
+              <span role="status" className="ml-auto text-[11px] text-accent">{t(state === "running" ? "viewers.doc.running" : "viewers.doc.starting")}</span>
+              <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={start} disabled={state === "starting"}>
+                <RotateCcw aria-hidden className="size-3" />{t("viewers.doc.restart")}
+              </button>
+              <button type="button" autoFocus className={toggleChip(true) + " flex items-center gap-1"} onClick={() => status("off")}>
+                <Square aria-hidden className="size-3" />{t("viewers.doc.stop")}
+              </button>
+            </> : <>
+              <span className="ml-auto text-[11px] text-muted" title={!full ? t("viewers.doc.runHint") : undefined}>{t("viewers.doc.scriptsOff")}</span>
+              {runnable && !source && state !== "confirm" &&
+                <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={() => status("confirm")}>
+                  <Play aria-hidden className="size-3 text-accent" />{t("viewers.doc.run")}
+                </button>}
+            </>}
           </> : !source && find}
         </div>
       )}
+      {runnable && !source && state === "confirm" && (
+        <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">
+          <div className="min-w-48 flex-1">
+            <p className="font-semibold text-fg">{t("viewers.doc.runTrust")}</p>
+            <p className="text-muted">{t("viewers.doc.runLimits")}</p>
+          </div>
+          <button type="button" className={toggleChip(false)} autoFocus onClick={() => status("off")}>{t("viewers.doc.cancelRun")}</button>
+          <button type="button" className={toggleChip(true)} onClick={start}>{t("viewers.doc.runOnce")}</button>
+        </div>
+      )}
+      {(state === "runFailed" || state === "runBlocked" || state === "runChanged") &&
+        <p role="alert" className="border-b border-line px-3 py-2 text-fg">{t(`viewers.doc.${state}`)}</p>}
       {truncated && <p role="status" className="border-b border-line p-2 text-muted">{t("viewers.text.truncated", { size: bytes(size) })}</p>}
       <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={preview ? undefined : 0}>
-        {preview ? <HtmlView text={text} narrow={narrow} label={links.path} full={full} /> : rich ? (
+        {preview ? <HtmlView text={text} narrow={narrow} label={links.path} full={full}
+          run={active && runnable && asset ? { asset, session, status } : undefined} /> : rich ? (
           <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
             <Reader text={text} ext={ext} links={links} query={query} full={full} find={html ? find : undefined} />
           </Suspense>

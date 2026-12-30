@@ -3,18 +3,18 @@ import { parse, type DefaultTreeAdapterTypes as Tree } from "parse5";
 export type HtmlTarget = "page" | "image";
 
 const names = (s: string) => new Set(s.split(/\s+/));
-const elements = names(
+export const elements = names(
   "html head body main header footer article section aside nav address div span p h1 h2 h3 h4 h5 h6 " +
   "ol ul li dl dt dd blockquote pre code em strong b i s u small sub sup ins del mark time abbr cite " +
   "figure figcaption picture img a br wbr hr details summary button label fieldset legend progress meter " +
   "table caption colgroup col thead tbody tfoot tr th td kbd samp var q ruby rt rp bdi bdo",
 );
 const skip = names("script iframe frame frameset object embed base link meta title template noscript audio video source track textarea canvas portal");
-const vectors = names(
+export const vectors = names(
   "svg g path rect circle ellipse polygon polyline line text tspan defs linearGradient radialGradient stop clipPath mask pattern marker",
 );
-const common = names("id class lang dir title hidden open width height alt colspan rowspan scope start value min max low high optimum");
-const geometry = names(
+export const common = names("id class lang dir title hidden open width height alt colspan rowspan scope start value min max low high optimum");
+export const geometry = names(
   "viewBox preserveAspectRatio d x y x1 y1 x2 y2 cx cy r rx ry fx fy dx dy points transform fill stroke " +
   "opacity fill-opacity stroke-opacity stroke-width stroke-linecap stroke-linejoin stroke-dasharray stroke-dashoffset " +
   "fill-rule clip-rule clip-path mask font-size font-weight font-family text-anchor dominant-baseline " +
@@ -29,7 +29,7 @@ const escape = (s: string) => s.replaceAll("&", "&amp;").replaceAll("<", "&lt;")
 
 // Discard resource references. The sandbox and CSP independently deny navigation, scripts and remote loads.
 // Preserve local fragment references for SVG gradients and clips. Never emit raw markup inside a style element.
-function css(s: string) {
+export function css(s: string) {
   return s.replace(/@import\b[^;]*/gi, "")
     .replace(/url\(\s*([^)]*)\)/gi, (_, url: string) => /^#[\w-]+$/.test(url.trim()) ? "url(" + url.trim() + ")" : "none")
     .replaceAll("<", "\\3c ");
