@@ -4,7 +4,6 @@ import { Download, Grid3x3, LoaderCircle, Pause, Play, Repeat, StepBack, StepFor
 import { lazy, Suspense, useCallback, useEffect, useRef, useState, type KeyboardEvent, type PointerEvent, type ReactNode, type WheelEvent } from "react";
 import { api, assetUrl, errorText } from "../api";
 import { holdFont } from "../lib/fonts";
-import { bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { reducedMotion } from "../lib/prefs";
 import { frameSize, gridFor, guessGrid } from "../lib/sprites";
@@ -479,57 +478,7 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
   );
 }
 
-function TextView({ asset, full }: { asset: Asset; full: boolean }) {
-  const [text, setText] = useState<{ text: string; truncated: boolean } | null>(null);
-  const fail = usePreviewFailure();
-  useEffect(() => {
-    setText(null);
-    let live = true;
-    api
-      .readText(asset.id)
-      .then((res) => {
-        if (!live) return;
-        if (asset.ext === "json" && !res.truncated) {
-          try {
-            res = { ...res, text: JSON.stringify(JSON.parse(res.text), null, 2) };
-          } catch {
-            /* not valid JSON: show as-is */
-          }
-        }
-        setText(res);
-      })
-      .catch((e) => live && fail(errorText(e)));
-    return () => {
-      live = false;
-    };
-  }, [asset.id, asset.ext, asset.mtime, asset.cacheStamp, fail]);
-  if (!text) return <Note busy>{t("viewers.text.reading")}</Note>;
-  const lines = text.text.split("\n");
-  const shown = full ? lines.slice(0, 5000) : lines.slice(0, 9);
-  const pad = String(shown.length).length;
-  return (
-    <div
-      className={clsx(
-        "w-full overflow-auto rounded-xl border border-line bg-card font-mono select-text",
-        full ? "max-h-full max-w-[760px] px-6 py-5 text-sm leading-[1.8]" : "px-3.5 py-3 text-xs leading-[1.7]",
-      )}
-    >
-      {shown.map((line, i) => (
-        <div key={i} className="flex gap-3.5 whitespace-pre">
-          <span className="shrink-0 text-right text-faint" style={{ width: `${pad}ch` }}>
-            {i + 1}
-          </span>
-          <span>{line}</span>
-        </div>
-      ))}
-      {(text.truncated || shown.length < lines.length) && (
-        <div className="pt-1 text-faint">
-          {full ? t("viewers.text.truncated", { size: bytes(asset.size) }) : t("viewers.text.moreLines", { count: lines.length - shown.length })}
-        </div>
-      )}
-    </div>
-  );
-}
+const AssetDocument = lazy(() => import("./documents/DocumentView"));
 
 /** A .blend has no 3D view here: the preview picture Blender saved in it, if it has one. */
 function BlendView({ asset, full }: { asset: Asset; full: boolean }) {
@@ -608,7 +557,11 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
         </video>
       );
     case "text":
-      return <TextView asset={asset} full={full} />;
+      return (
+        <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
+          <AssetDocument key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
+        </Suspense>
+      );
     default:
       return (
         <Note>

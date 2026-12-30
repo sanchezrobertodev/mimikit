@@ -1,0 +1,41 @@
+.document-view {
+  display: flex;
+  flex-direction: column;
+  flex: 1 1 auto;
+  align-self: stretch;
+  width: 100%;
+  max-width: 1080px;
+  min-width: 0;
+  min-height: 0;
+  height: 100%;
+  overflow: hidden;
+  border: 1px solid var(--line);
+  border-radius: 12px;
+  background: var(--card);
+  color: var(--fg-2);
+  font-size: 12px;
+}
+.document-view mark { background: var(--invert-bg); color: var(--invert-fg); }
+.doc-md {
+  overflow-wrap: anywhere;
+  line-height: 1.6;
+  padding: 12px;
+  max-width: 82ch;
+  margin: 0 auto;
+}
+.doc-md.large { font-size: 15px; padding: 26px; }
+.doc-md :is(h1,h2,h3,h4,h5,h6) { color: var(--fg); font-weight: 600; line-height: 1.25; margin: 1.4em 0 .5em; }
+.doc-md :first-child { margin-top: 0; }
+.doc-md h1 { font-size: 1.8em; }
+.doc-md h2 { font-size: 1.4em; }
+.doc-md h3 { font-size: 1.15em; }
+.doc-md :is(ul,ol) { padding-left: 1.5em; list-style: revert; }
+.doc-md :is(p,ul,ol,pre,table,blockquote,hr) { margin: 0 0 .8em; }
+.doc-md :is(code,pre) { background: var(--active); border-radius: .4em; padding: .15em .3em; font-size: .92em; }
+.doc-md pre { overflow: auto; padding: 1em; }
+.doc-md blockquote { color: var(--muted); padding-left: 1em; border-left: 3px solid var(--line-strong); }
+.doc-md :is(th,td) { border: 1px solid var(--line); padding: .35em .7em; text-align: left; }
+.doc-md th { background: var(--active); }
+.doc-md img { max-height: 40vh; max-width: 100%; object-fit: contain; }
+.doc-md button { color: var(--fg); text-decoration: underline; text-underline-offset: .2em; }
+.doc-md button:hover { color: var(--accent); }

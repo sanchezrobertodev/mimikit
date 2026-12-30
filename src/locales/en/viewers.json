@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "Preview",
+    "source": "Source",
+    "find": "Find",
+    "next": "Next match",
+    "outline": "Outline",
+    "blocked": "Link unavailable",
+    "fallback": "Can’t render this document within preview limits. Showing source."
+  },
   "apps": {
     "retry": "Retry",
     "default": "Open with the default app",

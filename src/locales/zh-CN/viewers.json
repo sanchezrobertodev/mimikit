@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "预览",
+    "source": "源码",
+    "find": "查找",
+    "next": "下一处匹配",
+    "outline": "大纲",
+    "blocked": "链接不可用",
+    "fallback": "无法在预览限制范围内显示此文档。正在显示源码。"
+  },
   "apps": {
     "retry": "重试",
     "default": "用默认应用打开",

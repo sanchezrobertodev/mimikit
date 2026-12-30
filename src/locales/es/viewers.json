@@ -1,4 +1,13 @@
 {
+  "doc": {
+    "preview": "Vista previa",
+    "source": "Fuente",
+    "find": "Buscar",
+    "next": "Siguiente coincidencia",
+    "outline": "Índice",
+    "blocked": "Enlace no disponible",
+    "fallback": "No se puede mostrar este documento dentro de los límites de vista previa. Se muestra la fuente."
+  },
   "apps": {
     "retry": "Reintentar",
     "default": "Abrir con la aplicación predeterminada",
