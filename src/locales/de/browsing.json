@@ -29,5 +29,15 @@
   "noMatch": "Keine passenden Dateien in diesem Ordner",
   "filmstrip": "Filmstreifen",
   "choose": "Datei für die Vorschau auswählen",
-  "leave": "Zum vorigen Layout (Esc)"
+  "leave": "Zum vorigen Layout (Esc)",
+  "columns": "Spalten",
+  "details": "Details",
+  "fields": "Spalten auswählen",
+  "tags": "Tags",
+  "earlier": "{{name}} nach links",
+  "later": "{{name}} nach rechts",
+  "width": "Breite von {{name}}",
+  "preview": "Vorschau",
+  "reset": "Spalten zurücksetzen",
+  "narrow": "Liste bei wenig Platz"
 }

@@ -29,5 +29,15 @@
   "noMatch": "此文件夹中没有匹配的文件",
   "filmstrip": "胶片带",
   "choose": "选择文件以预览",
-  "leave": "返回上一布局 (Esc)"
+  "leave": "返回上一布局 (Esc)",
+  "columns": "分栏",
+  "details": "详细信息",
+  "fields": "选择列",
+  "tags": "标签",
+  "earlier": "将{{name}}左移",
+  "later": "将{{name}}右移",
+  "width": "{{name}}宽度",
+  "preview": "预览",
+  "reset": "重置列",
+  "narrow": "空间不足，切换到列表"
 }

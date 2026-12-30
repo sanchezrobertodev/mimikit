@@ -29,5 +29,15 @@
   "noMatch": "No hay coincidencias en esta carpeta",
   "filmstrip": "Tira de imágenes",
   "choose": "Selecciona un archivo para verlo",
-  "leave": "Volver al diseño anterior (Esc)"
+  "leave": "Volver al diseño anterior (Esc)",
+  "columns": "Columnas",
+  "details": "Detalles",
+  "fields": "Elegir columnas",
+  "tags": "Etiquetas",
+  "earlier": "Mover {{name}} a la izquierda",
+  "later": "Mover {{name}} a la derecha",
+  "width": "Ancho de {{name}}",
+  "preview": "Vista previa",
+  "reset": "Restablecer columnas",
+  "narrow": "Lista por falta de espacio"
 }

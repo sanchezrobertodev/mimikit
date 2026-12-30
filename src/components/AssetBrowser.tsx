@@ -3,9 +3,8 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
 import type { Group } from "../lib/filter";
-import { folderOf } from "../lib/format";
 import { cardTargets } from "../lib/selection";
-import { ago, bytes, duration } from "../lib/fmt";
+import { bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
 import { reducedMotion, type SortKey } from "../lib/prefs";
 import { thumbnailFor } from "../lib/thumbs";
@@ -16,6 +15,9 @@ import { Thumb } from "./Thumb";
 import { AssetActions } from "./AssetActions";
 import { FolderGallery } from "./FolderGallery";
 import { InlinePreview } from "./InlinePreview";
+import { Columns, usePaneWidth } from "./Columns";
+import { DetailColumns, FieldValue, fieldLabel, useDetails } from "./Details";
+import type { Field } from "../lib/detailColumns";
 import type { Gallery } from "./useGallery";
 import { KindPill, ThumbBadges } from "./ui";
 
@@ -69,7 +71,7 @@ function hoverPlay(a: Asset | null) {
   }, 350);
 }
 
-function useHandlers(assets: Asset[]) {
+function useHandlers(assets: Asset[], inline = false) {
   const select = useStore((s) => s.select);
   const setPeek = useStore((s) => s.setPeek);
   const setFull = useStore((s) => s.setFull);
@@ -77,7 +79,7 @@ function useHandlers(assets: Asset[]) {
     onClick: (e: MouseEvent) => {
       const mode = e.shiftKey ? "range" : e.ctrlKey || e.metaKey ? "toggle" : "replace";
       select(a.id, mode, mode === "range" ? assets.map((x) => x.id) : undefined);
-      if (mode === "replace") setPeek(true);
+      if (mode === "replace" && !inline) setPeek(true);
     },
     onDoubleClick: () => {
       select(a.id);
@@ -85,7 +87,7 @@ function useHandlers(assets: Asset[]) {
       else setFull(true);
     },
     onDragStart: (e: DragEvent) => void dragOut(e, a, assets),
-    onMouseEnter: a.kind === "audio" ? () => hoverPlay(a) : undefined,
+    onMouseEnter: a.kind === "audio" && !inline ? () => hoverPlay(a) : undefined,
     onMouseLeave: a.kind === "audio" ? () => hoverPlay(null) : undefined,
   });
 }
@@ -147,12 +149,16 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 /** `assets` contains just the visible, expanded groups in display order. */
 export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups, gallery }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null; gallery: Gallery | null }) {
   const layout = useStore((s) => s.layout);
+  const activeId = useStore((s) => s.activeId);
   useEffect(() => () => hoverPlay(null), [layout]);
   return (
     <AssetActions order={assets} selected={selected}>
-      {layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> : gallery ? <FolderGallery gallery={gallery}>
+      {layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> :
+      gallery && layout === "columns" ? <Columns gallery={gallery} active={assets.find((a) => a.id === activeId)}>
+        {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact />}
+      </Columns> : gallery ? <FolderGallery gallery={gallery}>
         {gallery.loose.length > 0 && <Grid assets={assets} groups={groups} />}
-      </FolderGallery> : layout === "list" ? <List assets={assets} groups={groups} /> : <Grid assets={assets} groups={groups} />}
+      </FolderGallery> : layout === "list" || layout === "details" ? <List assets={assets} groups={groups} details={layout === "details"} /> : <Grid assets={assets} groups={groups} />}
     </AssetActions>
   );
 });
@@ -199,7 +205,7 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
 function Filmstrip({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const rail = useRef<HTMLDivElement>(null);
   const { activeId, selected, pixelated, select } = useStore();
-  const handlers = useHandlers(assets);
+  const handlers = useHandlers(assets, true);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const active = assets.find((a) => a.id === activeId);
   const v = useVirtualizer({
@@ -233,7 +239,7 @@ function Filmstrip({ assets, groups }: { assets: Asset[]; groups: Group[] | null
           const a = l.items[0];
           return <div key={a.id} id={`asset-${a.id}`} style={style} role="option" draggable
             aria-selected={selected.has(a.id)} aria-label={assetLabel(a)} title={a.relPath}
-            {...handlers(a)} onMouseEnter={undefined} onMouseLeave={undefined}
+            {...handlers(a)}
             className="absolute inset-y-0 flex cursor-pointer flex-col gap-1 p-1.5">
             <div className={clsx("min-h-0 flex-1 overflow-hidden rounded-lg outline-offset-2",
               selected.has(a.id) && "outline-2 outline-accent", activeId === a.id && "ring-2 ring-fg")}>
@@ -393,7 +399,8 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   );
 }
 
-const COLS = "48px minmax(0,1.6fr) 120px 90px 80px minmax(0,1fr) 96px";
+const NORMAL_FIELDS: Field[] = ["type", "dims", "size", "folder", "modified"];
+const COMPACT_FIELDS: Field[] = ["size"];
 
 /** A list column header that sorts by its column; clicking the sorted one flips the direction, like the Sort menu. */
 function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "modified"; by: SortKey }) {
@@ -414,13 +421,23 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
   );
 }
 
-function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
+function List({ assets, groups, details = false, compact = false }: { assets: Asset[]; groups: Group[] | null; details?: boolean; compact?: boolean }) {
   const scrollRef = useRef<HTMLDivElement>(null);
+  const header = useRef<HTMLDivElement>(null);
+  const width = usePaneWidth(scrollRef);
+  const prefs = useDetails();
+  const { order: columns, hidden, widths } = prefs.settings;
+  const small = compact || width < 670;
+  const fields = small ? COMPACT_FIELDS : details ? columns.filter((k) => !hidden.includes(k)) : NORMAL_FIELDS;
+  const minWidth = details && !small ? 260 + fields.reduce((sum, key) => sum + widths[key], 0) : undefined;
+  const gridTemplateColumns = small ? "42px minmax(0,1fr) 72px" : details
+    ? "48px minmax(0,1fr) " + fields.map((k) => widths[k] + "px").join(" ")
+    : "48px minmax(0,1.6fr) 120px 90px 80px minmax(0,1fr) 96px";
   const selected = useStore((s) => s.selected);
   const activeId = useStore((s) => s.activeId);
   const peek = useStore((s) => s.peek);
   const pixelated = useStore((s) => s.pixelated);
-  const handlers = useHandlers(assets);
+  const handlers = useHandlers(assets, compact);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const order = assets;
   const v = useVirtualizer({
@@ -450,25 +467,24 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
 
   return (
-    <div className="flex h-full flex-col px-7">
+    <div className={clsx("flex h-full flex-col", !compact && "px-7")}>
       {/* A one-row table, so the column headers can say how the list is sorted (aria-sort needs a columnheader). */}
-      <div role="table" aria-label={t("header.sort.label")} className="flex-none">
+      <div role="table" ref={header} aria-label={t("header.sort.label")} className="flex-none overflow-hidden" style={{ width: width || undefined }}>
         <div
           role="row"
           className="grid h-[34px] flex-none items-center rounded-t-xl border border-line bg-panel px-2.5 text-[11.5px] font-medium text-faint"
-          style={{ gridTemplateColumns: COLS }}
+          style={{ gridTemplateColumns, minWidth }}
         >
-          <span aria-hidden />
+          {details && !small ? <DetailColumns {...prefs} /> : <span title={(details || compact) && small ? t("browsing.narrow") : undefined} />}
           <SortHead col="name" by="name" />
-          <SortHead col="type" by="kind" />
-          <span role="columnheader">{t("assetBrowser.columns.dims")}</span>
-          <SortHead col="size" by="size" />
-          <SortHead col="folder" by="folder" />
-          <SortHead col="modified" by="mtime" />
+          {fields.map((key) => key === "type" || key === "modified" || key === "folder" || key === "size"
+            ? <SortHead key={key} col={key} by={key === "type" ? "kind" : key === "modified" ? "mtime" : key} />
+            : <span key={key} role="columnheader" className="truncate pr-1">{fieldLabel(key)}</span>)}
         </div>
       </div>
-      <div ref={scrollRef} {...lb} className={clsx("min-h-0 flex-1 overflow-y-auto", lb.className)}>
-        <div style={{ height: v.getTotalSize(), position: "relative" }}>
+      <div ref={scrollRef} {...lb} className={clsx("min-h-0 flex-1 overflow-auto", lb.className)}
+        onScroll={(e) => { if (header.current) header.current.scrollLeft = e.currentTarget.scrollLeft; }}>
+        <div style={{ height: v.getTotalSize(), position: "relative", minWidth }}>
           {v.getVirtualItems().map((row) => {
             const l = items[row.index];
             if (l.type === "head")
@@ -488,7 +504,8 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                 aria-label={assetLabel(a)}
                 draggable
                 {...handlers(a)}
-                style={{ top: row.start, height: ROW, gridTemplateColumns: COLS }}
+                style={{ top: row.start, height: ROW, gridTemplateColumns }}
+                title={a.relPath}
                 className={clsx(
                   "absolute left-0 grid w-full cursor-pointer items-center border-b border-line-soft px-2.5 select-none",
                   isSel ? "bg-sel-row inset-ring-2 inset-ring-accent" : "hover:bg-hover",
@@ -497,14 +514,14 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
               >
                 <Thumb asset={a} visible={!!v.range && row.index >= v.range.startIndex && row.index <= v.range.endIndex}
                   size="row" pixelated={pixelated} className="size-8 rounded-[7px]" />
-                <span className="flex min-w-0 items-center gap-2">
+                <span className="flex min-w-0 items-center gap-2 overflow-hidden pr-1">
                   <span className="truncate font-medium">{a.name}</span>
-                  {a.tags.slice(0, 3).map((tag) => (
+                  {!small && !details && a.tags.slice(0, 3).map((tag) => (
                     <span key={tag} className="rounded-[5px] bg-active px-[7px] py-px text-[11px] whitespace-nowrap text-fg-2">
                       #{tag}
                     </span>
                   ))}
-                  {a.rating > 0 && (
+                  {!details && a.rating > 0 && (
                     <span aria-hidden className="flex flex-none items-center gap-0.5 font-mono text-[11px] text-muted">
                       <Star className="size-3 fill-current text-star" />
                       {a.rating}
@@ -512,17 +529,7 @@ function List({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
                   )}
                   {a.favorite && <Heart aria-hidden className="size-3.5 flex-none fill-current text-fav" />}
                 </span>
-                <span>
-                  {a.ext === "zip" ? <span className="rounded-md bg-accent px-2 py-0.5 text-xs font-semibold text-accent-fg">ZIP</span> : <KindPill kind={a.kind} />}
-                </span>
-                <span className="font-mono text-xs text-muted">
-                  {a.width && a.height ? `${a.width}×${a.height}` : a.durationMs !== null ? duration(a.durationMs) : "—"}
-                </span>
-                <span className="font-mono text-xs">{bytes(a.size)}</span>
-                <span className="truncate text-muted" title={folderOf(a.relPath)}>
-                  {folderOf(a.relPath) || "/"}
-                </span>
-                <span className="text-muted">{ago(a.mtime)}</span>
+                {fields.map((field) => <FieldValue key={field} asset={a} field={field} />)}
               </div>
             );
           })}

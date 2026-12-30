@@ -255,7 +255,8 @@ export default function App() {
   }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const peekOn = s.layout !== "filmstrip" && s.peek && !!details && (navigable || s.full);
+  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery);
+  const peekOn = !inline && s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
   const lastView = useRef(s.view);
@@ -349,7 +350,7 @@ export default function App() {
         if (st.full) st.setFull(false);
         else if (details || selectFirstIfEmpty()) {
           if (details && !active) useStore.setState({ activeId: details.id });
-          if (st.layout === "filmstrip") st.setFull(true);
+          if (inline) st.setFull(true);
           else st.setPeek(!peekOn);
         }
       } else if (e.key === "Enter") {
@@ -395,7 +396,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable, selection, active, details, peekOn]);
+  }, [order, groups, navigable, selection, active, details, peekOn, inline]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.
@@ -513,7 +514,7 @@ export default function App() {
           {s.view === "insights" && s.roots.length > 0 && <InsightsView />}
           {s.view === "tags" && s.roots.length > 0 && <TagsView />}
           {s.view === "ai" && s.ai.on && s.roots.length > 0 && <AiView />}
-          {navigable && s.layout !== "filmstrip" && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
+          {navigable && !inline && !peekOn && !s.palette && !s.full && order.length > 0 && !selection.items.length && (
             // One line: hints that don't fit drop out whole, and the way to the full list comes first so it never does.
             <div className="pointer-events-none absolute bottom-3.5 left-[calc(var(--sidebar-w)+16px)] z-[5] flex h-[30px] max-w-[calc(100%-var(--sidebar-w)-32px)] flex-wrap content-start items-center gap-x-3.5 gap-y-4 overflow-hidden rounded-[9px] border border-line-soft bg-bg/90 px-3 py-1.5 text-xs whitespace-nowrap text-faint">
               <span>

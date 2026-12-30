@@ -29,5 +29,15 @@
   "noMatch": "Aucun fichier correspondant dans ce dossier",
   "filmstrip": "Pellicule",
   "choose": "Sélectionnez un fichier à prévisualiser",
-  "leave": "Revenir à la disposition précédente (Échap)"
+  "leave": "Revenir à la disposition précédente (Échap)",
+  "columns": "Colonnes",
+  "details": "Détails",
+  "fields": "Choisir les colonnes",
+  "tags": "Étiquettes",
+  "earlier": "Déplacer {{name}} vers la gauche",
+  "later": "Déplacer {{name}} vers la droite",
+  "width": "Largeur de {{name}}",
+  "preview": "Aperçu",
+  "reset": "Réinitialiser les colonnes",
+  "narrow": "Liste affichée faute de place"
 }

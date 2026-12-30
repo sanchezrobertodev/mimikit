@@ -29,5 +29,15 @@
   "noMatch": "このフォルダーに一致するファイルはありません",
   "filmstrip": "フィルムストリップ",
   "choose": "ファイルを選んでプレビュー",
-  "leave": "前のレイアウトに戻る (Esc)"
+  "leave": "前のレイアウトに戻る (Esc)",
+  "columns": "カラム",
+  "details": "詳細",
+  "fields": "列の選択",
+  "tags": "タグ",
+  "earlier": "{{name}} を左へ",
+  "later": "{{name}} を右へ",
+  "width": "{{name}} の幅",
+  "preview": "プレビュー",
+  "reset": "列をリセット",
+  "narrow": "狭い画面ではリストで表示します"
 }
