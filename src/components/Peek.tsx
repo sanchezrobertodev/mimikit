@@ -5,6 +5,7 @@ import { api, errorText } from "../api";
 import { folderOf, rootLabel } from "../lib/format";
 import { ago, audioDetails, bytes } from "../lib/fmt";
 import { t } from "../lib/i18n";
+import { previewRecovery } from "../lib/previewRecovery";
 import { shortcut } from "../lib/shortcuts";
 import { useStore } from "../store";
 import type { Asset } from "../types";
@@ -26,11 +27,11 @@ export async function revealAsset(a: Asset) {
  * bug) or while loading the file, which viewers report through usePreviewFailure. The rest of the panel keeps working.
  * Resets when another asset, or a new version of the file, is shown.
  */
-export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNode }, { failed: boolean; message: string | null }> {
-  state = { failed: false, message: null as string | null };
+export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNode }, { failed: boolean; message: string | null; reload: boolean }> {
+  state = { failed: false, message: null as string | null, reload: false };
 
   static getDerivedStateFromError(e: unknown) {
-    return { failed: true, message: e instanceof PreviewFailure ? e.message : null };
+    return { failed: true, message: e instanceof PreviewFailure ? e.message : null, reload: previewRecovery(e) === "reload" };
   }
 
   componentDidUpdate(prev: { asset: Asset }) {
@@ -46,7 +47,7 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
         <TriangleAlert aria-hidden className="size-5 text-muted" />
         <div className="flex max-w-[440px] flex-col gap-1">
           <span className="font-medium text-fg">{t("peek.previewFailed.title")}</span>
-          <span className="text-xs text-muted">{t(useStore.getState().missing[a.rootId] || this.state.message === "changed"
+          <span className="text-xs text-muted">{t(this.state.reload ? "viewers.recovery.hint" : useStore.getState().missing[a.rootId] || this.state.message === "changed"
             ? "viewers.apps.changed" : "peek.previewFailed.body")}</span>
           {/* The viewer's own message is for a bug report, not the explanation. */}
           {this.state.message && (
@@ -57,8 +58,8 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
           )}
         </div>
         <div className="flex flex-wrap justify-center gap-2">
-          <Button size="sm" onClick={() => this.setState({ failed: false, message: null })}>
-            {t("viewers.apps.retry")}
+          <Button size="sm" onClick={() => this.state.reload ? window.location.reload() : this.setState({ failed: false, message: null })}>
+            {t(this.state.reload ? "viewers.recovery.reload" : "viewers.apps.retry")}
           </Button>
           {hasDefault(a) && (
             <Button size="sm" onClick={() => void openAsset(a)}>

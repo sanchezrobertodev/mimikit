@@ -5,6 +5,11 @@ import { parseData, readRows } from "./parseData.ts";
 import { tableRows, treeRows } from "./dataView.ts";
 import { parseCode, visibleLines } from "./parseCode.ts";
 import { pageScale } from "./pdfBounds.ts";
+import { previewImport, previewRecovery } from "../../lib/previewRecovery.ts";
+import { openPreviewReference } from "../../lib/previewNavigation.ts";
+import { noFilters, visibleAssets, type Scope } from "../../lib/filter.ts";
+import { resolveSelection } from "../../lib/selection.ts";
+import type { Asset } from "../../types";
 
 const doc = "Kit/docs/README.md";
 assert.equal(localPath(doc, "../Sprites/%E8%8A%B1.png"), "Kit/Sprites/花.png");
@@ -43,6 +48,16 @@ assert.deepEqual(visibleLines(sampleCode, new Set([0]), ""), [0]);
 assert.deepEqual(visibleLines(sampleCode, new Set([0]), "return"), [2]);
 assert.equal(parseCode("def f():\n    if x:\n        return 1\npass", "py")[0].end, 2);
 assert.equal(parseCode("public void Test() {\n}", "cs")[0].end, 1);
+for (const ext of ["js", "mjs", "cjs", "jsx", "ts", "tsx"]) {
+  const template = parseCode([
+    "function f() {", "  const s = \x60hello", "  } literal", "  escaped \\\x60 }",
+    "  end\x60; return s;", "}",
+  ].join("\n"), ext);
+  assert.equal(template[0].end, 5);
+  assert.deepEqual(visibleLines(template, new Set([0]), ""), [0]);
+  for (const line of template.slice(2, 4)) assert.deepEqual(line.spans, [[0, line.raw.length, "string"]]);
+  assert.deepEqual(template[4].spans, [[0, 6, "string"], [8, 14, "keyword"]]);
+}
 assert.equal(parseCode("uniform vec4 tint;", "glsl")[0].spans[0][2], "keyword");
 assert.throws(() => parseCode("x".repeat(8193), "ts"));
 assert.throws(() => parseCode("\n".repeat(20001), "py"));
@@ -55,3 +70,36 @@ for (const thumb of [true, false]) {
 assert.throws(() => pageScale(0, 12, 10, 1, false));
 assert.throws(() => pageScale(2, Infinity, 10, 1, false));
 console.log("PDF canvas limits passed");
+assert.equal(await previewImport(Promise.resolve("viewer")), "viewer");
+await assert.rejects(previewImport(Promise.reject(new Error("chunk missing"))), (e) => previewRecovery(e) === "reload");
+assert.equal(previewRecovery(new TypeError("Importing a module script failed.")), "reload");
+assert.equal(previewRecovery(new Error("Missing texture")), "retry");
+console.log("Recovery distinguishes cached import rejection from a retryable decoder error");
+
+for (const full of [false, true]) {
+  const target = { id: 6, rootId: 2, path: "/kit/Art/a.png", relPath: "Art/a.png", ext: "png", kind: "image", mtime: 7 } as Asset;
+  const scope: Scope = {
+    view: full ? "favorites" : "collections", folder: { rootId: 2, path: "Docs" }, subfolders: false, kinds: ["audio"],
+    query: "notes", filters: { ...noFilters, exts: ["md"] }, collection: null, notes: {}, similar: [4],
+  };
+  let selected: number | null = null;
+  let mode = "";
+  const browser: Parameters<typeof openPreviewReference>[0] = {
+    full, activeId: 4, assets: [target],
+    go: (view, extra) => { Object.assign(scope, extra, { view, similar: null }); },
+    setFilters: (filters) => { scope.filters = { ...scope.filters, ...filters }; },
+    select: (id) => { selected = id; },
+    setFull: (open) => { if (open) mode = "full"; },
+    setPeek: (open) => { if (open) mode = "peek"; },
+  };
+  openPreviewReference(browser, 3, target);
+  assert.throws(() => openPreviewReference(browser, 4, { ...target, mtime: 8 }));
+  assert.equal(selected, null);
+  assert.deepEqual(visibleAssets(browser.assets, scope, null), []);
+  openPreviewReference(browser, 4, target);
+  const order = visibleAssets(browser.assets, scope, null);
+  assert.deepEqual(scope.folder, { rootId: 2, path: "Art" });
+  assert.equal(resolveSelection(order, new Set([6]), selected).active, target);
+  assert.equal(mode, full ? "full" : "peek");
+}
+console.log("Linked previews survive folder, search, collection and extension changes");

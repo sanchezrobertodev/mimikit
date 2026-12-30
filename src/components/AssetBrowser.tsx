@@ -3,6 +3,7 @@ import { useVirtualizer } from "@tanstack/react-virtual";
 import { memo, useEffect, useLayoutEffect, useMemo, useRef, useState, type DragEvent, type MouseEvent } from "react";
 import { api, audioUrl, errorText } from "../api";
 import type { Group } from "../lib/filter";
+import { orderReady } from "../lib/browsing";
 import { cardTargets } from "../lib/selection";
 import { bytes, duration } from "../lib/fmt";
 import { t } from "../lib/i18n";
@@ -157,7 +158,7 @@ export const AssetBrowser = memo(function AssetBrowser({ assets, selected, group
       {layout === "masonry" || layout === "contact" ? <Mosaic assets={assets} groups={groups} dense={layout === "contact"} /> :
       layout === "filmstrip" ? <Filmstrip assets={assets} groups={groups} /> :
       gallery && layout === "columns" ? <Columns gallery={gallery} active={assets.find((a) => a.id === activeId)}>
-        {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact />}
+        {gallery.loose.length > 0 && <List assets={assets} groups={groups} compact inline={gallery.inline} />}
       </Columns> : gallery ? <FolderGallery gallery={gallery}>
         {gallery.loose.length > 0 && <Grid assets={assets} groups={groups} />}
       </FolderGallery> : layout === "list" || layout === "details" ? <List assets={assets} groups={groups} details={layout === "details"} /> : <Grid assets={assets} groups={groups} />}
@@ -189,7 +190,6 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
   const restoring = useStore((s) => s.resume !== null);
   const groupBy = useStore((s) => s.groupBy);
   const sort = useStore((s) => s.sort);
-  const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
     if (!ready || restoring) return;
     const anchor = useStore.getState().resumeScroll;
@@ -198,8 +198,14 @@ function useActiveScroll(order: Asset[], lineOf: (index: number) => number, scro
     if (i >= 0) scrollTo(lineOf(i), anchor?.top);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [activeId, ready, restoring, groupBy, sort]);
+  useRankedReset(ready, () => scrollTo(0));
+}
+
+/** Jump to the strongest match once per query, without jumping on background score updates. */
+function useRankedReset(ready: boolean, reset: () => void) {
+  const ranked = useStore((s) => s.meaningQuery?.id ?? s.meaningQuery?.text);
   useEffect(() => {
-    if (ready && ranked !== undefined) scrollTo(0);
+    if (ready && ranked !== undefined) reset();
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ranked, ready]);
 }
@@ -219,7 +225,7 @@ function Filmstrip({ assets, groups }: { assets: Asset[]; groups: Group[] | null
   });
   useLayoutEffect(() => v.measure(), [items, v]);
   useActiveScroll(assets, (i) => items.findIndex((l) => l.type === "items" && l.items[0].id === assets[i].id),
-    (line) => { if (line >= 0) v.scrollToIndex(line, { align: "auto" }); });
+    (line) => { if (line >= 0) v.scrollToIndex(line, { align: "auto" }); }, orderReady(groups));
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
   return <div className="flex h-full min-h-0 flex-col gap-2 px-7 pb-4">
     <div className="min-h-0 flex-1"><InlinePreview asset={active} strip /></div>
@@ -337,7 +343,7 @@ function Grid({ assets, groups }: { assets: Asset[]; groups: Group[] | null }) {
       }
     },
     // Until the first measure the grid has one column of zero width, so a line number would land elsewhere.
-    width > 0,
+    width > 0 && orderReady(groups),
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId, cols);
 
@@ -436,7 +442,7 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
     }
     previous.current = { layout, assets, offset: el.scrollTop, active, height: size.height };
   }, [layout, assets, active, size]);
-  const ready = size.width > 0;
+  const ready = size.width > 0 && orderReady(groups);
   useLayoutEffect(() => {
     if (restoring || !ready) return;
     const el = scroll.current!;
@@ -452,6 +458,10 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
     setOffset(el.scrollTop);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [ready, activeId, restoring, groupBy, sort]);
+  useRankedReset(ready, () => {
+    if (scroll.current) scroll.current.scrollTop = 0;
+    setOffset(0);
+  });
 
   const viewport = mosaicWindow(layout, offset - 100, offset + size.height + 100);
   const focused = active >= 0 && viewport.items.includes(active);
@@ -510,7 +520,7 @@ function SortHead({ col, by }: { col: "name" | "type" | "size" | "folder" | "mod
   );
 }
 
-function List({ assets, groups, details = false, compact = false }: { assets: Asset[]; groups: Group[] | null; details?: boolean; compact?: boolean }) {
+function List({ assets, groups, details = false, compact = false, inline = false }: { assets: Asset[]; groups: Group[] | null; details?: boolean; compact?: boolean; inline?: boolean }) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const header = useRef<HTMLDivElement>(null);
   const width = usePaneWidth(scrollRef);
@@ -526,7 +536,7 @@ function List({ assets, groups, details = false, compact = false }: { assets: As
   const activeId = useStore((s) => s.activeId);
   const peek = useStore((s) => s.peek);
   const pixelated = useStore((s) => s.pixelated);
-  const handlers = useHandlers(assets, compact);
+  const handlers = useHandlers(assets, inline);
   const items = useMemo(() => lines(assets, groups, 1), [assets, groups]);
   const order = assets;
   const v = useVirtualizer({
@@ -552,6 +562,7 @@ function List({ assets, groups, details = false, compact = false }: { assets: As
         v.scrollToOffset(v.measurementsCache[line].start - top);
       }
     },
+    orderReady(groups),
   );
   const lb = listboxProps(items, v.getVirtualItems().map((r) => r.index), activeId);
 

@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Recharger Mimikit",
+    "hint": "Chargement du lecteur impossible. Enregistrez vos modifications avant de recharger Mimikit."
+  },
   "workbench": {
     "cached": "Aperçu du maillage généré",
     "create": "Créer un aperçu avec Blender",

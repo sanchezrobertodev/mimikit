@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Recargar Mimikit",
+    "hint": "No se pudo cargar el visor. Guarda los cambios antes de recargar Mimikit."
+  },
   "workbench": {
     "cached": "Vista de malla generada",
     "create": "Crear imagen con Blender",

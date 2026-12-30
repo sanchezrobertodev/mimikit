@@ -10,6 +10,14 @@ const keywords = new Set((
   "attribute layout out sampler2D texture true false null undefined True False None"
 ).split(" "));
 
+function quoteEnd(line: string, start: number, quote: string) {
+  for (let i = start; i < line.length; i++) {
+    if (line[i] === "\\") i++;
+    else if (line[i] === quote) return i;
+  }
+  return -1;
+}
+
 // Tolerant lexical styling. Never compile, evaluate or guess a source file's runtime.
 export function parseCode(text: string, ext: string): CodeLine[] {
   if (text.length > 524288) throw Error("limit");
@@ -17,6 +25,7 @@ export function parseCode(text: string, ext: string): CodeLine[] {
   if (rows.length > 20000) throw Error("limit");
   const python = /^(pyw?|gd)$/.test(ext);
   const lua = ext === "lua";
+  const templates = /^(?:[mc]?js|jsx|tsx?)$/.test(ext);
   const lines: CodeLine[] = [];
   const stack: number[] = [];
   const indentation: { index: number; spaces: number }[] = [];
@@ -42,7 +51,7 @@ export function parseCode(text: string, ext: string): CodeLine[] {
     let code = raw;
     while (token.lastIndex < raw.length) {
       if (block) {
-        const end = raw.indexOf(block, token.lastIndex);
+        const end = block === "\x60" ? quoteEnd(raw, token.lastIndex, block) : raw.indexOf(block, token.lastIndex);
         const stop = end < 0 ? raw.length : end + block.length;
         add(token.lastIndex, stop, block === "*/" ? "comment" : "string");
         if (end >= 0) block = "";
@@ -65,11 +74,9 @@ export function parseCode(text: string, ext: string): CodeLine[] {
         if (end < 0) block = close;
         add(start, token.lastIndex, word === "/*" ? "comment" : "string");
       } else if (/^['"\x60]$/.test(word)) {
-        while (token.lastIndex < raw.length) {
-          const c = raw[token.lastIndex++];
-          if (c === "\\" && token.lastIndex < raw.length) token.lastIndex++;
-          else if (c === word) break;
-        }
+        const end = quoteEnd(raw, token.lastIndex, word);
+        token.lastIndex = end < 0 ? raw.length : end + 1;
+        if (end < 0 && templates && word === "\x60") block = word;
         add(start, token.lastIndex, "string");
       } else if (word === "{" && !python) stack.push(index);
       else if (word === "}" && !python) {

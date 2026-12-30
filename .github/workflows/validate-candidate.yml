@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    branches: ["release/**", "codex/1-2-0-baseline"]
+    branches: ["release/**", "codex/1-2-0-baseline", "codex/1-2-0-blender-bridge"]
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -32,8 +32,8 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      # The schema PR is reviewed on the installer baseline until the stack lands.
-      MIMIKIT_RELEASE_REF: ${{ github.base_ref == 'codex/1-2-0-baseline' && 'release/1.2.0' || github.base_ref || github.ref_name }}
+      # These stacked PRs use the same installer pins as the eventual release branch.
+      MIMIKIT_RELEASE_REF: ${{ (github.base_ref == 'codex/1-2-0-baseline' || github.base_ref == 'codex/1-2-0-blender-bridge') && 'release/1.2.0' || github.base_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -64,7 +64,8 @@ jobs:
           RUNNER_ENVIRONMENT: ${{ runner.environment }}
           MIMIKIT_DIRECT: 'true'
         run: ./scripts/validate-upgrade.ps1
-      - name: Keep the generated library before upgrade, after upgrade and after restore
+      - name: Keep generated library screenshots and any failed interaction
+        if: always()
         uses: actions/upload-artifact@v7
         with:
           name: windows-upgrade-screenshots

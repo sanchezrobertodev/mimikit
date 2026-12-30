@@ -42,7 +42,7 @@ pub(super) struct Status {
 fn revision(file: &File, asset: &Asset) -> Option<String> {
     let identity = identity(file)?;
     let name = thumbs::cache_name(&asset.path, asset.size, asset.cache_stamp);
-    let source = blake3::hash(format!("workbench-v1:{identity}").as_bytes());
+    let source = blake3::hash(format!("workbench-v2:{identity}").as_bytes());
     Some(format!("{}.blend.{}.png", &name[..32], &source.to_hex()[..32]))
 }
 
@@ -354,6 +354,18 @@ mod tests {
 p=pathlib.Path(__file__).parent
 scene=bpy.context.scene
 scene.render.filepath=str(p / "forbidden.png")
+# Keep the cube linked to a visible path as well as a hidden one. A distant
+# copy linked only under a hidden parent must not shrink the camera framing.
+hidden=bpy.data.collections.new("Backups")
+scene.collection.children.link(hidden)
+hidden.hide_render=True
+nested=bpy.data.collections.new("Variants")
+hidden.children.link(nested)
+cube=bpy.data.objects["Cube"]
+nested.objects.link(cube)
+backup=cube.copy()
+backup.location.x=10000
+nested.objects.link(backup)
 text=bpy.data.texts.new("embedded.py")
 text.write("import pathlib; pathlib.Path('embedded-script-ran').touch()")
 text.use_module=True
@@ -366,7 +378,8 @@ bpy.ops.wm.save_as_mainfile(filepath=str(p / "input.blend"), check_existing=Fals
         wait(&mut setup, &dir, &stop, Instant::now()).unwrap();
         let before = fs::read(dir.join("input.blend")).unwrap();
         let img = render(&exe, &dir, &stop, Instant::now()).unwrap();
-        assert!(img.to_rgba8().pixels().any(|p| p[3] > 0));
+        let rgba = img.to_rgba8();
+        assert!(rgba.pixels().filter(|p| p[3] > 0).count() > rgba.len() / 40);
         assert!(!dir.join("forbidden.png").exists());
         assert!(!dir.join("embedded-script-ran").exists());
         if let Some(path) = std::env::var_os("MIMIKIT_TEST_PREVIEW") {

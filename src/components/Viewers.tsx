@@ -5,6 +5,7 @@ import { lazy, Suspense, useCallback, useEffect, useRef, useState, type Keyboard
 import { api, assetUrl, errorText } from "../api";
 import { holdFont } from "../lib/fonts";
 import { t } from "../lib/i18n";
+import { previewImport } from "../lib/previewRecovery";
 import { reducedMotion } from "../lib/prefs";
 import { previewKey } from "../lib/browsing";
 import { frameSize, gridFor, guessGrid } from "../lib/sprites";
@@ -479,17 +480,17 @@ function FontView({ asset, full }: { asset: Asset; full: boolean }) {
   );
 }
 
-const AssetDocument = lazy(() => import("./documents/DocumentView"));
-const PdfView = lazy(() => import("./documents/PdfView"));
+const AssetDocument = lazy(() => previewImport(import("./documents/DocumentView")));
+const PdfView = lazy(() => previewImport(import("./documents/PdfView")));
 
-const BlendView = lazy(() => import("./BlendView"));
+const BlendView = lazy(() => previewImport(import("./BlendView")));
 
 // three.js and wavesurfer are most of the bundle, so these load on first use.
-const AudioView = lazy(() => import("./AudioView"));
-const ModelView = lazy(() => import("./ModelView"));
-const SvgView = lazy(() => import("./SvgView"));
-const EnvironmentView = lazy(() => import("./EnvironmentView"));
-const LayeredView = lazy(() => import("./LayeredView"));
+const AudioView = lazy(() => previewImport(import("./AudioView")));
+const ModelView = lazy(() => previewImport(import("./ModelView")));
+const SvgView = lazy(() => previewImport(import("./SvgView")));
+const EnvironmentView = lazy(() => previewImport(import("./EnvironmentView")));
+const LayeredView = lazy(() => previewImport(import("./LayeredView")));
 
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {

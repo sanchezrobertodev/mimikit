@@ -1,5 +1,6 @@
 import assert from "node:assert/strict";
 import { noFilters } from "./filter.ts";
+import { galleryFolder, galleryScope } from "./gallery.ts";
 import { closeArchive, emptyTrail, moved, pushLocation, readTrail, restoreVisit, saveTrail, step, trailLimit, visit } from "./navigation.ts";
 import { resolveCursor } from "./workspace.ts";
 import type { Asset } from "../types";
@@ -41,6 +42,37 @@ assert.equal(restoreVisit(a, "a", assets, [{...roots[0], path:"/other"}], [], nu
 assert.equal(restoreVisit(a, "a", [], roots, [], null), null);
 assert.equal(restoreVisit(zip, "a", assets, roots, [], null)?.archive?.focus, 22);
 assert.equal(restoreVisit(zip, "a", assets.slice(0,2), roots, [], null), null);
+
+// Both scope types keep a child separate from the physical library folder.
+const collections = [{ id: 4, name: "Tiles", assetIds: [1, 2, 3], rule: null }];
+for (const parent of [
+  { ...selection, layout: "gallery" as const, folder: null, shown: { by: "Harbor", packId: 4 } },
+  { ...selection, layout: "gallery" as const, folder: null, view: "collections" as const, colSel: 4 },
+]) {
+  const scope = galleryScope(parent)!;
+  const child = { ...parent, galleryLocation: { scope, folder } };
+  assert.ok(moved(parent, child));
+  assert.ok(moved(child, parent));
+  assert.equal(moved(child, { ...child, selected: new Set() }), false);
+  assert.equal(galleryFolder({ ...child, shown: null, colSel: 5 }), null);
+  const top = visit("a", parent, assets, null, "Top")!;
+  const nested = visit("a", child, assets, null, "Assets")!;
+  const history = pushLocation(emptyTrail(), top);
+  const back = step(history, "back", nested);
+  const before = restoreVisit(history.back[0], "a", assets, roots, collections, null)!;
+  assert.equal(before.galleryLocation, null);
+  const after = restoreVisit(back.forward[0], "a", assets, roots, collections, null)!;
+  assert.deepEqual(after.galleryLocation, child.galleryLocation);
+  assert.equal(after.folder, null);
+  assert.equal(after.view, parent.view);
+  if (parent.shown) assert.equal(back.forward[0].packId, 4);
+  else assert.equal(after.colSel, 4);
+  assert.deepEqual(step(back, "forward", top), history);
+  assert.equal(restoreVisit(nested, "a", [], roots, collections, null), null);
+  assert.equal(restoreVisit(nested, "a", assets, [{ ...roots[0], path: "/moved" }], collections, null), null);
+  assert.equal(restoreVisit({ ...nested, gallery: { rootPath: "/pack", folder: { ...folder, path: "missing" } } },
+    "a", assets, roots, collections, null), null);
+}
 assert.equal(restoreVisit({ ...zip, saved: { ...zip.saved, archive: { ...zip.saved.archive!, revision: "invalid" } } },
   "a", assets, roots, [], null), null);
 let history = emptyTrail();

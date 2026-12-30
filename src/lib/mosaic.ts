@@ -44,7 +44,7 @@ export function mosaic(assets: Asset[], groups: Group[] | null, width: number, t
       if (!group.collapsed) place(group.items.length);
     }
   } else place(assets.length);
-  return { lanes, top, height, lane, cardWidth, gap, heads, total: Math.max(...bottoms) + 60 };
+  return { dense, lanes, top, height, lane, cardWidth, gap, heads, total: Math.max(...bottoms) + 60 };
 }
 
 type Mosaic = ReturnType<typeof mosaic>;
@@ -73,6 +73,14 @@ export function mosaicWindow(m: Mosaic, from: number, to: number) {
 export function mosaicStep(m: Mosaic, index: number, direction: 1 | -1) {
   const lane = m.lanes[m.lane[index]];
   if (!lane) return undefined;
+  if (m.dense) {
+    // Lane zero is an index of row starts, including short rows before a new group.
+    const rows = m.lanes[0];
+    const row = first(rows.length, (k) => rows[k] > index) - 1 + direction;
+    if (row < 0 || row >= rows.length) return index;
+    const last = (rows[row + 1] ?? m.lane.length) - 1;
+    return Math.min(rows[row] + m.lane[index], last);
+  }
   const pos = first(lane.length, (k) => lane[k] >= index);
   return lane[pos + direction] ?? index;
 }

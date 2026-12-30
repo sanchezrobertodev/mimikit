@@ -102,6 +102,7 @@ export function FolderGallery({ gallery, children }: { gallery: Gallery; childre
                 open({ rootId: card.rootId, path: card.path });
               }}
               onKeyDown={(e) => {
+                if (e.altKey || e.ctrlKey || e.metaKey || e.shiftKey) return;
                 const to = ({ ArrowRight: index + 1, ArrowLeft: index - 1, ArrowDown: index + cols, ArrowUp: index - cols, Home: 0, End: cards.length - 1 } as Record<string, number>)[e.key];
                 if (to === undefined) return;
                 e.preventDefault();

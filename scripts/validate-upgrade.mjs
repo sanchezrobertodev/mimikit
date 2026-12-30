@@ -2,6 +2,7 @@
 // disposable Windows job. Never point this at an existing installation.
 import assert from "node:assert/strict";
 import { upgradeBaseline, verifyInstaller } from "./upgrade-baselines.mjs";
+import { journey, restoreSteps } from "./validate-upgrade.journey.mjs";
 import { execFileSync, spawn } from "node:child_process";
 import { createHash } from "node:crypto";
 import { once } from "node:events";
@@ -83,7 +84,11 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   let finish;
   await invoke("plugin:event|listen", {
     event: "scan-progress", target: { kind: "Any" },
-    handler: transformCallback(({ payload }) => { if (payload.done) finish?.(payload); }),
+    handler: transformCallback(({ payload }) => {
+      // A completed startup scan can still have our explicit rescan queued.
+      // Older installers omit status, which also counts as a final event.
+      if (payload.done && payload.status !== "pending") finish?.(payload);
+    }),
   });
   async function scan(command, args) {
     const completed = new Promise((resolve) => { finish = resolve; });
@@ -126,13 +131,13 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
   ensure(roots.length === 1, "Expected one library folder");
   const card = () => document.querySelector('[data-assets] [role="option"]');
   while (!card()) await wait(10);
+  if (mode === "revisit") return { rootId: roots[0].id };
   const launch = Date.now() - started;
   const before = performance.now();
   card().dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
   while (card()?.getAttribute("aria-selected") !== "true") await wait(1);
   const selection = performance.now() - before;
-  // The first request may join the automatic catch-up scan. Only time
-  // the second one, after the scan slot has definitely been released.
+  // Drain the automatic catch-up scan and any queued follow-up before timing.
   const args = { id: roots[0].id };
   await scan("rescan", args);
   const start = performance.now();
@@ -154,10 +159,15 @@ async function exercise({ mode, identifier, expected, dir, source, dest, count, 
     try {
       const location = { assetId: archives[0][0], folder: "", offset: 0 };
       const page = await invoke("archive_folder", { session, first: true, location });
-      const [entry] = page.entries;
-      ensure(page.total === 1 && entry?.name === "tile.png" && entry.preview === "image",
-        "Expected tile.png inside the pre-existing ZIP");
+      const entry = page.entries.find((item) => item.name === "tile.png");
+      const doc = page.entries.find((item) => item.name === "README.md");
+      ensure(page.total === 2 && entry?.preview === "image" && doc?.preview === "document",
+        "Expected tile.png and README.md in the pre-existing ZIP");
       await invoke("archive_preview", { session, request: "tile", ordinal: entry.ordinal, large: false });
+      const result = await invoke("archive_document", {
+        session, request: "readme", revision: page.revision, ordinal: doc.ordinal, relative: null,
+      });
+      ensure(result.path === "README.md" && result.text?.startsWith("# Harbor tiles"), "ZIP document changed");
     } finally {
       await invoke("archive_close", { session });
     }
@@ -203,7 +213,7 @@ async function run(exe, mode) {
     WEBVIEW2_ADDITIONAL_BROWSER_ARGUMENTS: "--remote-debugging-port=0 --disable-background-timer-throttling",
   } });
   const exited = once(app, "exit");
-  const signal = AbortSignal.timeout(90000);
+  const signal = AbortSignal.timeout(mode === "restore" ? 150000 : 90000);
   let ws;
   try {
     let page, targets;
@@ -227,28 +237,44 @@ async function run(exe, mode) {
     }
     ws = new WebSocket(page.webSocketDebuggerUrl);
     await once(ws, "open", { signal });
-    const args = { mode, identifier, expected: exe === baseline ? pin.version : version, dir, source, dest, count, started };
-    ws.send(JSON.stringify({ id: 1, method: "Runtime.evaluate", params: {
-      expression: `(${exercise})(${JSON.stringify(args)})`, returnByValue: true, awaitPromise: true,
-    } }));
-    const [message] = await once(ws, "message", { signal });
-    const { error, result } = JSON.parse(message.data);
-    if (error) throw new Error(error.message);
-    const failure = result.exceptionDetails;
-    if (failure) throw new Error(failure.exception?.description || failure.exception?.value || failure.text);
-    // Keep screenshots of the generated fixture out of all measured samples.
-    if (["warmup", "upgrade", "restore"].includes(mode)) {
-      ws.send(JSON.stringify({ id: 2, method: "Page.captureScreenshot", params: { format: "png" } }));
+    let id = 0;
+    async function call(method, params) {
+      ws.send(JSON.stringify({ id: ++id, method, params }));
       const [reply] = await once(ws, "message", { signal });
-      const capture = JSON.parse(reply.data);
-      assert.equal(capture.id, 2);
-      if (capture.error) throw new Error(capture.error.message);
-      const png = Buffer.from(capture.result.data, "base64");
-      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
-      writeFileSync(`fixture-${mode}.png`, png);
+      const message = JSON.parse(reply.data);
+      assert.equal(message.id, id);
+      if (message.error) throw new Error(message.error.message);
+      return message.result;
     }
-    if (mode !== "seed") console.log(mode, result.result.value);
-    return result.result.value;
+    async function evaluate(fn, arg) {
+      const { result, exceptionDetails: failure } = await call("Runtime.evaluate", {
+        expression: `(${fn})(${JSON.stringify(arg)})`, returnByValue: true, awaitPromise: true,
+      });
+      if (failure) throw new Error(failure.exception?.description || failure.exception?.value || failure.text);
+      return result.value;
+    }
+    async function capture(name) {
+      const { data } = await call("Page.captureScreenshot", { format: "png" });
+      const png = Buffer.from(data, "base64");
+      assert.equal(png.subarray(0, 8).toString("hex"), "89504e470d0a1a0a");
+      writeFileSync(`fixture-${name}.png`, png);
+    }
+    const args = { mode, identifier, expected: exe === baseline ? pin.version : version, dir, source, dest, count, started };
+    const result = await evaluate(exercise, args);
+    if (mode !== "seed") console.log(mode, result);
+    // Interact with the rendered candidate only after all measured launches.
+    if (["warmup", "upgrade", "restore"].includes(mode)) await capture(mode);
+    const steps = mode === "restore" ? restoreSteps : mode === "revisit" ? ["revisit"] : [];
+    for (const step of steps) {
+      try {
+        await evaluate(journey, step);
+        await capture(step);
+      } catch (error) {
+        await capture("failed-" + step).catch(() => {});
+        throw new Error(`${step}: ${error.message}`, { cause: error });
+      }
+    }
+    return result;
   } finally {
     ws?.close();
     app.kill();
@@ -274,15 +300,24 @@ async function seed() {
   cpSync("docs/first-export/harbor-props", join(source, "Harbor"), { recursive: true });
   copyFileSync("src-tauri/icons/32x32.png", join(source, "sprite.png"));
   for (let i = 1; i < count / 4; i++) {
-    const folder = join(source, "Set-" + i);
-    mkdirSync(folder);
+    const parent = i >= 40 && i <= 60 ? join(source, "Regions", "Art") : source;
+    const folder = join(parent, "Set-" + i);
+    mkdirSync(folder, { recursive: true });
     copyFileSync("src-tauri/icons/32x32.png", join(folder, "tile.png"));
     writeFileSync(join(folder, "readme.txt"), "Set " + i);
     writeFileSync(join(folder, "mesh.obj"), `o mesh${i}\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n`);
     if (i === 1) {
-      // Use Windows' bsdtar rather than the Git Bash tar on PATH.
+      // Stage both entries outside the scanned tree so the ZIP is one asset.
+      const staging = join(dir, "ArchiveFixture");
+      mkdirSync(staging);
+      copyFileSync(join(folder, "tile.png"), join(staging, "tile.png"));
+      writeFileSync(join(staging, "README.md"), "# Harbor tiles\n\n- **Tile size** 32 px\n- Transparent background\n");
       const tar = join(process.env.SystemRoot, "System32", "tar.exe");
-      execFileSync(tar, ["-a", "-cf", "tiles.zip", "tile.png"], { cwd: folder });
+      execFileSync(tar, ["-a", "-cf", join(folder, "tiles.zip"), "tile.png", "README.md"], { cwd: staging });
+    } else if (i <= 5) {
+      // Exercise Show more without changing the number of physical assets.
+      const ext = ["md", "csv", "yaml", "xml"][i - 2];
+      writeFileSync(join(folder, "notes." + ext), "Set " + i);
     } else {
       writeFileSync(join(folder, "scene.json"), JSON.stringify({ id: i }));
     }
@@ -356,9 +391,13 @@ async function compare(seed) {
   const previous = readdirSync(backups).find((file) => file.startsWith("before-restore-"));
   assert.ok(previous, "Missing pre-restore backup");
   assert.equal(metadata(join(backups, previous), targetSchema), changed);
+  await run(candidate, "revisit");
+  verify("Reopen", targetSchema);
 
   report.push("", "Median / p95. First upgrade to grid separately: " + first.launch + " ms.",
-    "", "Browsed and previewed tile.png in the original tiles.zip after upgrade and restore.",
+    "", "Read tile.png and README.md in the original tiles.zip after upgrade and restore.",
+    "", "Rendered Markdown, filtered by extension, changed layouts and navigated back and forward.",
+    "", "Verified the pin, custom appearance, saved view and filter preset on a fresh launch.",
     "", "Matched after upgrade, restart and staged restore (SHA-256):",
     "", "- Metadata: " + seed.data, "- Sources: " + seed.files, "- Exports: " + seed.exports,
     `- Unmodified ${pin.version} backup (schema ${schema} → ${targetSchema}): ` + seed.original, "");

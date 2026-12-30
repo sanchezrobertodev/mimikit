@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Reload Mimikit",
+    "hint": "Viewer files could not load. Save your changes before reloading Mimikit."
+  },
   "workbench": {
     "cached": "Generated mesh preview",
     "create": "Create a still with Blender",

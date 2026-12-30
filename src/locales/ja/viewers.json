@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Mimikit を再読み込み",
+    "hint": "ビューアーを読み込めませんでした。変更を保存してから Mimikit を再読み込みしてください。"
+  },
   "workbench": {
     "cached": "生成されたメッシュのプレビュー",
     "create": "Blender で静止画を作成",

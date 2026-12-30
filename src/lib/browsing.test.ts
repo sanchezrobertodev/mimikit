@@ -2,10 +2,11 @@ import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import type { Pack } from "../api";
 import { licenseIndex } from "./credits.ts";
-import { filmstripOrigin, GROUPS, previewKey } from "./browsing.ts";
+import { filmstripOrigin, GROUPS, orderReady, previewKey } from "./browsing.ts";
 import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
+import { rowStep } from "./grid.ts";
 import { constrain, fitBoth, replacements, replaceSide, type Pair } from "./compare.ts";
 import { readEnvironment, renderEnvironment } from "./environment.ts";
 import { changeVisibility, frameSequence, readSheet } from "./layerSheet.ts";
@@ -50,6 +51,15 @@ const licenses = licenseIndex(packs.map((p) => ({ ...p, creator: "Studio " + p.i
   tags: "", documentId: null, documentSize: null, documentStamp: null, stale: false,
 }]);
 const context = { ...ctx, licenses, palettes: new Map<number, [number, number, number, number, number][]>([[1, [[0, 0, 0, 10, 0], [0, 0, 0, 90, 5]]]]) };
+for (const by of ["pack", "creator", "license"] as const) {
+  const pending = groupAssets(sample, by, false, { ...ctx, packs: null });
+  assert.equal(orderReady(pending), false);
+  assert.equal(orderReady(collapseGroups(pending, [by + ":pending"])), false);
+  assert.equal(orderReady(groupAssets(sample, by, false, context)), true);
+  assert.equal(orderReady(groupAssets(sample, by, true, ctx)), true);
+}
+assert.equal(orderReady(null), true); // failed membership requests fall back to the sorted list
+assert.equal(orderReady(groupAssets(sample, "color", false, ctx)), true);
 for (const by of GROUPS) {
   const sections = groupAssets(sample, by, false, context);
   assert.deepEqual(displayOrder(sample, sections).map((a) => a.id).sort(), [1, 2, 3, 4, 5]);
@@ -117,6 +127,22 @@ const contact = mosaic(displayOrder(assets, folded), folded, 400, 140, true);
 assert.equal(contact.heads.length, groups.length);
 assert.equal(contact.height.length, 3);
 assert.equal(contact.height[0], contact.height[1]);
+const short = mosaic(assets, null, 300, 140, true);
+assert.equal(short.lanes.length, 4);
+assert.equal(mosaicStep(short, 1, 1), 4);
+assert.equal(mosaicStep(short, 4, -1), 0);
+for (const sections of [groups, folded, null]) {
+  const order = displayOrder(assets, sections);
+  const sizes = sections?.map((g) => g.collapsed ? 0 : g.items.length) ?? [order.length];
+  for (const width of [160, 300, 800]) {
+    const sheet = mosaic(order, sections, width, 140, true);
+    for (let i = 0; i < order.length; i++) {
+      for (const direction of [-1, 1] as const) {
+        assert.equal(mosaicStep(sheet, i, direction), rowStep(sizes, sheet.lanes.length, i, direction));
+      }
+    }
+  }
+}
 
 const pair: Pair = [1, 2];
 assert.equal(replaceSide(pair, 0, 2), pair);
@@ -127,18 +153,23 @@ assert.equal(replacements([{ ...assets[3], path: "C:/Library/Snow/ice.png" }], p
 assert.deepEqual(constrain({ zoom: 0.1, x: 20, y: 99 }), fitBoth);
 assert.deepEqual(constrain({ zoom: 3, x: 20, y: -5 }), { zoom: 3, x: 1, y: -1 });
 
-const rgb = new ArrayBuffer(32);
-new Uint32Array(rgb).set([2, 1]);
-new Float32Array(rgb, 8).set([8, 0, 0, 0, 0, 0.1]);
-const surface = readEnvironment(rgb);
+const rgba = new ArrayBuffer(40);
+new Uint32Array(rgba).set([2, 1]);
+new Float32Array(rgba, 8).set([8, 0, 0, 0.5, 0, 0, 0.1, 0]);
+const surface = readEnvironment(rgba);
 const base = { stops: 0, environment: false, angle: 0 };
 const flat = renderEnvironment(surface, base);
 assert.equal(flat.rgba.length, 8);
+assert.equal(flat.rgba[3], 128);
+assert.equal(flat.rgba[7], 0);
+assert.equal(renderEnvironment(surface, { ...base, stops: 6 }).rgba[3], 128);
 assert.ok(flat.rgba[0] > renderEnvironment(surface, { ...base, stops: -4 }).rgba[0]);
 const sky = renderEnvironment(surface, { ...base, environment: true });
 const rotated = renderEnvironment(surface, { ...base, angle: 180, environment: true });
 assert.ok(sky.rgba[0] > 0 && rotated.rgba[0] === 0);
-assert.throws(() => readEnvironment(rgb.slice(0, 16)));
+assert.equal(sky.rgba[3], 128);
+assert.equal(rotated.rgba[3], 0);
+assert.throws(() => readEnvironment(rgba.slice(0, 16)));
 
 assert.deepEqual(frameSequence(1, 4, 2), [1, 2, 3, 4, 3, 2]);
 assert.deepEqual(frameSequence(1, 3, 3), [3, 2, 1, 2]);

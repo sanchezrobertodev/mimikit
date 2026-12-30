@@ -15,6 +15,7 @@ import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
+import { useSavedView } from "./components/SavedViews";
 import { InsightsView } from "./components/InsightsView";
 import { TagsView } from "./components/TagsView";
 import { Palette } from "./components/Palette";
@@ -31,7 +32,7 @@ import { Button, focusAssets, Kbd, modalOpen } from "./components/ui";
 import { viewerKey } from "./components/Viewers";
 import { Welcome } from "./components/Welcome";
 import { activeFilterCount, nextSmartExpiry, parseQuery, ruleLooks, rulesWantColors, smartMembers } from "./lib/filter";
-import { displayOrder } from "./lib/browsing";
+import { displayOrder, orderReady } from "./lib/browsing";
 import { useAssetGroups } from "./components/useAssetGroups";
 import { useGallery } from "./components/useGallery";
 import { leaveFilmstrip } from "./components/InlinePreview";
@@ -63,7 +64,7 @@ function ownsKey(target: EventTarget | null, key: string) {
   if (!el || el === document.body || el.closest("[data-assets]")) return false;
   if (key === " " || key === "Enter")
     return el.matches("button, a[href], summary, [role=button], [role=checkbox], [role=switch], [role=radio], [role=option], [role^=menuitem]");
-  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details");
+  return key.startsWith("Arrow") && !!el.closest("[role=radiogroup], [role=menu], [role=listbox], details, button[data-folder-index]");
 }
 
 /** The letter of a letter key: the typed one on Latin layouts (Dvorak too), the key's place on others (Cyrillic, Greek). */
@@ -149,6 +150,8 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 
 export default function App() {
   const s = useStore();
+  // Keep the replay counter alive on pages without a filter toolbar, including Home.
+  useSavedView();
 
   useEffect(observeGrid, []);
   const visibleRoot = s.folder?.rootId ?? null;
@@ -246,7 +249,7 @@ export default function App() {
     return g ? g.ids.map((id) => s.assets.find((a) => a.id === id)).filter((a): a is Asset => !!a) : null;
   }, [s.view, s.dups, s.dupSel, s.assets]);
   const order = useMemo(() => copies ?? displayOrder(displayed, groups), [copies, groups, displayed]);
-  useWorkspace(s, order);
+  useWorkspace(s, order, orderReady(groups));
   const selection = useMemo(() => resolveSelection(order, s.selected, s.activeId), [order, s.selected, s.activeId]);
   const active = selection.active;
   const details = selection.targets.find((a) => a.id === s.activeId) ?? selection.targets[0];
@@ -255,7 +258,7 @@ export default function App() {
   }, [s.full, active, s.setFull]);
   // Where a Shift+arrow selection started, so each press extends the same range.
   const anchor = useRef<number | null>(null);
-  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery);
+  const inline = s.layout === "filmstrip" || (s.layout === "columns" && !!gallery?.inline);
   const peekOn = !inline && s.peek && !!details && (navigable || s.full);
 
   // A link to another view (Insights rows, the duplicate banner, search actions) goes away with the old view: land on the new one.
@@ -315,9 +318,14 @@ export default function App() {
         st.setPalette(true);
         return;
       }
-      if (e.altKey && e.key === "ArrowUp" && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
-        e.preventDefault();
-        st.setFolder(parentOf(st.folder));
+      if (e.altKey && !e.ctrlKey && !e.shiftKey && !e.metaKey && e.key === "ArrowUp") {
+        if (gallery?.up) {
+          e.preventDefault();
+          gallery.up();
+        } else if (!gallery && st.folder?.path && (st.view === "library" || st.view === "favorites")) {
+          e.preventDefault();
+          st.setFolder(parentOf(st.folder));
+        }
         return;
       }
       if (e.key === "Escape") {
@@ -400,7 +408,7 @@ export default function App() {
     };
     window.addEventListener("keydown", onKey);
     return () => window.removeEventListener("keydown", onKey);
-  }, [order, groups, navigable, selection, active, details, peekOn, inline]);
+  }, [order, groups, navigable, selection, active, details, peekOn, inline, gallery]);
 
   const scanning = Object.keys(s.scanning).length > 0;
   // A slow or empty scan has nothing to preview yet. Don't interrupt a different view or replace an Undo.

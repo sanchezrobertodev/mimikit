@@ -2,6 +2,7 @@ import { ArrowLeft, ArrowRight, History, Trash2 } from "lucide-react";
 import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { api } from "../api";
 import { baseName } from "../lib/format";
+import { galleryFolder } from "../lib/gallery";
 import { t } from "../lib/i18n";
 import { closeArchive, emptyTrail, moved, pushLocation, readTrail, restoreVisit, saveTrail, step, visit, type Trail } from "../lib/navigation";
 import { useStore } from "../store";
@@ -18,7 +19,9 @@ function title(s: State) {
   const label = s.view === "collections" ? s.collections.find((c) => c.id === s.colSel)?.name :
     (s.view === "library" || s.view === "favorites") && root
       ? [baseName(root.path), s.folder?.path].filter(Boolean).join(" / ") : null;
-  return [s.shown?.by || label || t(`header.titles.${s.view}`), s.query].filter(Boolean).join(" · ");
+  const child = galleryFolder(s);
+  const path = child && (child.path || baseName(s.roots.find((r) => r.id === child.rootId)?.path ?? ""));
+  return [s.shown?.by || label || t(`header.titles.${s.view}`), path, s.query].filter(Boolean).join(" · ");
 }
 
 function capture(s: State, order: Asset[]) {

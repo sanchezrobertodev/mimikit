@@ -1,8 +1,10 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { lazy, Suspense, useEffect, useMemo, useState } from "react";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
 import { t } from "../../lib/i18n";
+import { openPreviewReference } from "../../lib/previewNavigation";
+import { previewImport } from "../../lib/previewRecovery";
 import { useStore } from "../../store";
 import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
@@ -16,9 +18,9 @@ export type DocumentLinks = {
 };
 
 export type ReaderProps = { text: string; ext: string; full: boolean; query: string; links: DocumentLinks };
-const Markdown = lazy(() => import("./Markdown"));
-const Structured = lazy(() => import("./Structured"));
-const SourceCode = lazy(() => import("./SourceCode"));
+const Markdown = lazy(() => previewImport(import("./Markdown")));
+const Structured = lazy(() => previewImport(import("./Structured")));
+const SourceCode = lazy(() => previewImport(import("./SourceCode")));
 const code = new Set([
   "py", "pyw", "js", "jsx", "mjs", "cjs", "ts", "tsx", "cs", "gd", "lua", "rs", "java", "c", "cpp", "h", "hpp",
   "glsl", "hlsl", "hlsli", "frag", "vert", "shader", "gdshader", "wgsl", "cginc", "compute", "comp",
@@ -26,6 +28,7 @@ const code = new Set([
 
 export default function AssetDocument({ asset, full }: { asset: Asset; full: boolean }) {
   const [value, setValue] = useState<TextPreview>();
+  const latest = useRef(0);
   const fail = usePreviewFailure();
   useEffect(() => {
     let live = true;
@@ -33,7 +36,7 @@ export default function AssetDocument({ asset, full }: { asset: Asset; full: boo
       (res) => live && setValue(res),
       (e) => live && fail(errorText(e)),
     );
-    return () => { live = false; };
+    return () => { live = false; latest.current++; };
   }, [asset.id, asset.mtime, asset.cacheStamp, fail]);
   const links: DocumentLinks = useMemo(() => ({
     path: asset.relPath,
@@ -43,8 +46,9 @@ export default function AssetDocument({ asset, full }: { asset: Asset; full: boo
       return convertFileSrc(await api.preview(target.id));
     },
     async open(relative) {
+      const request = ++latest.current;
       const target = await api.documentReference(asset.id, relative);
-      useStore.getState().select(target.id);
+      if (latest.current === request) openPreviewReference(useStore.getState(), asset.id, target);
     },
   }), [asset.id, asset.relPath]);
   return value ? <DocumentView {...value} full={full} links={links} size={asset.size} ext={asset.ext} /> : <Note busy>{t("viewers.text.reading")}</Note>;

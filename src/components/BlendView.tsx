@@ -2,6 +2,8 @@ import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { api, errorText } from "../api";
 import { t } from "../lib/i18n";
+import { openPreviewReference } from "../lib/previewNavigation";
+import { previewImport } from "../lib/previewRecovery";
 import { useStore } from "../store";
 import type { Asset } from "../types";
 import { Note, usePreviewFailure } from "./Viewers";
@@ -9,7 +11,7 @@ import { PreviewBoundary } from "./Peek";
 import { Button } from "./ui";
 import { WorkbenchControls } from "./WorkbenchControls";
 
-const ModelView = lazy(() => import("./ModelView"));
+const ModelView = lazy(() => previewImport(import("./ModelView")));
 
 type Details = Awaited<ReturnType<typeof api.blendInfo>>;
 const isBlender = (s: string | null) => !!s && /[/\\]blender(?:\.app|\.exe)?$/i.test(s);
@@ -74,7 +76,7 @@ export default function BlendView({ asset, full }: { asset: Asset; full: boolean
       if (request !== latest.current) return;
       if (current.path !== item.path || stamp(current) !== stamp(item)) throw Error("changed");
       if (current.ext === "glb") link(current);
-      else useStore.getState().select(item.id);
+      else openPreviewReference(useStore.getState(), asset.id, current);
     } catch {
       if (request === latest.current) setChanged(true);
     }

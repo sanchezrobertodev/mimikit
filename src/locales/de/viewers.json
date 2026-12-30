@@ -1,4 +1,8 @@
 {
+  "recovery": {
+    "reload": "Mimikit neu laden",
+    "hint": "Vorschau konnte nicht geladen werden. Änderungen vor dem Neuladen von Mimikit speichern."
+  },
   "workbench": {
     "cached": "Erzeugte Mesh-Vorschau",
     "create": "Standbild mit Blender erstellen",
