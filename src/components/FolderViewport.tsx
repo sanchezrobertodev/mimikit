@@ -6,6 +6,13 @@ import { clampSidebar, readWidth, rememberWidth, ROW, visibleFolders, type Folde
 import { useStore } from "../store";
 import type { FolderNode } from "../lib/folders";
 
+// One solid guide per level. Rasterizing a repeating gradient in every
+// row can block the first frame after selection on a cold GPU process.
+const guides = Array.from({ length: 5 }, (_, i) => (
+  <span key={i} aria-hidden className="pointer-events-none absolute inset-y-0 w-px bg-line-strong"
+    style={{ left: 10 + i * 12 }} />
+));
+
 export function SidebarGrip() {
   const [width, setWidth] = useState(readWidth);
   const [max, setMax] = useState(() => clampSidebar(innerWidth * .36));
@@ -168,8 +175,7 @@ export function FolderViewport({ rows, renderRow, presentation, request, search 
             const indent = Math.min(5, depth);
             return <div key={node.key} data-folder-index={start+i} className="absolute inset-x-0" role="presentation"
               style={{ height: ROW, top: (start+i) * ROW }}>
-              {indent > 0 && <span aria-hidden className="pointer-events-none absolute inset-y-0 left-0"
-                style={{ width: indent * 12, background: "repeating-linear-gradient(90deg, transparent 0 10px, var(--line-strong) 10px 11px, transparent 11px 12px)" }} />}
+              {guides.slice(0, indent)}
               {renderRow(node, indent)}
             </div>;
           })}

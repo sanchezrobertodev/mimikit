@@ -18,7 +18,7 @@ on:
         type: boolean
         default: false
   pull_request:
-    branches: ["release/**", "codex/1-2-0-baseline", "codex/1-2-0-blender-bridge"]
+    branches: ["release/**"]
     types: [opened, reopened, synchronize]
 
 permissions:
@@ -32,8 +32,7 @@ jobs:
     runs-on: windows-latest
     timeout-minutes: 45
     env:
-      # These stacked PRs use the same installer pins as the eventual release branch.
-      MIMIKIT_RELEASE_REF: ${{ (github.base_ref == 'codex/1-2-0-baseline' || github.base_ref == 'codex/1-2-0-blender-bridge') && 'release/1.2.0' || github.base_ref || github.ref_name }}
+      MIMIKIT_RELEASE_REF: ${{ github.base_ref || github.ref_name }}
     steps:
       - uses: actions/checkout@v7
         with:

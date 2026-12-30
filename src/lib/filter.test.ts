@@ -2,7 +2,7 @@
 import assert from "node:assert/strict";
 import type { Asset } from "../types";
 import { toLab } from "./colors.ts";
-import { extensionOptions, extensionSource } from "./extensionOptions.ts";
+import { extensionCountKey, extensionOptions, extensionSource } from "./extensionOptions.ts";
 import { defaultStyle, parseSettings, replaceView, searchRule, viewScope } from "./savedViews.ts";
 import { activeFilterCount, groupByFolder, groupWord, matchesFilters, matchesQuery, MEANING_TOP, noFilters, nextSmartExpiry, parseQuery, ruleLooks, ruleMembers, rulesWantColors, smartMembers, tagWord, visibleAssets, type Scope } from "./filter.ts";
 
@@ -145,6 +145,13 @@ const scope = (o: Partial<Scope>): Scope => ({ view: "library", kinds: [], folde
   const active = scope({ folder: { rootId: 1, path: "Art" }, filters: { ...noFilters, exts: ["md", "blend"], minBytes: 50 } });
   const visible = visibleAssets(rows, active, null);
   assert.deepEqual(visible.map((a) => a.id), [1, 2]);
+  const key = extensionCountKey(active.filters, visible);
+  assert.equal(key, extensionCountKey({ ...active.filters, exts: [] }, rows));
+  assert.equal(key, extensionCountKey({ ...active.filters, exts: ["pdf"] }, []));
+  assert.notEqual(key, extensionCountKey({ ...active.filters, minBytes: 0 }, visible));
+  assert.notEqual(key, extensionCountKey({ ...active.filters, anyTags: ["maps"] }, visible));
+  const recent = { ...active.filters, days: 1 };
+  assert.notEqual(extensionCountKey(recent, visible), extensionCountKey(recent, [...visible]));
   const counts = extensionSource(rows, active, visible);
   assert.equal(counts(), counts());
   assert.deepEqual([...counts()], [["blend", 1], ["md", 1], ["pdf", 1]]);

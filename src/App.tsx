@@ -37,7 +37,7 @@ import { useAssetGroups } from "./components/useAssetGroups";
 import { useGallery } from "./components/useGallery";
 import { leaveFilmstrip } from "./components/InlinePreview";
 import { ViewCache } from "./lib/viewCache";
-import { extensionSource } from "./lib/extensionOptions";
+import { extensionCountKey, extensionSource } from "./lib/extensionOptions";
 import { ExtensionSource } from "./components/ExtensionFilter";
 import { parentOf, pathTo, treeFor } from "./lib/folders";
 import { list } from "./lib/fmt";
@@ -220,20 +220,30 @@ export default function App() {
   const navigable = browse || s.view === "collections";
   const showResults = browse || (s.view === "collections" && !!collection) || s.view === "duplicates";
   const members = s.view === "collections" && collection ? smart.get(collection.id) : undefined;
-  const scope = { view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, filters: s.filters, collection, members, notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups };
-  const views = useMemo(() => new ViewCache(), [s.language, s.roots, s.sort]);
-  const visible = useMemo(
-    () => showResults ? views.read(s.assets, scope, navigable ? s.sort : null) : [],
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [views, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, navigable, s.notes, s.sort, similar, within, meaning, related, palettes, looks, s.tagGroups],
+  const scope = useMemo(
+    () => ({ view: s.view, kinds: s.kinds, folder: s.folder, subfolders: s.subfolders, query: s.query, collection, members,
+      notes: s.notes, similar, within, meaning, related, palettes, looks, groups: s.tagGroups }),
+    [s.view, s.kinds, s.folder, s.subfolders, s.query, collection, members, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
   );
-  // The visible array above changes with every scope or snapshot revision.
-  const extensions = useMemo(() => extensionSource(s.assets, scope, visible), [visible]);
+  // Sort values already participate in each cache key. A restored view
+  // creates a fresh sort object even when the order hasn't changed.
+  const views = useMemo(() => new ViewCache(), [s.language, s.roots]);
+  const visible = useMemo(
+    () => showResults ? views.read(s.assets, { ...scope, filters: s.filters }, navigable ? s.sort : null) : [],
+    [views, s.assets, scope, s.filters, showResults, navigable, s.sort],
+  );
+  // The panel counts all extensions in scope. Changing only the selection
+  // must update the grid without scanning the entire library again.
+  const countKey = useMemo(() => extensionCountKey(s.filters, visible), [s.filters, visible]);
+  const extensions = useMemo(
+    () => extensionSource(s.assets, { ...scope, filters: s.filters }, visible),
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [views, s.assets, scope, countKey, showResults],
+  );
   // Same scope without the type chips, so each chip can show its count. Only counted, so not sorted.
   const scopeAssets = useMemo(
-    () => !showResults ? [] : !s.kinds.length ? visible : views.read(s.assets, { ...scope, kinds: [] }, null),
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-    [views, visible, s.assets, s.view, s.kinds, s.folder, s.subfolders, s.query, s.filters, collection, members, showResults, s.notes, similar, within, meaning, related, palettes, looks, s.tagGroups],
+    () => !showResults ? [] : !scope.kinds.length ? visible : views.read(s.assets, { ...scope, filters: s.filters, kinds: [] }, null),
+    [views, visible, s.assets, scope, s.filters, showResults],
   );
   useEffect(() => {
     if (wantsColors) void useStore.getState().loadPalettes();

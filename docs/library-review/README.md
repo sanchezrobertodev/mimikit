@@ -13,7 +13,7 @@ Start with a disposable library. Preserve the automatic pre-upgrade backup if yo
 
 ## Evidence
 
-The links show the application UI with sample data and a simulated desktop bridge. The version label stays at the last published version until staging.
+These screenshots use sample data and a simulated desktop bridge. They were captured before the version changed to 1.2.0.
 
 [Folder gallery](library.png) · [Folder appearance](customize.png) · [Extension filters](filters.png) · [Markdown](markdown.png)
 
