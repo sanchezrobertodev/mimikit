@@ -51,6 +51,9 @@
     "resize": "Breite von {{name}} ändern"
   },
   "doc": {
+    "desktop": "Desktopbreite",
+    "phone": "Smartphonebreite",
+    "noStatic": "Keine statische Vorschau. Nutze den Quelltext oder bei vertrauenswürdigen Dateien „Öffnen mit“.",
     "htmlSource": "HTML-Quelltext",
     "scriptsOff": "Skripte deaktiviert",
     "preview": "Vorschau",

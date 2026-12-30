@@ -7,7 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
-- Read and search the source of local HTML files in the side panel or full screen. Scripts stay off.
+- See HTML pages on the contact sheet and in the viewer. Switch between desktop and phone widths or search the source. Scripts stay off.
 
 ## [1.2.0] - 2026-12-29
 

@@ -51,6 +51,9 @@
     "resize": "Redimensionar {{name}}"
   },
   "doc": {
+    "desktop": "Largura do computador",
+    "phone": "Largura do celular",
+    "noStatic": "Sem prévia estática. Veja o código ou use “Abrir com” se confiar no arquivo.",
     "htmlSource": "Código HTML",
     "scriptsOff": "Scripts desativados",
     "preview": "Prévia",

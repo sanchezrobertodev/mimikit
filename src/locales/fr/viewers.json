@@ -51,6 +51,9 @@
     "resize": "Redimensionner {{name}}"
   },
   "doc": {
+    "desktop": "Largeur ordinateur",
+    "phone": "Largeur mobile",
+    "noStatic": "Aucun aperçu statique. Consultez la source ou utilisez « Ouvrir avec » pour un fichier fiable.",
     "htmlSource": "Source HTML",
     "scriptsOff": "Scripts désactivés",
     "preview": "Aperçu",

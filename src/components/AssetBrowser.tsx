@@ -13,6 +13,7 @@ import { useStore } from "../store";
 import type { Asset } from "../types";
 import { ChevronRight, Heart, Star } from "lucide-react";
 import { Thumb } from "./Thumb";
+import { isHtml } from "./documents/paths";
 import { AssetActions } from "./AssetActions";
 import { FolderGallery } from "./FolderGallery";
 import { InlinePreview } from "./InlinePreview";
@@ -469,6 +470,8 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
     data-above={mosaicStep(layout, active, -1)} data-below={mosaicStep(layout, active, 1)}
     aria-multiselectable aria-label={t("assetBrowser.assets")}
     aria-activedescendant={focused ? `asset-${activeId}` : undefined}
+    // Keep the column count stable when a filter removes the scrollbar and then restores it.
+    style={{ scrollbarGutter: "stable" }}
     className={clsx("group/list h-full overflow-y-auto", focused && "focus-visible:outline-none")}
     onScroll={(e) => {
       if (previous.current) previous.current.offset = e.currentTarget.scrollTop;
@@ -490,7 +493,8 @@ function Mosaic({ assets, groups, dense }: { assets: Asset[]; groups: Group[] | 
               visible={ready && layout.top[i] + layout.height[i] > offset && layout.top[i] < offset + size.height} />
             {!dense && <ThumbBadges asset={a} className="top-2 right-2" />}
           </div>
-          <span className={clsx("truncate", dense ? "absolute inset-x-0 bottom-0 rounded-b-md bg-panel px-1 py-0.5 text-xs opacity-0 group-hover/tile:opacity-100" : "h-[26px] pt-1 font-medium",
+          <span className={clsx("truncate", dense ? "absolute inset-x-0 bottom-0 rounded-b-md bg-panel px-1 py-0.5 text-xs" : "h-[26px] pt-1 font-medium",
+            dense && !isHtml(a.ext) && "opacity-0 group-hover/tile:opacity-100",
             dense && i === active && "group-focus/list:opacity-100")}>{a.name}</span>
         </div>;
       })}

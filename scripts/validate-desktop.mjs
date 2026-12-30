@@ -24,7 +24,12 @@ for (const [i, name] of textures.entries()) {
   copyFileSync("src-tauri/icons/" + (i ? "64x64" : "32x32") + ".png", join(source, name, "wood.png"));
 }
 const large = join(source, "large.txt");
-const artifact = '<h1 id="sample">Forest trail</h1>\n<script>window.artifactRan = true</script>';
+const artifact = [
+  '<!doctype html><style>body { background: #142f29; color: white; }</style>',
+  '<h1 id="sample">Forest trail</h1>',
+  '<a href="https://example.invalid/trail">Map</a>',
+  '<script>window.artifactRan = true</script>',
+].join("\n");
 writeFileSync(join(source, "Trail.HTML"), artifact);
 const partial = join(dir, "large.txt");
 writeFileSync(large, "");
@@ -281,13 +286,35 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   key("Escape");
   while (document.querySelector('[role="dialog"]')) await wait();
 
-  // Exercise the real scan, bounded read and worker. Markup must remain searchable literal text.
+  // Verify a real thumbnail before opening the HTML page. A filename or extension alone is not a preview.
   const trail = document.querySelector('[data-assets] [role="option"][aria-label^="Trail.HTML"]');
+  trail.scrollIntoView({ block: "center" });
+  const hasThumbnail = () => {
+    const image = trail.querySelector('[data-kind="other"] :is(img, canvas)');
+    return image?.clientWidth > 0 && image.clientHeight > 0 &&
+      (image instanceof HTMLImageElement ? image.complete && image.naturalWidth > 0 : image.width > 0);
+  };
+  for (let i = 0; i < 100 && !hasThumbnail(); i++) await wait();
+  ensure(hasThumbnail(), "missing HTML thumbnail");
+  const trailId = Number(trail.id.slice("asset-".length));
+  const stale = { id: trailId, path: "old/Trail.HTML", size: 0, stamp: 0 };
+  const changed = await invoke("read_text", { id: trailId, source: stale }).then(() => false, e => e === "changed");
+  ensure(changed, "HTML read accepted an outdated file revision");
   trail.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   const viewer = () => document.querySelector('[role="dialog"] .document-view');
+  const mode = (label) => [...viewer().querySelectorAll("button")].find((b) => b.textContent.trim() === label);
+  for (let i = 0; i < 100 && !viewer()?.querySelector("iframe"); i++) await wait();
+  const frame = viewer()?.querySelector("iframe");
+  ensure(frame?.getAttribute("sandbox") === "" && frame.referrerPolicy === "no-referrer" && frame.tabIndex === 0,
+    "HTML preview must stay sandboxed and keyboard accessible");
+  ensure(frame.srcdoc.includes("Forest trail") && !/artifactRan|example\.invalid|<script\b/i.test(frame.srcdoc),
+    "HTML preview lost its heading or retained active content");
+  ensure(mode("Preview")?.getAttribute("aria-pressed") === "true" &&
+    mode("Source")?.getAttribute("aria-pressed") === "false", "HTML did not open in Preview");
+  mode("Source").click();
   for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
   ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
-  ensure(!window.artifactRan && !viewer().querySelector("h1, script, iframe"), "active HTML preview");
+  ensure(!window.artifactRan && !viewer().querySelector("h1, script, iframe"), "active HTML source");
   const find = viewer().querySelector('input[type="search"]');
   Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(find, "artifactran");
   find.dispatchEvent(new Event("input", { bubbles: true }));
@@ -429,7 +456,7 @@ try {
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
   assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
-  console.log("Inert HTML source, search and unchanged original passed");
+  console.log("HTML thumbnail, sandboxed preview, source search and unchanged original passed");
   assert.deepEqual(readFileSync(archive), originalZip);
   assert.deepEqual(readFileSync(join(source, "Tile.mtl")), material);
   assert.deepEqual(readFileSync(join(source, "Sprites", "leaf.png")), leaf);

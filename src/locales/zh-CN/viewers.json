@@ -51,6 +51,9 @@
     "resize": "调整 {{name}} 列宽"
   },
   "doc": {
+    "desktop": "桌面宽度",
+    "phone": "手机宽度",
+    "noStatic": "没有静态预览。请查看源码，或对可信文件使用“打开方式”。",
     "htmlSource": "HTML 源码",
     "scriptsOff": "脚本已禁用",
     "preview": "预览",

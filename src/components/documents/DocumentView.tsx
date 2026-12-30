@@ -1,5 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
-import { FileCode2 } from "lucide-react";
+import { FileCode2, Monitor, Smartphone } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
@@ -10,6 +10,7 @@ import { useStore } from "../../store";
 import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
 import { isHtml, markdown } from "./paths";
+import { HtmlView } from "./HtmlView";
 import "./documents.css";
 
 export type DocumentLinks = {
@@ -33,12 +34,12 @@ export default function AssetDocument({ asset, full }: { asset: Asset; full: boo
   const fail = usePreviewFailure();
   useEffect(() => {
     let live = true;
-    api.readText(asset.id).then(
+    api.readText(asset.id, asset).then(
       (res) => live && setValue(res),
       (e) => live && fail(errorText(e)),
     );
     return () => { live = false; latest.current++; };
-  }, [asset.id, asset.mtime, asset.cacheStamp, fail]);
+  }, [asset.id, asset.mtime, asset.cacheStamp, asset.path, asset.size, fail]);
   const links: DocumentLinks = useMemo(() => ({
     path: asset.relPath,
     async image(relative) {
@@ -70,19 +71,21 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
   links: DocumentLinks; size: number; ext: string; full: boolean;
 }) {
   const [source, setSource] = useState(false);
+  const [narrow, setNarrow] = useState(false);
   const [query, setQuery] = useState("");
   const html = isHtml(ext);
   const Reader = markdown(ext) ? Markdown
     : ["csv", "tsv", "json", "yml", "yaml"].includes(ext) ? Structured
     : html || code.has(ext) ? SourceCode : null;
-  const rich = Reader && !source && !truncated;
+  const preview = html && !source && !truncated;
+  const rich = Reader && (!source || html) && !truncated;
   const find = <input type="search" className="min-w-16 flex-1 rounded-md border border-line bg-bg px-2 py-1 text-xs"
     placeholder={t("viewers.doc.find")} aria-label={t("viewers.doc.find")} maxLength={128} value={query} onChange={(e) => setQuery(e.target.value)} />;
   return (
     <section className="document-view" aria-label={links.path} onKeyDown={(e) => {
       if (e.key !== "Escape" && !(e.altKey && e.key.startsWith("Arrow"))) e.stopPropagation();
     }}>
-      {html ? (
+      {html && truncated ? (
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
           <span className="flex items-center gap-1.5 font-medium text-fg">
             <FileCode2 aria-hidden className="size-4 text-accent" />{t("viewers.doc.htmlSource")}
@@ -90,15 +93,23 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
           <span className="ml-auto text-[11px] text-muted">{t("viewers.doc.scriptsOff")}</span>
         </div>
       ) : Reader && !truncated && (
-        <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
+        <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5" onDoubleClick={e => e.stopPropagation()}>
           <button type="button" className={toggleChip(!source)} aria-pressed={!source} onClick={() => setSource(false)}>{t("viewers.doc.preview")}</button>
           <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => setSource(true)}>{t("viewers.doc.source")}</button>
-          {!source && find}
+          {html ? <>
+            {!source && <button type="button" className="rounded-md p-1.5 text-fg-2 hover:bg-active"
+              title={t(narrow ? "viewers.doc.desktop" : "viewers.doc.phone")}
+              aria-label={t(narrow ? "viewers.doc.desktop" : "viewers.doc.phone")}
+              onClick={() => setNarrow(!narrow)}>
+              {narrow ? <Monitor className="size-4" /> : <Smartphone className="size-4" />}
+            </button>}
+            <span className="ml-auto text-[11px] text-muted">{t("viewers.doc.scriptsOff")}</span>
+          </> : !source && find}
         </div>
       )}
       {truncated && <p role="status" className="border-b border-line p-2 text-muted">{t("viewers.text.truncated", { size: bytes(size) })}</p>}
-      <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={0}>
-        {rich ? (
+      <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={preview ? undefined : 0}>
+        {preview ? <HtmlView text={text} narrow={narrow} label={links.path} full={full} /> : rich ? (
           <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
             <Reader text={text} ext={ext} links={links} query={query} full={full} find={html ? find : undefined} />
           </Suspense>
