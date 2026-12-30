@@ -1,4 +1,5 @@
 const maxCommands = 512;
+const maxDepth = 32;
 const numeric = {
   beginPath: 0, closePath: 0, fill: 0, stroke: 0, save: 0, restore: 0, resetTransform: 0,
   rotate: 1, moveTo: 2, lineTo: 2, translate: 2, scale: 2,
@@ -33,12 +34,19 @@ export const canvasShim = `(() => {
       if (batch.length >= ${maxCommands}) throw Error("canvas limit");
       batch.push([globalThis.__artifactRuntime.nodeId(ctx.canvas), op, ...args]);
     }
+    // Mirror the replay context so script reads see restored values, even across batches.
+    let state = {...defaults};
+    const stack = [];
     for (const op of ${JSON.stringify([...Object.keys(numeric), "arc"])}) {
-      ctx[op] = (...args) => record(op, ...args);
+      ctx[op] = (...args) => {
+        if (op === "save" && stack.length >= ${maxDepth}) throw Error("canvas stack");
+        record(op, ...args);
+        if (op === "save") stack.push({...state});
+        if (op === "restore" && stack.length) state = stack.pop();
+      };
     }
     for (const op of ["fillText", "strokeText"]) ctx[op] = (text, ...args) => record(op, String(text), ...args);
-    const state = {...defaults};
-    ctx.reset = () => { record("reset"); Object.assign(state, defaults); };
+    ctx.reset = () => { record("reset"); stack.length = 0; state = {...defaults}; };
     for (const key of Object.keys(state)) Object.defineProperty(ctx, key, {
       get() { return state[key]; },
       set(value) { record(key, value); state[key] = value; }
@@ -93,7 +101,7 @@ export function paintCanvas(commands: unknown, nodes: ReadonlyMap<number, Elemen
       if (["moveTo", "lineTo", "rect", "closePath", "quadraticCurveTo", "bezierCurveTo"].includes(method)
         && ++limit.path > 1024) throw Error("canvas path");
       if ((method === "fill" || method === "stroke") && (segments += limit.path) > 8192) throw Error("canvas limit");
-      if (method === "save" && ++limit.depth > 32) throw Error("canvas stack");
+      if (method === "save" && ++limit.depth > maxDepth) throw Error("canvas stack");
       if (method === "restore" && limit.depth) limit.depth--;
       (ctx[method] as (...args: number[]) => void)(...args);
       if (["translate", "scale", "rotate", "setTransform"].includes(method)) {
