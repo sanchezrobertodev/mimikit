@@ -17,6 +17,7 @@ export type DocumentLinks = {
 
 export type ReaderProps = { text: string; ext: string; full: boolean; query: string; links: DocumentLinks };
 const Markdown = lazy(() => import("./Markdown"));
+const Structured = lazy(() => import("./Structured"));
 
 export default function AssetDocument({ asset, full }: { asset: Asset; full: boolean }) {
   const [value, setValue] = useState<TextPreview>();
@@ -60,7 +61,7 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
 }) {
   const [source, setSource] = useState(false);
   const [query, setQuery] = useState("");
-  const Reader = markdown(ext) ? Markdown : null;
+  const Reader = markdown(ext) ? Markdown : ["csv", "tsv", "json", "yml", "yaml"].includes(ext) ? Structured : null;
   const rich = Reader && !source && !truncated;
   return (
     <section className="document-view" aria-label={links.path} onKeyDown={(e) => {

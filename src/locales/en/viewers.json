@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "No matching rows",
+    "resize": "Resize {{name}}"
+  },
   "doc": {
     "preview": "Preview",
     "source": "Source",

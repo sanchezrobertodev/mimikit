@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "Nenhuma linha correspondente",
+    "resize": "Redimensionar {{name}}"
+  },
   "doc": {
     "preview": "Prévia",
     "source": "Fonte",

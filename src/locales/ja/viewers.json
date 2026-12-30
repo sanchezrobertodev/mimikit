@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "一致する行がありません",
+    "resize": "{{name}} の列幅を変更"
+  },
   "doc": {
     "preview": "プレビュー",
     "source": "ソース",

@@ -1,4 +1,8 @@
 {
+  "data": {
+    "empty": "Keine passenden Zeilen",
+    "resize": "Breite von {{name}} ändern"
+  },
   "doc": {
     "preview": "Vorschau",
     "source": "Quelltext",
