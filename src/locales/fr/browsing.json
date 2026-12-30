@@ -7,5 +7,18 @@
   "multiple": "Plusieurs packs",
   "unassigned": "Sans pack",
   "ranked": "Résultats par pertinence",
-  "pending": "En attente"
+  "pending": "En attente",
+  "dimensions": "Dimensions",
+  "size": "Espace occupé",
+  "format": "Format de fichier",
+  "modified": "Modification",
+  "added": "Ajout récent",
+  "creator": "Créateur",
+  "license": "Vérification de licence",
+  "rating": "Note",
+  "color": "Palette de couleurs",
+  "unknown": "Inconnu",
+  "unrated": "Sans note",
+  "reviewed": "Vérifiée",
+  "conflicting": "Créateurs différents"
 }

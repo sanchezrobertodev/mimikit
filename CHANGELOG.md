@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Group by dimensions, storage size, format, date, creator, license review, rating or color palette.
 - Group by folder, asset type or pack without changing the sorting or layout.
 - Compare two sources by content to find identical, renamed, changed, unique and unverified files.
 - Save reusable searches and filters, and remember how a folder, collection or pack should look.

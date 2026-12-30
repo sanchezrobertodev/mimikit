@@ -7,5 +7,18 @@
   "multiple": "Multiple packs",
   "unassigned": "Unassigned",
   "ranked": "Results ranked by relevance",
-  "pending": "Pending"
+  "pending": "Pending",
+  "dimensions": "Dimensions",
+  "size": "Storage size",
+  "format": "File format",
+  "modified": "Modified",
+  "added": "Recently added",
+  "creator": "Creator",
+  "license": "License review",
+  "rating": "Rating",
+  "color": "Color palette",
+  "unknown": "Unknown",
+  "unrated": "Unrated",
+  "reviewed": "Reviewed",
+  "conflicting": "Conflicting creators"
 }

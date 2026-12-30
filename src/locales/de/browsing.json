@@ -7,5 +7,18 @@
   "multiple": "Mehrere Pakete",
   "unassigned": "Nicht zugewiesen",
   "ranked": "Nach Relevanz sortiert",
-  "pending": "Ausstehend"
+  "pending": "Ausstehend",
+  "dimensions": "Abmessungen",
+  "size": "Speichergröße",
+  "format": "Dateiformat",
+  "modified": "Geändert",
+  "added": "Zuletzt hinzugefügt",
+  "creator": "Urheber",
+  "license": "Lizenzprüfung",
+  "rating": "Bewertung",
+  "color": "Farbpalette",
+  "unknown": "Unbekannt",
+  "unrated": "Unbewertet",
+  "reviewed": "Geprüft",
+  "conflicting": "Verschiedene Urheber"
 }
