@@ -3,6 +3,11 @@ import { visibleAssets, type Scope } from "./filter.ts";
 
 export type ExtensionCounts = ReadonlyMap<string, number>;
 
+// A date cutoff moves whenever the grid recomputes, even on a sort change.
+export function extensionCountKey(filters: Scope["filters"], visible: Asset[]) {
+  return filters.days === null ? JSON.stringify({ ...filters, exts: undefined }) : visible;
+}
+
 // One lazy result per immutable view revision. Opening the panel needs no
 // extra filter pass until an extension is selected. Typing in the extension
 // search only inspects distinct extensions, even for large libraries.
