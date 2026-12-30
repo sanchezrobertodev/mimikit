@@ -5,7 +5,7 @@ use std::fs::File;
 use std::io::{BufWriter, Seek, SeekFrom, Write};
 use std::path::Path;
 use std::sync::Mutex;
-use std::sync::atomic::{AtomicU32, Ordering};
+use std::sync::atomic::{AtomicBool, AtomicU32, Ordering};
 
 use rusqlite::{Connection, Result, params};
 use symphonia::core::codecs::CodecParameters;
@@ -29,12 +29,12 @@ pub struct AudioInfo {
 /// Packets read to add up a length: about 20 minutes of MP3. Longer files keep the header's length, if any.
 const MAX_PACKETS: usize = 50_000;
 
-pub fn read_info(path: &Path, ext: &str) -> Option<AudioInfo> {
+fn read_info(path: &Path, ext: &str, stop: &AtomicBool) -> Option<AudioInfo> {
     // A demuxer panic on a malformed file mustn't take the app down: it runs on every launch (fill_audio).
-    std::panic::catch_unwind(|| probe(path, ext)).ok().flatten()
+    std::panic::catch_unwind(|| probe(path, ext, stop)).ok().flatten()
 }
 
-fn probe(path: &Path, ext: &str) -> Option<AudioInfo> {
+fn probe(path: &Path, ext: &str, stop: &AtomicBool) -> Option<AudioInfo> {
     let file = std::fs::File::open(path).ok()?;
     let mut hint = Hint::new();
     hint.with_extension(ext);
@@ -56,6 +56,9 @@ fn probe(path: &Path, ext: &str) -> Option<AudioInfo> {
     if ticks.is_none() || ext == "mp3" {
         let mut total = 0;
         for _ in 0..MAX_PACKETS {
+            if stop.load(Ordering::Acquire) {
+                return None;
+            }
             match reader.next_packet() {
                 Ok(Some(pkt)) if pkt.track_id == track.id => total += pkt.dur.get(),
                 Ok(Some(_)) => {}
@@ -225,29 +228,35 @@ pub fn fill_audio(
     root: &Path,
     unread: &[String],
     only: Option<&[i64]>,
-    stop: &std::sync::atomic::AtomicBool,
+    stop: &AtomicBool,
     mut report: impl FnMut(&Connection, &[i64]),
 ) -> Result<()> {
-    let todo: Vec<(i64, String, String, i64, i64)> = {
-        let conn = db.lock().unwrap();
-        let mut stmt = conn.prepare(
-            "SELECT a.id, a.rel_path, a.ext, a.size, a.cache_stamp FROM available_assets a
-             LEFT JOIN audio_info i ON i.asset_id = a.id
-             WHERE a.root_id = ?1 AND a.kind = 'audio' AND (i.asset_id IS NULL OR i.size != a.size OR i.mtime != a.cache_stamp)",
-        )?;
-        stmt.query_map([root_id], |r| {
-            Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
-        })?
-        .collect::<Result<_>>()?
-    };
-    let todo: Vec<_> = todo
-        .into_iter()
-        .filter(|(id, rel, ..)| only.is_none_or(|o| o.contains(id)) && !crate::scan::unreadable(rel, unread))
-        .collect();
     let root = root.to_string_lossy();
-    for batch in todo.chunks(BATCH) {
-        if stop.load(std::sync::atomic::Ordering::Acquire) {
+    let mut after = 0;
+    while !stop.load(Ordering::Acquire) {
+        // Limit the locked query as well as the header reads. Advance even when
+        // a page consists entirely of unreadable or unrelated watcher paths.
+        let mut batch: Vec<(i64, String, String, i64, i64)> = {
+            let conn = db.lock().unwrap();
+            let mut stmt = conn.prepare_cached(
+                "SELECT a.id, a.rel_path, a.ext, a.size, a.cache_stamp FROM available_assets a
+                 LEFT JOIN audio_info i ON i.asset_id = a.id
+                 WHERE a.root_id = ?1 AND a.kind = 'audio' AND a.id > ?2
+                 AND (i.asset_id IS NULL OR i.size != a.size OR i.mtime != a.cache_stamp)
+                 ORDER BY a.id LIMIT ?3",
+            )?;
+            stmt.query_map(params![root_id, after, BATCH as i64], |r| {
+                Ok((r.get(0)?, r.get(1)?, r.get(2)?, r.get(3)?, r.get(4)?))
+            })?
+            .collect::<Result<_>>()?
+        };
+        let Some(last) = batch.last() else {
             break;
+        };
+        after = last.0;
+        batch.retain(|(id, rel, ..)| only.is_none_or(|o| o.contains(id)) && !crate::scan::unreadable(rel, unread));
+        if batch.is_empty() {
+            continue;
         }
         // On a thread of its own at low priority (see low_priority); this one stores, with the lock.
         let infos: Vec<_> = std::thread::scope(|s| {
@@ -255,8 +264,9 @@ pub fn fill_audio(
                 crate::low_priority();
                 batch
                     .iter()
+                    .take_while(|_| !stop.load(Ordering::Acquire))
                     .map(|(id, rel, ext, size, mtime)| {
-                        let info = read_info(&abs_path(&root, rel), ext).unwrap_or_default();
+                        let info = read_info(&abs_path(&root, rel), ext, stop).unwrap_or_default();
                         (*id, *size, *mtime, info)
                     })
                     .collect()
@@ -264,9 +274,16 @@ pub fn fill_audio(
             .join()
             .unwrap()
         });
+        // A cancelled probe must not cache an empty result for a readable file.
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
         let mut conn = db.lock().unwrap();
         let tx = conn.transaction()?;
         for (id, size, mtime, info) in &infos {
+            if stop.load(Ordering::Acquire) {
+                return Ok(());
+            }
             store(&tx, *id, *size, *mtime, info)?;
         }
         tx.commit()?;
@@ -282,6 +299,10 @@ pub mod tests {
     use super::*;
     use crate::{db, scan};
     use std::fs;
+
+    fn read_info(path: &Path, ext: &str) -> Option<AudioInfo> {
+        super::read_info(path, ext, &AtomicBool::new(false))
+    }
 
     /// A PCM WAV of `frames` silent frames, written by hand.
     pub fn wav(path: &Path, rate: u32, channels: u16, bits: u16, frames: u32) {
@@ -378,6 +399,38 @@ pub mod tests {
         assert_eq!(read_info(&p, "wav"), Some(want(500, 22_050, 1, 8)));
         fs::write(&p, b"not audio").unwrap();
         assert_eq!(read_info(&p, "wav"), None);
+    }
+
+    #[test]
+    fn watcher_audio_after_a_skipped_page_is_still_read() {
+        let dir = tempfile::tempdir().unwrap();
+        let root = dir.path();
+        wav(&root.join("last.wav"), 8_000, 1, 16, 8_000);
+        let conn = db::open_memory();
+        conn.execute("INSERT INTO roots (path) VALUES (?1)", [root.display().to_string()])
+            .unwrap();
+        conn.execute(
+            "WITH RECURSIVE n(i) AS (VALUES(1) UNION ALL SELECT i+1 FROM n WHERE i<?1)
+             INSERT INTO assets(root_id,rel_path,name,kind,ext,size,mtime,seen)
+             SELECT 1,'skip/'||i,'old.wav','audio','wav',0,0,1 FROM n",
+            [BATCH as i64],
+        )
+        .unwrap();
+        conn.execute(
+            "INSERT INTO assets(root_id,rel_path,name,kind,ext,size,mtime,seen)
+             VALUES (1,'last.wav','last.wav','audio','wav',16044,0,1)",
+            [],
+        )
+        .unwrap();
+        let last = conn.last_insert_rowid();
+        let db = Mutex::new(conn);
+        let mut reported = Vec::new();
+        fill_audio(&db, 1, root, &[], Some(&[last]), &AtomicBool::new(false), |_, ids| {
+            reported.extend_from_slice(ids)
+        })
+        .unwrap();
+        assert_eq!(reported, [last]);
+        assert_eq!(db::asset(&db.lock().unwrap(), last).unwrap().duration_ms, Some(1000));
     }
 
     #[test]

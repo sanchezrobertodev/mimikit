@@ -14,6 +14,11 @@ import { build, preview } from "vite";
 const dir = realpathSync(mkdtempSync(join(tmpdir(), "mimikit-")));
 const identifier = "dev.sanchezroberto.validation." + randomUUID();
 const source = join(dir, "Pack");
+// Leave enough batches for a round trip through the WebView, without large files.
+const second = { path: join(dir, "Second library"), count: 2048 };
+mkdirSync(join(second.path, "node_modules"), { recursive: true });
+writeFileSync(join(second.path, "node_modules", "ignored.txt"), "");
+for (let i = 0; i < second.count; i++) writeFileSync(join(second.path, `item-${i}.txt`), "");
 const projects = ["First project", "Second project"].map((name) => join(dir, name));
 const moved = join(dir, "Moved project");
 const credits = "# Credits\n\nStudio Pine\n";
@@ -108,7 +113,7 @@ const originalZip = readFileSync(archive);
 
 // Runs in the platform webview. Exercise the rendered grid as well as the
 // native commands so a broken snapshot decoder cannot give a passing result.
-async function check({ identifier, source, projects, moved, dir, credits, previous, testPath }) {
+async function check({ identifier, source, second, projects, moved, dir, credits, previous, testPath }) {
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const ensure = (ok, reason) => { if (!ok) throw Error(reason); };
   ensure(await invoke("plugin:app|identifier") === identifier, "unexpected profile");
@@ -502,7 +507,43 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   ensure((await active).canceled, "copy finished before cancellation");
   const retry = await copy();
   ensure(retry.copied === 1 && !retry.failed.length, "retry with the same preview failed");
-  return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder") };
+
+  // The backup above still has just the original pack. Listen before adding the
+  // second folder because progress can arrive before add_root resolves.
+  const progress = [];
+  let stop, requested, stopped;
+  await invoke("plugin:event|listen", {
+    event: "scan-progress", target: { kind: "Any" },
+    handler: window.__TAURI_INTERNALS__.transformCallback(({ payload }) => {
+      if (payload.rootId === root.id) return;
+      progress.push(payload);
+      if (!stop && payload.phase === "indexing" && !payload.done) {
+        requested = performance.now();
+        stop = invoke("cancel_scan", { id: payload.rootId });
+      }
+      if (payload.phase === "stopped") stopped = performance.now();
+    }),
+  });
+  const added = await invoke("add_root", { path: second.path });
+  await until(() => progress.at(-1)?.done, "second folder did not stop");
+  await stop;
+  const final = progress.at(-1);
+  ensure(stop && final.rootId === added.id && final.phase === "stopped" && final.status === "incomplete",
+    "second folder did not acknowledge Stop " + JSON.stringify(final));
+  progress.length = 0;
+  await invoke("rescan", { id: added.id });
+  await until(() => progress.at(-1)?.done, "second folder did not finish Rescan");
+  const finished = progress.at(-1);
+  ensure(progress.every(p => p.rootId === added.id) &&
+    progress.some(p => p.phase === "indexing" && !p.done && p.count > 0 && p.count < second.count),
+    "no intermediate file count during Rescan");
+  ensure(finished.phase === "complete" && finished.status === "online" && finished.count === second.count,
+    "Rescan did not verify the whole folder " + JSON.stringify(finished));
+  const rows = (await invoke("list_assets")).rows;
+  ensure(rows.filter(row => row[1] === added.id).length === second.count &&
+    rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
+  return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder"),
+    stopMs: Math.round(stopped - requested) };
 }
 
 const html = readFileSync("dist/index.html", "utf8");
@@ -544,7 +585,7 @@ const server = await preview({
           return;
         }
         if (req.url !== "/" && req.url !== "/index.html") return next();
-        const config = JSON.stringify({ identifier, source, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
+        const config = JSON.stringify({ identifier, source, second, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
         const script = `<script>
           localStorage.setItem("mimikit.perf", "1");
           localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
@@ -600,6 +641,7 @@ try {
   assert.equal(statSync(join(source, "README.md"), { throwIfNoEntry: false }), undefined);
   console.log("ZIP search, preview, selective extraction, collision and pending review passed");
   console.log("Unchanged rescan completed without a duplicate request");
+  console.log("Second folder stopped after", previous.stopMs, "ms and rescanned", second.count, "files with progress");
   assert.equal(statSync(partial).size, statSync(large).size);
   unlinkSync(partial);
   unlinkSync(large);

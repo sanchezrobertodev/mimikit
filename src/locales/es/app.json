@@ -1,4 +1,20 @@
 {
+  "scan": {
+    "queued": "Escaneo en cola",
+    "preparing": "Preparando escaneo…",
+    "indexing": "Indexando archivos…",
+    "checking": "Buscando cambios…",
+    "metadata": "Leyendo metadatos…",
+    "stopping": "Deteniendo…",
+    "stopped": "Escaneo detenido",
+    "complete": "Escaneo terminado",
+    "offline": "Carpeta no disponible",
+    "incomplete": "Escaneo incompleto",
+    "stop": "Detener",
+    "rescan": "Volver a escanear",
+    "checked_one": "{{count}} archivo revisado",
+    "checked_other": "{{count}} archivos revisados"
+  },
   "undo": "Deshacer",
   "dismiss": "Descartar",
   "scanning": "Escaneando {{names}}…",

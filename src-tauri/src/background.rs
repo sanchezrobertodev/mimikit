@@ -82,12 +82,19 @@ impl Job {
     }
 }
 
+struct Active {
+    stop: Stop,
+    // Watcher-only work may be followed by a queued scan. Stopping that
+    // scan must not discard an unrelated rename waiting to be applied.
+    scan: bool,
+}
+
 #[derive(Default)]
 pub(crate) struct Queue {
     pub mode: Mode,
     checked: HashMap<i64, Instant>,
     pending: VecDeque<Job>,
-    active: HashMap<i64, Stop>,
+    active: HashMap<i64, Active>,
     volumes: HashSet<u64>,
     pub visible: Option<i64>,
     pub availability: HashMap<i64, Availability>,
@@ -154,7 +161,8 @@ impl Queue {
             .iter()
             .enumerate()
             .filter(|(_, j)| {
-                !self.active.contains_key(&j.root.id) && !j.volume.is_some_and(|v| self.volumes.contains(&v))
+                !self.active.contains_key(&j.root.id)
+                    && (j.stop.load(Ordering::Acquire) || !j.volume.is_some_and(|v| self.volumes.contains(&v)))
             })
             .max_by_key(|(i, j)| {
                 (
@@ -165,13 +173,25 @@ impl Queue {
                 )
             })?;
         let job = self.pending.remove(index)?;
-        self.active.insert(job.root.id, job.stop.clone());
+        self.active.insert(
+            job.root.id,
+            Active {
+                stop: job.stop.clone(),
+                scan: job.scan,
+            },
+        );
         Some(job)
     }
 
     // Resolve volume IDs on workers, never on the launch thread. Park a conflict
     // instead of occupying a worker while an unrelated drive could make progress.
     fn claim(&mut self, mut job: Job, device: u64) -> Option<Job> {
+        // Cancellation may arrive while the worker is resolving the volume.
+        // Finish without waiting for another root or releasing its reservation.
+        if job.stop.load(Ordering::Acquire) {
+            job.volume = None;
+            return Some(job);
+        }
         job.volume = Some(device);
         if self.volumes.insert(device) {
             return Some(job);
@@ -199,30 +219,67 @@ impl Queue {
             self.checked.insert(job.root.id, Instant::now());
         }
         self.active.remove(&job.root.id);
-        self.volumes.remove(&job.volume.unwrap());
+        if let Some(device) = job.volume {
+            self.volumes.remove(&device);
+        }
         self.dirty |= changed;
         let idle = self.active.is_empty() && self.pending.is_empty();
         let finished = !self.pending.iter().any(|j| j.root.id == job.root.id);
         (finished, idle && std::mem::take(&mut self.dirty))
     }
 
-    pub fn cancel(&self, id: i64) {
-        for job in self.pending.iter().filter(|j| j.root.id == id) {
-            job.stop.store(true, Ordering::Release);
+    pub fn has_work(&self, id: i64) -> bool {
+        self.active.contains_key(&id) || self.pending.iter().any(|job| job.root.id == id)
+    }
+
+    // A pending walk has nothing to unwind. Remove it synchronously so Stop
+    // doesn't wait in line behind a different root's scan. Keep watcher events.
+    pub fn cancel(&mut self, id: i64) -> bool {
+        let running = self.active.get(&id).filter(|worker| worker.scan);
+        if let Some(worker) = running {
+            worker.stop.store(true, Ordering::Release);
         }
-        if let Some(stop) = self.active.get(&id) {
-            stop.store(true, Ordering::Release);
+        let Some(i) = self.pending.iter().position(|j| j.root.id == id && j.scan) else {
+            return false;
+        };
+        if self.pending[i].events.is_empty() {
+            self.pending.remove(i);
+        } else {
+            // Explicit extraction events must still be applied in Manual mode.
+            self.pending[i].scan = false;
         }
+        if running.is_some() {
+            return false; // The active worker supplies the final committed count.
+        }
+        self.checked.insert(id, Instant::now());
+        self.record(id, Availability::Incomplete);
+        true
     }
 
     pub fn remove(&mut self, id: i64) {
-        self.cancel(id);
+        if let Some(worker) = self.active.get(&id) {
+            worker.stop.store(true, Ordering::Release);
+        }
         self.checked.remove(&id);
         self.availability.remove(&id);
         self.pending.retain(|j| j.root.id != id);
     }
 
+    fn begin_walk(&mut self, id: i64) {
+        if let Some(worker) = self.active.get_mut(&id) {
+            worker.scan = true;
+            // An event-only delivery can require full verification, even on a
+            // saved root with no availability record yet. Never revive a removal.
+            if !worker.stop.load(Ordering::Acquire) {
+                self.availability.insert(id, Availability::Pending);
+            }
+        }
+    }
+
     pub fn record(&mut self, id: i64, result: Availability) -> Availability {
+        if let Some(worker) = self.active.get_mut(&id) {
+            worker.scan = false;
+        }
         let status = if self.pending.iter().any(|j| j.root.id == id && j.scan) {
             Availability::Pending
         } else {
@@ -251,8 +308,12 @@ pub fn enqueue(app: &AppHandle, root: Root, explicit: bool, scan: bool, events: 
                 .map_or(0, |j| j.events.len());
             timings::start().finish("watch.backlog", backlog + events.len());
         }
-        state.scanning.lock().unwrap().insert(root.id);
+        let id = root.id;
+        state.scanning.lock().unwrap().insert(id);
         queue.push(Job::new(root, explicit, scan, events));
+        if scan && !queue.active.get(&id).is_some_and(|worker| worker.scan) {
+            crate::scan_progress(app, id, 0, crate::ScanPhase::Queued, Availability::Pending);
+        }
     }
     dispatch(app);
 }
@@ -266,9 +327,14 @@ fn dispatch(app: &AppHandle) {
         let app = app.clone();
         tauri::async_runtime::spawn_blocking(move || {
             let state = app.state::<AppState>();
-            let identity = maintenance::identity(Path::new(&job.root.path));
+            let identity = if job.stop.load(Ordering::Acquire) {
+                None
+            } else {
+                maintenance::identity(Path::new(&job.root.path))
+            };
             // Let previews use the root even when the traversal has to wait for its volume.
             if job.scan
+                && !job.stop.load(Ordering::Acquire)
                 && job.volume.is_none()
                 && !state.watchers.lock().unwrap().contains_key(&job.root.id)
                 && let Err(e) = app.asset_protocol_scope().allow_directory(&job.root.path, true)
@@ -297,12 +363,16 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
                 job.stop.store(true, Ordering::Release);
             }
         }
-        if job.scan && !manual && !state.watchers.lock().unwrap().contains_key(&id) {
+        if job.scan && !job.stop.load(Ordering::Acquire) {
+            crate::scan_progress(app, id, 0, crate::ScanPhase::Preparing, Availability::Pending);
+        }
+        if job.scan && !manual && !job.stop.load(Ordering::Acquire) && !state.watchers.lock().unwrap().contains_key(&id)
+        {
             let timer = timings::start();
             crate::activate_root(app, &job.root);
             timer.finish("watch.start", 1);
         }
-        if !job.events.is_empty() {
+        if !job.events.is_empty() && !job.stop.load(Ordering::Acquire) {
             match watch::process(
                 app,
                 &job.root,
@@ -319,6 +389,7 @@ fn run(app: &AppHandle, state: &AppState, mut job: Job, identity: Option<FileId>
             }
         }
         if job.scan {
+            state.background.lock().unwrap().begin_walk(id);
             crate::run_scan(app, &job.root, identity, &job.stop, &mut changed);
         }
     }
@@ -472,6 +543,96 @@ mod tests {
         assert_eq!(q.finish(&last, false), (true, true));
         assert!(!q.defer_duplicates());
         assert!(q.take().is_none());
+    }
+
+    #[test]
+    fn stop_unqueues_a_blocked_volume_and_a_retry_gets_a_fresh_token() {
+        let mut q = Queue::default();
+        q.push(job(1));
+        let first = q.take().unwrap();
+        let first = q.claim(first, 10).unwrap();
+        q.push(job(2));
+        let queued = q.take().unwrap();
+        assert!(q.claim(queued, 10).is_none());
+        assert!(q.cancel(2));
+        assert_eq!(q.status(2), Availability::Incomplete);
+        assert!(!q.due(2));
+        assert!(!q.has_work(2));
+        assert!(!first.stop.load(Ordering::Acquire));
+        q.push(job(2));
+        let retry = q.take().unwrap();
+        assert!(q.claim(retry, 10).is_none());
+        q.finish(&first, false);
+        let retry = q.take().unwrap();
+        assert_eq!(retry.root.id, 2);
+        assert!(!retry.stop.load(Ordering::Acquire));
+        assert_eq!(q.status(2), Availability::Pending);
+    }
+
+    #[test]
+    fn queued_stop_keeps_explicit_imports_and_their_fallback_in_manual_mode() {
+        use notify_debouncer_full::notify::{Event, EventKind};
+        let mut q = Queue::new(Mode::Manual);
+        let mut import = job(1);
+        import.explicit = true;
+        import.scan = false;
+        import
+            .events
+            .push(DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()));
+        q.push(import);
+        q.push(job(1));
+        assert!(q.cancel(1));
+        assert!(q.has_work(1));
+        let queued = q.take().unwrap();
+        assert!(queued.explicit && !queued.scan && queued.events.len() == 1);
+        // A restored manual root has not yet emitted a scan status.
+        q.availability.clear();
+        q.begin_walk(1);
+        assert_eq!(q.status(1), Availability::Pending);
+        assert_eq!(q.record(1, Availability::Online), Availability::Saved);
+        q.remove(1);
+        q.begin_walk(1);
+        assert!(!q.availability.contains_key(&1));
+    }
+
+    #[test]
+    fn stopping_during_volume_lookup_cannot_release_another_jobs_lane() {
+        let mut q = Queue::default();
+        q.push(job(1));
+        q.push(job(2));
+        let first = q.take().unwrap();
+        let first = q.claim(first, 10).unwrap();
+        let second = q.take().unwrap();
+        assert!(!q.cancel(2));
+        let stopped = q.claim(second, 10).unwrap();
+        assert!(stopped.stop.load(Ordering::Acquire));
+        q.finish(&stopped, false);
+        assert!(q.volumes.contains(&10));
+        q.finish(&first, false);
+    }
+
+    #[test]
+    fn stop_after_a_retry_leaves_watcher_delivery_intact() {
+        use notify_debouncer_full::notify::{Event, EventKind};
+        let mut q = Queue::default();
+        q.push(job(1));
+        let active = q.take().unwrap();
+        let active = q.claim(active, 1).unwrap();
+        q.push(job(1));
+        let mut event = job(1);
+        event.scan = false;
+        event
+            .events
+            .push(DebouncedEvent::new(Event::new(EventKind::Any), Instant::now()));
+        q.push(event);
+        assert!(!q.cancel(1));
+        assert!(active.stop.load(Ordering::Acquire));
+        assert_eq!(q.record(1, Availability::Incomplete), Availability::Incomplete);
+        q.finish(&active, false);
+        let event = q.take().unwrap();
+        assert!(!event.scan);
+        assert_eq!(event.events.len(), 1);
+        assert!(!event.stop.load(Ordering::Acquire));
     }
 
     #[test]

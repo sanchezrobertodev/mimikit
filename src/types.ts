@@ -136,6 +136,7 @@ export interface MeaningStatus {
 export interface ScanProgress {
   rootId: number;
   status: Availability;
+  phase?: "queued" | "preparing" | "indexing" | "checking" | "metadata" | "stopped" | "complete";
   count: number;
   done: boolean;
   /** The root folder couldn't be read (an unplugged drive, a renamed folder), so its assets were kept as they were. */

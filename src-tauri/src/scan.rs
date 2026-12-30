@@ -167,12 +167,21 @@ type ScanEntry = std::result::Result<(PathBuf, FileInfo), PathBuf>;
 /// Directory listings on Windows omit the file ID. Avoid opening every unchanged file
 /// on each rescan. Watcher events always re-read the ID, even for identical timestamps.
 #[cfg(windows)]
-fn reuse_identities(conn: &Connection, root_id: i64, root: &Path, batch: &mut [ScanEntry]) -> Result<()> {
+fn reuse_identities(
+    conn: &Connection,
+    root_id: i64,
+    root: &Path,
+    batch: &mut [ScanEntry],
+    stop: &AtomicBool,
+) -> Result<()> {
     let mut find = conn.prepare_cached(
         "SELECT file_identity FROM assets WHERE root_id = ?1 AND rel_path = ?2
          AND size = ?3 AND mtime = ?4 AND created_ns = ?5 AND file_identity IS NOT NULL",
     )?;
     for (path, file) in batch.iter_mut().flatten() {
+        if stop.load(Ordering::Acquire) {
+            break;
+        }
         if let Some(created) = file.created_ns
             && let Some(rel) = relative(root, path, || false)
         {
@@ -185,8 +194,14 @@ fn reuse_identities(conn: &Connection, root_id: i64, root: &Path, batch: &mut [S
 }
 
 #[cfg(windows)]
-fn identify_batch(db: &Mutex<Connection>, root_id: i64, root: &Path, batch: &mut [ScanEntry]) -> Result<()> {
-    reuse_identities(&db.lock().unwrap(), root_id, root, batch)?;
+fn identify_batch(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    root: &Path,
+    batch: &mut [ScanEntry],
+    stop: &AtomicBool,
+) -> Result<()> {
+    reuse_identities(&db.lock().unwrap(), root_id, root, batch, stop)?;
     // Opening files for IDs is the slow part of a cold scan. Only split large batches,
     // and never hold the database lock while waiting for the filesystem.
     let mut missing: Vec<_> = batch
@@ -195,19 +210,21 @@ fn identify_batch(db: &Mutex<Connection>, root_id: i64, root: &Path, batch: &mut
         .filter(|(_, file)| file.identity.is_none())
         .collect();
     let workers = std::thread::available_parallelism().map_or(1, |n| n.get().min(4));
-    if missing.len() < 64 || workers == 1 {
-        for (path, file) in missing {
+    let identify = |chunk: &mut [&mut (PathBuf, FileInfo)]| {
+        for (path, file) in chunk {
+            if stop.load(Ordering::Acquire) {
+                break;
+            }
             file.identify(path);
         }
+    };
+    if missing.len() < 64 || workers == 1 {
+        identify(&mut missing);
     } else {
         let chunk_size = missing.len().div_ceil(workers);
         std::thread::scope(|scope| {
             for chunk in missing.chunks_mut(chunk_size) {
-                scope.spawn(move || {
-                    for (path, file) in chunk {
-                        file.identify(path);
-                    }
-                });
+                scope.spawn(move || identify(chunk));
             }
         });
     }
@@ -371,30 +388,38 @@ fn upsert_file(
 
 /// Read file IDs while building each batch, before taking the full scan's database lock.
 /// A metadata failure yields Err(path). An unavailable file ID alone never hides a file.
-fn walk(dir: &Path) -> impl Iterator<Item = ScanEntry> {
-    WalkDir::new(dir)
-        .follow_links(false)
-        .into_iter()
-        .filter_entry(|e| {
-            let name = e.file_name().to_string_lossy();
-            e.depth() == 0
-                || !if e.file_type().is_dir() {
-                    ignored_dir(&name)
-                } else {
-                    ignored_name(&name)
+fn walk<'a>(
+    dir: &'a Path,
+    stop: &'a AtomicBool,
+    index: Option<&'a crate::watch::Index>,
+) -> impl Iterator<Item = ScanEntry> + 'a {
+    let mut entries = WalkDir::new(dir).follow_links(false).into_iter();
+    // Check before filtering: an entire tree of ignored files or empty folders
+    // can otherwise keep the iterator busy without yielding a single file.
+    std::iter::from_fn(move || {
+        while !stop.load(Ordering::Acquire) {
+            let entry = match entries.next()? {
+                Ok(entry) => entry,
+                Err(error) => return Some(Err(error.path().unwrap_or(dir).to_path_buf())),
+            };
+            let name = entry.file_name().to_string_lossy();
+            if entry.file_type().is_dir() {
+                if entry.depth() > 0 {
+                    if ignored_dir(&name) {
+                        entries.skip_current_dir();
+                    } else if let Some(index) = index {
+                        index.folder(entry.path());
+                    }
                 }
-        })
-        .filter_map(move |e| match e {
-            Err(err) => Some(Err(err.path().unwrap_or(dir).to_path_buf())),
-            Ok(e) if !e.file_type().is_file() => None,
-            Ok(e) => Some(match e.metadata() {
-                Ok(m) => {
-                    let file = FileInfo::from_metadata(&m);
-                    Ok((e.into_path(), file))
-                }
-                Err(_) => Err(e.into_path()),
-            }),
-        })
+            } else if entry.file_type().is_file() && !ignored_name(&name) {
+                return Some(match entry.metadata() {
+                    Ok(meta) => Ok((entry.into_path(), FileInfo::from_metadata(&meta))),
+                    Err(_) => Err(entry.into_path()),
+                });
+            }
+        }
+        None
+    })
 }
 
 /// Whether `rel` is the path `dir` or under it.
@@ -408,6 +433,12 @@ pub(crate) fn unreadable(rel: &str, unread: &[String]) -> bool {
 }
 
 const BATCH: usize = 500;
+const FIRST_BATCH: usize = 48;
+
+pub(crate) struct Monitor<'a> {
+    pub index: Option<&'a crate::watch::Index>,
+    pub phase: &'a mut dyn FnMut(crate::ScanPhase, usize),
+}
 
 /// Full rescan of a root: upsert current files, retaining missing records for review. Commit every
 /// [`BATCH`] files and releases the lock in between, so the UI can show (and thumbnail) assets while it runs.
@@ -424,7 +455,7 @@ pub fn scan_root(
     scan_checked(db, root_id, root, &AtomicBool::new(false), report).map(|(count, _)| count)
 }
 
-/// A partial walk may update the grid, but cannot authorize missing-file cleanup.
+#[cfg(test)]
 pub fn scan_checked(
     db: &Mutex<Connection>,
     root_id: i64,
@@ -435,8 +466,7 @@ pub fn scan_checked(
     reconcile(db, root_id, root, root, stop, report)
 }
 
-/// A dirty directory uses the same evidence as a full verification. Never
-/// interpret the absence of its siblings as evidence of a deletion.
+#[cfg(test)]
 pub(crate) fn reconcile(
     db: &Mutex<Connection>,
     root_id: i64,
@@ -445,24 +475,61 @@ pub(crate) fn reconcile(
     stop: &AtomicBool,
     report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<(Option<usize>, bool)> {
-    reconcile_entries(db, root_id, root, dir, stop, walk(dir), report)
+    reconcile_live(
+        db,
+        root_id,
+        root,
+        dir,
+        stop,
+        Monitor {
+            index: None,
+            phase: &mut |_, _| {},
+        },
+        report,
+    )
 }
 
-fn reconcile_entries(
+/// A dirty directory uses the same evidence as a full verification. Never
+/// interpret the absence of its siblings as evidence of a deletion.
+pub(crate) fn reconcile_live(
     db: &Mutex<Connection>,
     root_id: i64,
     root: &Path,
     dir: &Path,
     stop: &AtomicBool,
-    entries: impl Iterator<Item = ScanEntry>,
+    monitor: Monitor<'_>,
+    report: impl FnMut(&Connection, usize, &[i64]),
+) -> Result<(Option<usize>, bool)> {
+    let entries = walk(dir, stop, monitor.index);
+    reconcile_entries(db, root_id, (root, dir), stop, entries, monitor, report)
+}
+
+fn reconcile_entries(
+    db: &Mutex<Connection>,
+    root_id: i64,
+    (root, dir): (&Path, &Path),
+    stop: &AtomicBool,
+    mut entries: impl Iterator<Item = ScanEntry>,
+    monitor: Monitor<'_>,
     mut report: impl FnMut(&Connection, usize, &[i64]),
 ) -> Result<(Option<usize>, bool)> {
+    let stopped = || stop.load(Ordering::Acquire);
+    if stopped() {
+        return Ok((Some(0), false));
+    }
+    (monitor.phase)(crate::ScanPhase::Indexing, 0);
+    if stopped() {
+        return Ok((Some(0), false));
+    }
     let prefix = if dir == root {
         String::new()
     } else {
         let Some(rel) = relative(root, dir, || true) else {
             return Ok((Some(0), false));
         };
+        if let Some(index) = monitor.index {
+            index.folder(dir);
+        }
         format!("{rel}/")
     };
     let identity = recovery::maintenance::identity(dir);
@@ -480,45 +547,68 @@ fn reconcile_entries(
     let mut needs_metadata = dir == root;
     // What couldn't be read, relative to the root ("" for the root itself).
     let mut unread = Vec::new();
-    let mut files = entries.peekable();
-    while !stop.load(Ordering::Acquire) && files.peek().is_some() {
-        let batch: Vec<_> = files.by_ref().take(BATCH).collect();
+    // Publish a small first batch promptly, then amortize database overhead for the rest.
+    let mut limit = FIRST_BATCH;
+    while !stopped() {
+        let batch: Vec<_> = entries.by_ref().take(limit).take_while(|_| !stopped()).collect();
+        if stopped() || batch.is_empty() {
+            break;
+        }
+        limit = BATCH;
         #[cfg(windows)]
         let batch = {
             let mut batch = batch;
-            identify_batch(db, root_id, root, &mut batch)?;
+            identify_batch(db, root_id, root, &mut batch, stop)?;
             batch
         };
         let mut observed = Vec::with_capacity(batch.len());
         for entry in batch {
+            if stopped() {
+                return Ok((Some(count), false));
+            }
             match entry {
-                Ok((path, file)) => observed.extend(Observed::read(root, &path, file, seen, false)),
+                Ok((path, file)) => {
+                    if let Some(index) = monitor.index {
+                        index.file(&path, file.identity.as_deref());
+                    }
+                    observed.extend(Observed::read(root, &path, file, seen, false));
+                }
                 Err(path) => unread.push(rel_of(root, &path).unwrap_or_default()),
             }
         }
         {
             let conn = db.lock().unwrap();
             for file in &mut observed {
+                if stopped() {
+                    return Ok((Some(count), false));
+                }
                 file.lookup(&conn, root_id)?;
             }
         }
         for file in &mut observed {
+            if stopped() {
+                return Ok((Some(count), false));
+            }
             file.verify(root);
         }
         let mut touched = Vec::new();
         let mut conn = db.lock().unwrap();
-        if stop.load(Ordering::Acquire) {
+        if stopped() {
             return Ok((Some(count), false));
         }
         let tx = conn.transaction()?;
         let mut matches = recovery::Matches::default();
         for file in &observed {
+            if stopped() {
+                // Roll back this transaction. Progress only counts committed rows.
+                return Ok((Some(count), false));
+            }
             if let Some(id) = upsert_file(&tx, root_id, file, &mut touched, &mut matches)? {
                 visited.insert(id)?;
             }
-            count += 1;
         }
         tx.commit()?;
+        count += observed.len();
         needs_metadata |= !touched.is_empty();
         report(&conn, count, &touched);
         drop(conn);
@@ -526,7 +616,7 @@ fn reconcile_entries(
         std::thread::sleep(std::time::Duration::from_millis(1));
     }
     // A partial traversal is never evidence that the remaining files disappeared.
-    if stop.load(Ordering::Acquire) {
+    if stopped() {
         return Ok((Some(count), false));
     }
     // An unplugged drive or a renamed folder isn't a library whose files were all deleted. The passes below would also
@@ -551,11 +641,12 @@ fn reconcile_entries(
     }
     // An unreadable child rules out sweeping, but its readable siblings still need metadata.
     if unread.is_empty() {
+        (monitor.phase)(crate::ScanPhase::Checking, count);
         // Bound both the write transaction and each delta when a large folder disappeared.
         let mut after = 0;
         loop {
             let mut conn = db.lock().unwrap();
-            if stop.load(Ordering::Acquire) {
+            if stopped() {
                 return Ok((Some(count), false));
             }
             let tx = conn.transaction()?;
@@ -571,6 +662,9 @@ fn reconcile_entries(
             let more = stale.len() == BATCH;
             let mut gone = Vec::new();
             for id in stale {
+                if stopped() {
+                    return Ok((Some(count), false));
+                }
                 if !visited.contains(id)? {
                     gone.push(id);
                 }
@@ -582,6 +676,9 @@ fn reconcile_entries(
                 continue;
             }
             for id in &gone {
+                if stopped() {
+                    return Ok((Some(count), false));
+                }
                 tx.prepare_cached("UPDATE assets SET missing_path=rel_path,rel_path='/missing/'||id WHERE id=?1")?
                     .execute([id])?;
             }
@@ -594,14 +691,15 @@ fn reconcile_entries(
             std::thread::sleep(std::time::Duration::from_millis(1));
         }
     }
-    if !needs_metadata && unread.is_empty() {
-        return Ok((Some(count), !stop.load(Ordering::Acquire)));
+    if stopped() || (!needs_metadata && unread.is_empty()) {
+        return Ok((Some(count), !stopped()));
     }
+    (monitor.phase)(crate::ScanPhase::Metadata, count);
     fill_dimensions(db, root_id, root, &unread, stop, |conn, ids| report(conn, count, ids))?;
     crate::audio::fill_audio(db, root_id, root, &unread, None, stop, |conn, ids| {
         report(conn, count, ids)
     })?;
-    Ok((Some(count), unread.is_empty() && !stop.load(Ordering::Acquire)))
+    Ok((Some(count), unread.is_empty() && !stopped()))
 }
 
 /// Reads image dimensions for rows that don't have them yet, from file headers, in parallel and in batches.
@@ -655,6 +753,7 @@ pub fn fill_dimensions(
                         crate::low_priority();
                         chunk
                             .iter()
+                            .take_while(|_| !stop.load(Ordering::Acquire))
                             .map(|(id, rel, ext)| (*id, dimensions(&abs_path(root_str, rel), ext).unwrap_or((0, 0))))
                             .collect::<Vec<_>>()
                     })
@@ -662,9 +761,15 @@ pub fn fill_dimensions(
                 .collect();
             handles.into_iter().flat_map(|h| h.join().unwrap()).collect()
         });
+        if stop.load(Ordering::Acquire) {
+            return Ok(());
+        }
         let mut conn = db.lock().unwrap();
         let tx = conn.transaction()?;
         for (id, (w, h)) in &dims {
+            if stop.load(Ordering::Acquire) {
+                return Ok(());
+            }
             tx.execute(
                 "UPDATE assets SET width = ?2, height = ?3 WHERE id = ?1",
                 params![id, w, h],
@@ -760,7 +865,7 @@ pub fn observe(
         Ok(())
     };
     if path.is_dir() {
-        for (f, file) in walk(path).flatten() {
+        for (f, file) in walk(path, &AtomicBool::new(false), None).flatten() {
             record(&f, file)?;
         }
     } else if let Some(meta) = std::fs::metadata(path).ok().filter(|m| m.is_file()) {
@@ -848,6 +953,92 @@ pub mod tests {
         .unwrap();
         let id = conn.last_insert_rowid();
         (dir, conn, id)
+    }
+
+    #[test]
+    fn cold_scan_reports_early_and_discards_a_partially_collected_batch_on_stop() {
+        use crate::ScanPhase::{Checking, Indexing, Metadata};
+
+        let (dir, mut conn, id) = setup();
+        let root = dir.path();
+        let old = root.join("old.txt");
+        fs::write(&old, "indexed").unwrap();
+        scan(&mut conn, id, root);
+        fs::remove_file(&old).unwrap();
+        let total = FIRST_BATCH + 8;
+        for n in 0..total {
+            fs::write(root.join(format!("{n}.txt")), "new").unwrap();
+        }
+
+        let db = Mutex::new(conn);
+        let stop = AtomicBool::new(false);
+        let mut seen = 0;
+        // A deterministic cancellation partway through the second batch. An
+        // iterator that ignores cancellation itself must not get drained.
+        let walking = AtomicBool::new(false);
+        let entries = walk(root, &walking, None).inspect(|_| {
+            seen += 1;
+            if seen == FIRST_BATCH + 2 {
+                stop.store(true, Ordering::Release);
+            }
+        });
+        let mut phases = Vec::new();
+        let monitor = Monitor {
+            index: None,
+            phase: &mut |stage, n| phases.push((stage, n)),
+        };
+        let mut counts = Vec::new();
+        let result =
+            reconcile_entries(&db, id, (root, root), &stop, entries, monitor, |_, n, _| counts.push(n)).unwrap();
+        assert_eq!(result, (Some(FIRST_BATCH), false));
+        assert_eq!(seen, FIRST_BATCH + 2);
+        assert_eq!(counts, [FIRST_BATCH]);
+        assert!(matches!(phases.as_slice(), [(Indexing, 0)]));
+        let current = rels(&db.lock().unwrap());
+        assert_eq!(current.len(), FIRST_BATCH + 1);
+        assert!(current.iter().any(|name| name == "old.txt"));
+
+        phases.clear();
+        let monitor = Monitor {
+            index: None,
+            phase: &mut |stage, n| phases.push((stage, n)),
+        };
+        let result = reconcile_live(&db, id, root, root, &AtomicBool::new(false), monitor, |_, _, _| {}).unwrap();
+        assert_eq!(result, (Some(total), true));
+        assert!(
+            matches!(phases.as_slice(), [(Indexing, 0), (Checking, x), (Metadata, y)] if *x == total && *y == total)
+        );
+        let current = rels(&db.lock().unwrap());
+        assert_eq!(current.len(), total);
+        assert!(current.iter().all(|name| name != "old.txt"));
+    }
+
+    #[test]
+    fn stopping_before_metadata_keeps_files_for_a_later_pass() {
+        let (dir, conn, id) = setup();
+        let root = dir.path();
+        png(&root.join("image.png"), 6, 8);
+        crate::audio::tests::wav(&root.join("sample.wav"), 8_000, 1, 16, 8_000);
+        let db = Mutex::new(conn);
+        let stop = AtomicBool::new(false);
+        let monitor = Monitor {
+            index: None,
+            phase: &mut |phase, _| {
+                assert!(db.try_lock().is_ok(), "phase reports must not hold SQLite");
+                if matches!(phase, crate::ScanPhase::Metadata) {
+                    stop.store(true, Ordering::Release);
+                }
+            },
+        };
+        let result = reconcile_live(&db, id, root, root, &stop, monitor, |_, _, _| {}).unwrap();
+        assert_eq!(result, (Some(2), false));
+        let rows = db::assets(&db.lock().unwrap(), None).unwrap();
+        assert_eq!(rows.len(), 2);
+        assert!(rows.iter().all(|a| a.width.is_none() && a.duration_ms.is_none()));
+        scan_root(&db, id, root, |_, _, _| {}).unwrap();
+        let rows = db::assets(&db.lock().unwrap(), None).unwrap();
+        assert!(rows.iter().any(|a| a.width == Some(6)));
+        assert!(rows.iter().any(|a| a.duration_ms == Some(1000)));
     }
 
     #[test]
@@ -948,8 +1139,13 @@ pub mod tests {
         png(&root.join("sprite.png"), 16, 32);
         crate::audio::tests::wav(&root.join("note.wav"), 8_000, 1, 16, 8_000);
         let db = Mutex::new(conn);
-        let entries = walk(root).chain(std::iter::once(Err(root.join("unreadable"))));
-        let result = reconcile_entries(&db, id, root, root, &AtomicBool::new(false), entries, |_, _, _| {}).unwrap();
+        let stop = AtomicBool::new(false);
+        let entries = walk(root, &stop, None).chain(std::iter::once(Err(root.join("unreadable"))));
+        let monitor = Monitor {
+            index: None,
+            phase: &mut |_, _| {},
+        };
+        let result = reconcile_entries(&db, id, (root, root), &stop, entries, monitor, |_, _, _| {}).unwrap();
         assert_eq!(result, (Some(2), false));
         let rows = db::assets(&db.lock().unwrap(), None).unwrap();
         assert!(rows.iter().any(|a| a.name == "absent.txt"));

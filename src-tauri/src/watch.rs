@@ -6,7 +6,7 @@ use std::time::Duration;
 use notify_debouncer_full::DebouncedEvent;
 use notify_debouncer_full::notify::event::{EventKind, ModifyKind, RenameMode};
 use notify_debouncer_full::notify::{RecommendedWatcher, RecursiveMode};
-use notify_debouncer_full::{DebounceEventResult, Debouncer, RecommendedCache, new_debouncer};
+use notify_debouncer_full::{DebounceEventResult, Debouncer, new_debouncer_opt};
 use rusqlite::Result as SqlResult;
 use tauri::{AppHandle, Emitter, Manager};
 
@@ -16,7 +16,17 @@ use crate::{
     scan::{self, Change},
 };
 
-pub type Watcher = Debouncer<RecommendedWatcher, RecommendedCache>;
+mod index;
+pub(crate) use index::Index;
+
+pub struct Watcher {
+    _watch: Debouncer<RecommendedWatcher, Index>,
+    index: Index,
+}
+
+pub(crate) fn index(state: &AppState, id: i64) -> Option<Index> {
+    state.watchers.lock().unwrap().get(&id).map(|w| w.index.clone())
+}
 
 fn observe(
     root: &std::path::Path,
@@ -92,8 +102,13 @@ pub fn process(
     if full_walk || dirs.len() > 64 {
         return Ok(false);
     }
+    let index = index(&state, root.id);
     for dir in dirs {
-        let (_, complete) = scan::reconcile(&state.db, root.id, path, &dir, stop, |conn, _, ids| {
+        let monitor = scan::Monitor {
+            index: index.as_ref(),
+            phase: &mut |_, _| {},
+        };
+        let (_, complete) = scan::reconcile_live(&state.db, root.id, path, &dir, stop, monitor, |conn, _, ids| {
             touched.extend_from_slice(ids);
             crate::emit_delta(app, conn, ids);
         })?;
@@ -211,7 +226,8 @@ fn apply_events(
 
 pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, String> {
     let handler_root = root.clone();
-    let mut debouncer = new_debouncer(Duration::from_millis(400), None, move |res: DebounceEventResult| {
+    let index = Index::new(root.clone());
+    let handler = move |res: DebounceEventResult| {
         let (rescan, events) = delivery(res);
         if !rescan && events.is_empty() {
             return;
@@ -224,12 +240,22 @@ pub fn start(app: AppHandle, root_id: i64, root: PathBuf) -> Result<Watcher, Str
         {
             crate::background::enqueue(&app, root, false, rescan, events);
         }
-    })
+    };
+    let mut debouncer = new_debouncer_opt::<_, RecommendedWatcher, _>(
+        Duration::from_millis(400),
+        None,
+        handler,
+        index.clone(),
+        Default::default(),
+    )
     .map_err(|e| e.to_string())?;
     debouncer
         .watch(&root, RecursiveMode::Recursive)
         .map_err(|e| e.to_string())?;
-    Ok(debouncer)
+    Ok(Watcher {
+        _watch: debouncer,
+        index,
+    })
 }
 
 fn delivery(res: DebounceEventResult) -> (bool, Vec<DebouncedEvent>) {

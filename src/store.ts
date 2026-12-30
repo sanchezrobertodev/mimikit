@@ -60,6 +60,8 @@ interface State extends Prefs {
   tagGroups: TagGroup[];
   /** Files indexed so far, per root being scanned. */
   scanning: Record<number, number>;
+  /** Last user-initiated scan. Keep its result visible even when the file list didn't change. */
+  scanNotice: number | null;
   /** Only the first explicit import can prompt for a preview. Never restored at launch. */
   firstImportRoot: number | null;
   /** Roots whose folder couldn't be read on their last scan. */
@@ -128,6 +130,7 @@ interface State extends Prefs {
   importFolder: () => Promise<void>;
   removeRoot: (id: number) => Promise<void>;
   rescan: (id: number) => Promise<void>;
+  stopScan: (id: number) => Promise<void>;
   /** Points a library folder at the place it moved to, keeping its assets' tags and collections. */
   relinkRoot: (id: number, path: string) => Promise<void>;
   setError: (e: unknown) => void;
@@ -289,6 +292,9 @@ const noSimilar = () => {
 };
 
 export const useStore = create<State>((set, get, store) => {
+  // An immediate Stop must reach the queue after the asynchronous rescan command.
+  const enqueuing = new Map<number, Promise<void>>();
+  let adding = 0;
   const persist = () => {
     const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
     savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
@@ -491,6 +497,7 @@ export const useStore = create<State>((set, get, store) => {
     packRevision: 0,
     tagGroups: [],
     scanning: {},
+    scanNotice: null,
     firstImportRoot: null,
     missing: {},
     view: prefs.startView === "resume" ? "library" : prefs.startView,
@@ -535,12 +542,21 @@ export const useStore = create<State>((set, get, store) => {
       await api.onFoldersChanged(() => void refreshFolders());
       await api.onScanProgress((p) =>
         set((s) => {
+          // A fast add can emit before addRoot returns. Ignore late workers for removed roots.
+          const id = p.rootId;
+          if (!adding && !s.opening && !s.roots.some(r => r.id === id)) return s;
+          const active = !p.done || p.status === "pending";
+          const phase = active && p.done ? "queued" : p.phase;
+          const count = active && p.done ? 0 : p.count;
+          const previous = s.checks[id];
+          if (active && previous?.status === "pending" && previous.phase === phase && s.scanning[id] === count) return s;
           const scanning = { ...s.scanning };
-          if (!p.done || p.status === "pending") scanning[p.rootId] = p.count;
-          else delete scanning[p.rootId];
-          if (!p.done && s.checks[p.rootId]?.status === "pending") return { scanning };
-          return { scanning, checks: { ...s.checks, [p.rootId]: { status: p.status } },
-            missing: { ...s.missing, [p.rootId]: p.missing } };
+          if (active) scanning[id] = count;
+          else delete scanning[id];
+          if (active && previous?.status === "pending" && previous.phase === phase) return { scanning };
+          const check = active ? { status: p.status, phase, stopping: previous?.stopping } : { status: p.status, phase, count };
+          return { scanning, checks: { ...s.checks, [id]: check },
+            missing: s.missing[id] === p.missing ? s.missing : { ...s.missing, [id]: p.missing } };
         }),
       );
       await api.onImageFeatures((colors) => {
@@ -696,17 +712,24 @@ export const useStore = create<State>((set, get, store) => {
     importFolder: async () => {
       const path = await api.pickFolder();
       if (!path) return;
+      adding++;
       try {
         const root = await api.addRoot(path);
         const folder = { rootId: root.id, path: "" };
         set((s) => ({
           roots: [...s.roots, root],
-          scanning: root.id in s.missing || root.id in s.scanning ? s.scanning : { ...s.scanning, [root.id]: 0 },
+          scanNotice: root.id,
+          ...(s.checks[root.id] ? {} : {
+            checks: { ...s.checks, [root.id]: { status: "pending", phase: "queued" } },
+            scanning: { ...s.scanning, [root.id]: 0 },
+          }),
           firstImportRoot: s.roots.length ? null : root.id,
           view: "library", folder, ...noSimilar(), ...folderState(folder),
         }));
       } catch (e) {
         get().setError(e);
+      } finally {
+        adding--;
       }
     },
     removeRoot: async (id) => {
@@ -716,15 +739,54 @@ export const useStore = create<State>((set, get, store) => {
       set((s) => {
         const scanning = { ...s.scanning };
         delete scanning[id];
-        return { scanning, folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) };
+        return { scanning, scanNotice: s.scanNotice === id ? null : s.scanNotice,
+          folder: s.folder?.rootId === id ? null : s.folder, recentFolders: s.recentFolders.filter((f) => f.rootId !== id) };
       });
       await get().reload();
       void get().findDuplicates();
       if (root) get().showToast(t("store.rootRemoved", { path: root.path }));
     },
     rescan: async (id) => {
-      set((s) => ({ scanning: { ...s.scanning, [id]: 0 } }));
-      await write(() => api.rescan(id));
+      if (id in get().scanning || enqueuing.has(id)) return;
+      const { checks, scanNotice } = get();
+      const task = Promise.resolve().then(() => api.rescan(id));
+      enqueuing.set(id, task);
+      set((s) => ({ scanNotice: id, scanning: { ...s.scanning, [id]: 0 },
+        checks: { ...s.checks, [id]: { status: "pending", phase: "queued", enqueuing: true } } }));
+      try {
+        await task;
+        // A snapshot that began during enqueue may still describe the previous scan.
+        set((s) => s.checks[id]?.enqueuing
+          ? { checks: { ...s.checks, [id]: { ...s.checks[id], enqueuing: false } } } : s);
+      } catch (error) {
+        set((s) => {
+          if (!s.checks[id]?.enqueuing) return s;
+          const scanning = { ...s.scanning };
+          delete scanning[id];
+          const restored = { ...s.checks };
+          if (checks[id]) restored[id] = checks[id];
+          else delete restored[id];
+          return { scanning, checks: restored, scanNotice: s.scanNotice === id ? scanNotice : s.scanNotice };
+        });
+        get().setError(error);
+      } finally {
+        enqueuing.delete(id);
+      }
+    },
+    stopScan: async (id) => {
+      if (!(id in get().scanning) || get().checks[id]?.stopping) return;
+      set((s) => ({ scanNotice: id,
+        checks: { ...s.checks, [id]: { ...s.checks[id], status: "pending", stopping: true } } }));
+      const queued = enqueuing.get(id);
+      if (queued) await queued.catch(() => {});
+      if (!get().checks[id]?.stopping) return;
+      try {
+        await api.cancelScan(id);
+      } catch (error) {
+        set((s) => s.checks[id]?.stopping
+          ? { checks: { ...s.checks, [id]: { ...s.checks[id], stopping: false } } } : s);
+        get().setError(error);
+      }
     },
     relinkRoot: async (id, path) => {
       // Before the call: a small folder's scan can finish (and clear this) before the call returns.

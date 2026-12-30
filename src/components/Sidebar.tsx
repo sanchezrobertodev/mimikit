@@ -50,6 +50,7 @@ import { folderRows } from "../lib/folderViewport";
 import { baseName } from "../lib/format";
 import { bytes, kindLabel, num } from "../lib/fmt";
 import { t } from "../lib/i18n";
+import { scanPhase } from "../lib/startup";
 import type { Theme } from "../lib/prefs";
 import { shortcut } from "../lib/shortcuts";
 import { themeName } from "../lib/themes";
@@ -372,7 +373,9 @@ function FolderTree() {
     const scanning = isRoot ? s.scanning[n.rootId] : undefined;
     const missing = isRoot && s.missing[n.rootId];
     const status = scanning !== undefined ? "pending" : s.checks[n.rootId]?.status;
-    const label = status && t(`sidebar.availability.${status}`);
+    const phase = isRoot && s.checks[n.rootId] && scanPhase(s.checks[n.rootId]);
+    const label = phase && (scanning !== undefined || phase === "stopped") ? t(`app.scan.${phase}`) :
+      status && t(`sidebar.availability.${status}`);
     const appearance = saved.get(n.key);
     const { backgroundColor, iconColor } = folderColors(appearance, background);
     const Icon = folderIcon(appearance?.icon, active);
@@ -440,8 +443,8 @@ function FolderTree() {
           {icon}
           <span className="min-w-0 flex-1 truncate">{n.name}</span>
           {!shortcut && <span className={clsx("flex items-center gap-1 font-mono text-[11px]", backgroundColor ? "text-fg-2" : "text-faint", isRoot && "group-hover:invisible group-focus-within:invisible")}>
-            {scanning !== undefined && <LoaderCircle role="img" aria-label={t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
-            {num(scanning || n.count)}
+            {scanning !== undefined && <LoaderCircle role="img" aria-label={label ?? t("sidebar.folder.scanning")} className="size-3 animate-spin" />}
+            {num(scanning ?? n.count)}
           </span>}
         </button>
         {shortcut && appearance && (
@@ -458,7 +461,8 @@ function FolderTree() {
               </IconButton>
             )}
             {scanning !== undefined ? (
-              <IconButton label={t("sidebar.folder.stopScan", { name: n.name })} className="size-6 -outline-offset-2" onClick={() => void api.cancelScan(n.rootId).catch(s.setError)}>
+              <IconButton label={s.checks[n.rootId]?.stopping ? t("app.scan.stopping") : t("sidebar.folder.stopScan", { name: n.name })}
+                className="size-6 -outline-offset-2" disabled={s.checks[n.rootId]?.stopping} onClick={() => void s.stopScan(n.rootId)}>
                 <Square className="size-3.5" />
               </IconButton>
             ) : (
