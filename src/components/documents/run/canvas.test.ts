@@ -4,6 +4,43 @@ import { newQuickJSWASMModuleFromVariant } from "quickjs-emscripten-core";
 import { canvasShim, paintCanvas } from "./canvas.ts";
 
 const engine = await newQuickJSWASMModuleFromVariant(variant);
+const opacity = engine.evalCode(`
+  class Canvas { setAttribute() {} }
+  globalThis.document = { createElement: () => new Canvas() };
+  globalThis.__artifactRuntime = { nodeId: () => 1 };
+  ${canvasShim}
+  const { takeDrawing } = globalThis.__artifactRuntime;
+  const ctx = document.createElement("canvas").getContext("2d");
+  const frames = [];
+  for (let i = 0; i < 3; i++) {
+    ctx.save();
+    ctx.globalAlpha *= 0.5;
+    ctx.fillRect(0, 0, 10, 10);
+    ctx.restore();
+    frames.push(takeDrawing().find(([, op]) => op === "globalAlpha")[2]);
+  }
+  ctx.fillStyle = "red";
+  ctx.save();
+  ctx.fillStyle = "blue";
+  ctx.save();
+  ctx.fillStyle = "green";
+  takeDrawing();
+  ctx.restore();
+  if (ctx.fillStyle !== "blue") throw Error("nested restore");
+  ctx.restore();
+  ctx.restore();
+  if (ctx.fillStyle !== "red") throw Error("empty restore");
+  for (let i = 0; i < 32; i++) ctx.save();
+  let limited = false;
+  try { ctx.save(); } catch (error) { limited = error.message === "canvas stack"; }
+  if (!limited) throw Error("unbounded guest stack");
+  ctx.canvas.width = 16;
+  ctx.restore();
+  if (ctx.fillStyle !== "#000000") throw Error("resize retained saved state");
+  frames;
+`);
+assert.deepEqual(opacity, [0.5, 0.5, 0.5]);
+
 const batch = engine.evalCode(`
   class Canvas { getAttribute(key) { return key === 'width' ? '256' : null; } }
   globalThis.document = { createElement: () => new Canvas() };
