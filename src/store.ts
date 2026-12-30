@@ -19,7 +19,7 @@ import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
 import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
-import { forgetThumbnails, refreshModels, saveFontSample, thumbnailFor } from "./lib/thumbs";
+import { forgetThumbnails, refreshLinkedThumbnails, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { GalleryLocation } from "./lib/gallery";
 import type { AnalysisStatus, Asset, Collection, CollectionRule, DupGroup, FolderFilter, Kind, MeaningStatus, Notes, Root, SpriteSheet, TagGroup, TagSnapshot, ViewName } from "./types";
 
@@ -425,7 +425,7 @@ export const useStore = create<State>((set, get, store) => {
     incoming = [];
     if (!next.length) return false;
     seq = next[next.length - 1].seq;
-    refreshModels();
+    refreshLinkedThumbnails();
     set((s) => {
       const { assets, gone, changed } = applyDeltas(s.assets, next);
       const out: Partial<State> = gone.size ? { assets, ...keepOnly(s, (id) => !gone.has(id)) } : { assets };
@@ -656,7 +656,7 @@ export const useStore = create<State>((set, get, store) => {
         const list = initial && !deltasAfter(snapshot.seq, incoming) ? await api.listAssets() : snapshot;
         if (page && list.seq < page.seq) throw Error("Library revision moved backwards");
         seq = list.seq;
-        if (!initial) refreshModels();
+        if (!initial) refreshLinkedThumbnails();
         loadFailed = false;
         // The preview can have one selection. Don't build a full ID index for it.
         let ids: Set<number> | undefined;

@@ -22,6 +22,7 @@ pub fn cache_name(path: &str, size: i64, mtime: i64) -> String {
     let v = match crate::kind::kind_of(&ext) {
         "model" if ext != "blend" => "|model-v3-256",
         "model" => "|v2",
+        _ if matches!(ext.as_str(), "html" | "htm") => "|html-static-v1-320",
         "video" => "|frame-v1-256-10pct",
         _ => "",
     };
@@ -248,8 +249,11 @@ pub fn valid_png(path: &Path) -> bool {
 }
 
 pub fn inspect_png(path: &Path) -> std::io::Result<Option<Vec<u8>>> {
+    inspect_reader(std::io::BufReader::new(std::fs::File::open(path)?))
+}
+
+pub(crate) fn inspect_reader(mut input: impl Read) -> std::io::Result<Option<Vec<u8>>> {
     use std::io::ErrorKind::InvalidData;
-    let mut input = std::io::BufReader::new(std::fs::File::open(path)?);
     let mut buf = [0; 8192];
     input.read_exact(&mut buf[..8])?;
     if &buf[..8] != b"\x89PNG\r\n\x1a\n" {
@@ -360,6 +364,11 @@ mod tests {
         assert_ne!(cache_name("a", 1, 2), cache_name("a", 1, 3));
         // Model thumbnails carry a version, so a bump re-renders them.
         let unversioned = |p: &str| format!("{}.png", &blake3::hash(format!("{p}|1|2").as_bytes()).to_hex()[..32]);
+        for name in ["page.HTML", "page.htm"] {
+            assert_ne!(cache_name(name, 1, 2), unversioned(name));
+            assert_ne!(cache_name(name, 1, 2), cache_name(name, 1, 3));
+            assert_ne!(cache_name(name, 1, 2), cache_name("renamed.htm", 1, 2));
+        }
         assert_eq!(cache_name("a.png", 1, 2), unversioned("a.png"));
         assert_ne!(cache_name("a.GLB", 1, 2), unversioned("a.GLB"));
         assert!(save_png(b"not a png", &dir.path().join("x.png")).is_err());

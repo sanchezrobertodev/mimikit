@@ -1,5 +1,6 @@
 //! Preview maintenance. Only the two reserved directories are eligible. Paths and
 //! cleanup candidates are rebuilt on the host, never supplied by the UI.
+mod cards;
 pub(crate) mod location;
 #[cfg(test)]
 mod tests;
@@ -33,6 +34,7 @@ pub struct Storage {
     operation: Mutex<()>,
     // A path returned this session can still be in a card, drag icon or media player.
     pins: Mutex<HashSet<blake3::Hash>>,
+    cards: Mutex<Option<HashMap<PathBuf, Entry>>>,
     journal: PathBuf,
     writer: Mutex<Option<File>>,
     fallback: bool,
@@ -103,6 +105,16 @@ struct Entry {
 }
 
 impl Entry {
+    fn folder(&self) -> &'static str {
+        if !self.thumb {
+            "previews"
+        } else if self.path.parent().is_some_and(|p| p.ends_with("html")) {
+            "thumbs/html"
+        } else {
+            "thumbs"
+        }
+    }
+
     fn read(path: &Path, thumb: bool) -> Option<Self> {
         if !key(path.file_name()?.to_str()?, thumb) {
             return None;
@@ -150,14 +162,18 @@ impl Storage {
         drop(pins);
         // The journal is best effort. Preview display never depends on it.
         if let Some(e) = Entry::read(path, path.starts_with(self.base.join("thumbs"))) {
-            let mut writer = self.writer.lock().unwrap();
-            if writer.is_none() {
-                let new = regular(&self.journal).is_none();
-                *writer = File::options().create_new(new).append(true).open(&self.journal).ok();
-            }
-            let Some(file) = writer.as_mut() else { return };
-            let _ = file.write_all(format!("{} {}\n", e.token, millis(SystemTime::now())).as_bytes());
+            self.record(&e);
         }
+    }
+
+    fn record(&self, e: &Entry) {
+        let mut writer = self.writer.lock().unwrap();
+        if writer.is_none() {
+            let new = regular(&self.journal).is_none();
+            *writer = File::options().create_new(new).append(true).open(&self.journal).ok();
+        }
+        let Some(file) = writer.as_mut() else { return };
+        let _ = file.write_all(format!("{} {}\n", e.token, millis(SystemTime::now())).as_bytes());
     }
 
     // Bound repeated access records without reading the journal on the startup path.
@@ -195,6 +211,7 @@ impl Storage {
                 }
             }
         }
+        entries.extend(self.card_inventory()?);
         Ok(entries)
     }
 }
@@ -303,7 +320,10 @@ fn catalog(
     }
     let needed: HashMap<_, _> = entries
         .iter()
-        .filter_map(|e| Some(((e.thumb, e.path.file_name()?.to_str()?), &e.token)))
+        // Every HTML card has an ownership record. Never claim a replacement
+        // just because its name still matches a catalog revision.
+        .filter(|e| e.folder() != "thumbs/html" || records.contains_key(&e.token))
+        .filter_map(|e| Some(((e.folder(), e.path.file_name()?.to_str()?), &e.token)))
         .collect();
     let mut stmt = db.prepare("SELECT r.path, coalesce(a.missing_path,a.rel_path), a.ext, a.size, a.cache_stamp, a.missing_path IS NOT NULL
          FROM assets a JOIN roots r ON a.root_id=r.id").map_err(err)?;
@@ -323,12 +343,20 @@ fn catalog(
         } else {
             thumbs::cache_name(&path, size, stamp)
         };
-        let mut accept = |thumb, name: &str| {
-            if let Some(&token) = needed.get(&(thumb, name)) {
+        let mut accept = |thumb: bool, name: &str| {
+            let folder = if !thumb {
+                "previews"
+            } else if matches!(ext.as_str(), "htm" | "html") {
+                "thumbs/html"
+            } else {
+                "thumbs"
+            };
+            if let Some(&token) = needed.get(&(folder, name)) {
                 *keys.entry(token.clone()).or_insert(false) |= missing;
             }
         };
-        if kind::drawable(&ext) || matches!(kind, "font" | "model" | "video") {
+        if kind::drawable(&ext) || matches!(kind, "font" | "model" | "video") || matches!(ext.as_str(), "html" | "htm")
+        {
             accept(true, &name);
         }
         if kind::drawable(&ext) {
@@ -464,7 +492,15 @@ fn remove(s: &Storage, files: &[Entry]) -> u64 {
         if s.location.validate(&s.base).is_err() {
             break;
         }
+        if e.folder() == "thumbs/html" && directory(e.path.parent().unwrap()).is_err() {
+            continue;
+        }
         if !s.pins.lock().unwrap().contains(&hash_name(&e.path)) && e.unchanged() && fs::remove_file(&e.path).is_ok() {
+            if e.folder() == "thumbs/html"
+                && let Some(index) = s.cards.lock().unwrap().as_mut()
+            {
+                index.remove(&e.path);
+            }
             bytes += e.size;
         }
     }

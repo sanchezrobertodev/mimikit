@@ -4,7 +4,7 @@ import type { HtmlTarget, ImageRequests } from "./parseHtml";
 import { raster } from "./rasters";
 
 type Parsed = { content: string | null; plan: ImageRequests };
-export type HtmlPreview = { content: string | null; images: Map<string, string>; missing: boolean };
+export type HtmlPreview = { content: string | null; images: Map<string, string>; paths: string[]; missing: boolean };
 
 export async function renderHtml(text: string, target: HtmlTarget, signal: AbortSignal, asset?: Asset): Promise<HtmlPreview | null | undefined> {
   const first = await parsePage(text, target, signal);
@@ -12,11 +12,13 @@ export async function renderHtml(text: string, target: HtmlTarget, signal: Abort
   if (!first) return first;
   const { refs, base } = first.plan;
   const images = new Map<string, string>();
+  let paths: string[] = [];
   if (asset && refs.length && (base?.length ?? 0) <= 4096) {
     try {
       const values = await api.htmlImages(asset, base, refs, target === "image");
       if (signal.aborted) return undefined;
-      values.forEach((value, i) => {
+      paths = values.paths;
+      values.images.forEach((value, i) => {
         if (value && refs[i] && raster.test(value)) images.set(refs[i], value);
       });
     } catch {
@@ -26,7 +28,7 @@ export async function renderHtml(text: string, target: HtmlTarget, signal: Abort
   // Keep parsing and expansion off the UI thread. Most files need only one pass.
   const page = images.size ? await parsePage(text, target, signal, images) : first;
   if (!page) return page;
-  return { content: page.content, images, missing: page.plan.missing || refs.length > images.size };
+  return { content: page.content, images, paths, missing: page.plan.missing || refs.length > images.size };
 }
 
 // Reuse at most two warm parsers during scroll. Drop them when browsing stops.
