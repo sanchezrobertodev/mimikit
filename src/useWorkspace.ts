@@ -59,7 +59,7 @@ export function useWorkspace(s: ReturnType<typeof useStore.getState>, order: Ass
     // The first background scan can remove the last row of a saved subfolder.
     if (s.folder !== restoredFolder.current) restoredFolder.current = null;
     if (restoredFolder.current && s.folder &&
-      pathTo(treeFor(s.assets, s.roots), s.folder).at(-1)?.path !== s.folder.path) {
+      pathTo(treeFor(s.assets, s.roots, s.folderState), s.folder).at(-1)?.path !== s.folder.path) {
       restoredFolder.current = null;
       s.setFolder(null);
     }

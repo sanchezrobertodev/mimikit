@@ -34,5 +34,12 @@
   "person": "Personnage",
   "code": "Code",
   "star": "Étoile",
-  "flag": "Drapeau"
+  "flag": "Drapeau",
+  "search": "Chercher un dossier",
+  "expandAll": "Tout déplier",
+  "collapseAll": "Tout replier",
+  "reveal": "Afficher le dossier actuel",
+  "parents": "Dossiers précédents du chemin",
+  "resize": "Redimensionner la barre latérale",
+  "noFolders": "Aucun dossier trouvé"
 }

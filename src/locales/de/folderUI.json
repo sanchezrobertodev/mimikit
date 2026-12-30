@@ -34,5 +34,12 @@
   "person": "Figur",
   "code": "Code",
   "star": "Stern",
-  "flag": "Flagge"
+  "flag": "Flagge",
+  "search": "Ordner finden",
+  "expandAll": "Alle aufklappen",
+  "collapseAll": "Alle zuklappen",
+  "reveal": "Aktuellen Ordner anzeigen",
+  "parents": "Übergeordnete Ordner",
+  "resize": "Breite der Seitenleiste ändern",
+  "noFolders": "Keine passenden Ordner"
 }

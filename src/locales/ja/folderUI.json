@@ -34,5 +34,12 @@
   "person": "キャラクター",
   "code": "コード",
   "star": "星",
-  "flag": "旗"
+  "flag": "旗",
+  "search": "フォルダーを検索",
+  "expandAll": "すべて展開",
+  "collapseAll": "すべて折りたたむ",
+  "reveal": "現在のフォルダーを表示",
+  "parents": "このパスの上位フォルダー",
+  "resize": "サイドバーの幅を変更",
+  "noFolders": "該当するフォルダーがありません"
 }

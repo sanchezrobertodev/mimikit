@@ -34,5 +34,12 @@
   "person": "Character",
   "code": "Code",
   "star": "Star",
-  "flag": "Flag"
+  "flag": "Flag",
+  "search": "Find a folder",
+  "expandAll": "Expand all",
+  "collapseAll": "Collapse all",
+  "reveal": "Reveal current folder",
+  "parents": "Earlier folders in this path",
+  "resize": "Resize sidebar",
+  "noFolders": "No matching folders"
 }

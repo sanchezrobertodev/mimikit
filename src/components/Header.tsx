@@ -411,7 +411,7 @@ function SaveSmart() {
 /** "game-assets / characters / hero": each name opens that folder, each caret lists the folders inside it. */
 function Breadcrumbs() {
   const s = useStore();
-  const chain = pathTo(treeFor(s.assets, s.roots), s.folder!);
+  const chain = pathTo(treeFor(s.assets, s.roots, s.folderState), s.folder!);
   const [menu, setMenu] = useState<string | null>(null);
   const close = useCallback(() => setMenu(null), []);
   useEffect(close, [s.folder, close]);

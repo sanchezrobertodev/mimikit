@@ -34,5 +34,12 @@
   "person": "Personagem",
   "code": "Código",
   "star": "Estrela",
-  "flag": "Bandeira"
+  "flag": "Bandeira",
+  "search": "Localizar pasta",
+  "expandAll": "Expandir tudo",
+  "collapseAll": "Recolher tudo",
+  "reveal": "Mostrar pasta atual",
+  "parents": "Pastas anteriores neste caminho",
+  "resize": "Redimensionar barra lateral",
+  "noFolders": "Nenhuma pasta encontrada"
 }

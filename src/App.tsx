@@ -404,7 +404,7 @@ export default function App() {
   const hasDirectFiles = useMemo(
     () => {
       if (!s.folder) return false;
-      const node = pathTo(treeFor(s.assets, s.roots), s.folder).at(-1);
+      const node = pathTo(treeFor(s.assets, s.roots, s.folderState), s.folder).at(-1);
       return node?.path === s.folder.path && node.direct > 0;
     },
     [s.assets, s.roots, s.folder, s.language],
@@ -433,7 +433,7 @@ export default function App() {
   return (
     <div
       className="relative grid h-full grid-cols-[var(--sidebar-w)_minmax(0,1fr)] overflow-hidden bg-bg text-fg"
-      style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "220px" } as React.CSSProperties}
+      style={{ "--sidebar-w": sidebarRail(s) ? "56px" : "var(--folder-width, 264px)" } as React.CSSProperties}
     >
       <button
         type="button"
