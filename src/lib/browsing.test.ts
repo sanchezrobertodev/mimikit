@@ -8,6 +8,7 @@ import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
 import { constrain, fitBoth, replacements, replaceSide, type Pair } from "./compare.ts";
 import { readEnvironment, renderEnvironment } from "./environment.ts";
+import { changeVisibility, frameSequence, readSheet } from "./layerSheet.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -138,3 +139,15 @@ const sky = renderEnvironment(surface, { ...base, environment: true });
 const rotated = renderEnvironment(surface, { ...base, angle: 180, environment: true });
 assert.ok(sky.rgba[0] > 0 && rotated.rgba[0] === 0);
 assert.throws(() => readEnvironment(rgb.slice(0, 16)));
+
+assert.deepEqual(frameSequence(1, 4, 2), [1, 2, 3, 4, 3, 2]);
+assert.deepEqual(frameSequence(1, 3, 3), [3, 2, 1, 2]);
+assert.deepEqual(frameSequence(0, 0, 2), [0]);
+assert.deepEqual(changeVisibility(changeVisibility([], 2), 2), []);
+const metadata = new TextEncoder().encode(JSON.stringify({ width: 1, height: 1, durations: [100, 200], tags: [], layers: [{}] }));
+const binary = new ArrayBuffer(4 + metadata.length + 8);
+new DataView(binary).setUint32(0, metadata.length, true);
+new Uint8Array(binary, 4).set(metadata);
+new Uint8Array(binary, 4 + metadata.length).set([255,0,0,255,0,0,255,255]);
+assert.deepEqual([...readSheet(binary).frame(1)], [0,0,255,255]);
+assert.throws(() => readSheet(binary.slice(0, -1)));

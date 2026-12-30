@@ -9,6 +9,8 @@ use std::{
 };
 use tauri::{State, ipc::Response};
 
+pub(crate) mod layers;
+
 const CHANGED: &str = "Preview source changed";
 const LIMIT: &str = "Image exceeds inspection limits";
 const MAX_INPUT: u64 = 96 << 20;

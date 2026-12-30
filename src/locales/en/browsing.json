@@ -61,5 +61,18 @@
   "light": "Light",
   "magnify": "Zoom",
   "renderError": "Cannot render this file. Check its format, size and availability.",
-  "projection": "360° view assumes an equirectangular image"
+  "projection": "360° view assumes an equirectangular image",
+  "layers": "Inspect layers",
+  "layer": "Layer {{index}}",
+  "effects": "Normal blending only. Effects, masks and tilemaps may differ. Changes are temporary.",
+  "original": "Restore visibility",
+  "tagRange": "Animation tag",
+  "allFrames": "All frames",
+  "frame": "Frame",
+  "from": "First frame",
+  "to": "Last frame",
+  "play": "Play",
+  "pause": "Pause",
+  "layersError": "Layer preview unavailable. Close this window to return to the saved preview.",
+  "customRange": "Custom range"
 }

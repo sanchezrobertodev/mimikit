@@ -61,5 +61,18 @@
   "light": "浅色",
   "magnify": "缩放",
   "renderError": "无法显示此文件。请检查格式、大小和可用性。",
-  "projection": "360° 视图按等距柱状投影图像显示"
+  "projection": "360° 视图按等距柱状投影图像显示",
+  "layers": "检查图层",
+  "layer": "图层 {{index}}",
+  "effects": "仅支持正常混合。效果、蒙版和瓦片地图可能有差异。更改为临时更改。",
+  "original": "重置可见性",
+  "tagRange": "动画标签",
+  "allFrames": "所有帧",
+  "frame": "帧",
+  "from": "起始帧",
+  "to": "结束帧",
+  "play": "播放",
+  "pause": "暂停",
+  "layersError": "图层预览不可用。关闭此窗口可返回已保存的预览。",
+  "customRange": "自定义范围"
 }

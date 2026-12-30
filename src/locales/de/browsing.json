@@ -61,5 +61,18 @@
   "light": "Hell",
   "magnify": "Zoom",
   "renderError": "Datei kann nicht angezeigt werden. Format, Größe und Verfügbarkeit prüfen.",
-  "projection": "Die 360°-Ansicht setzt ein equirektanguläres Bild voraus"
+  "projection": "Die 360°-Ansicht setzt ein equirektanguläres Bild voraus",
+  "layers": "Ebenen prüfen",
+  "layer": "Ebene {{index}}",
+  "effects": "Nur normaler Mischmodus. Effekte, Masken und Kacheln können abweichen. Änderungen sind vorübergehend.",
+  "original": "Sichtbarkeit zurücksetzen",
+  "tagRange": "Animations-Tag",
+  "allFrames": "Alle Frames",
+  "frame": "Frame",
+  "from": "Erster Frame",
+  "to": "Letzter Frame",
+  "play": "Abspielen",
+  "pause": "Pause",
+  "layersError": "Ebenenvorschau nicht verfügbar. Fenster schließen, um zur gespeicherten Vorschau zurückzukehren.",
+  "customRange": "Eigener Bereich"
 }

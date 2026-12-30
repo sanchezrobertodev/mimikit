@@ -7,6 +7,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ### Added
 
+- Inspect PSD layers and Aseprite frames and tags without changing the original.
 - Preview SVG with zoom, backgrounds and source, and adjust exposure for HDR and EXR images.
 - Read supported text and data files directly inside ZIPs.
 - Compare two selected assets with swap, replacement, linked zoom and file information.

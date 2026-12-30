@@ -61,5 +61,18 @@
   "light": "Clair",
   "magnify": "Zoom",
   "renderError": "Impossible d’afficher ce fichier. Vérifiez son format, sa taille et sa disponibilité.",
-  "projection": "La vue à 360° suppose une image équirectangulaire"
+  "projection": "La vue à 360° suppose une image équirectangulaire",
+  "layers": "Examiner les calques",
+  "layer": "Calque {{index}}",
+  "effects": "Fusion normale uniquement. Les effets, masques et tuiles peuvent différer. Les modifications sont temporaires.",
+  "original": "Rétablir la visibilité",
+  "tagRange": "Balise d’animation",
+  "allFrames": "Toutes les images",
+  "frame": "Image",
+  "from": "Première image",
+  "to": "Dernière image",
+  "play": "Lire",
+  "pause": "Pause",
+  "layersError": "Aperçu des calques indisponible. Fermez cette fenêtre pour revenir à l’aperçu enregistré.",
+  "customRange": "Plage personnalisée"
 }

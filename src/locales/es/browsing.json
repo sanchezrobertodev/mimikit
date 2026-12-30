@@ -61,5 +61,18 @@
   "light": "Claro",
   "magnify": "Zoom",
   "renderError": "No se pudo mostrar el archivo. Comprueba el formato, tamaño y disponibilidad.",
-  "projection": "La vista de 360° presupone una imagen equirectangular"
+  "projection": "La vista de 360° presupone una imagen equirectangular",
+  "layers": "Inspeccionar capas",
+  "layer": "Capa {{index}}",
+  "effects": "Solo fusión normal. Los efectos, máscaras y mapas de mosaicos pueden variar. Los cambios son temporales.",
+  "original": "Restaurar visibilidad",
+  "tagRange": "Etiqueta de animación",
+  "allFrames": "Todos los fotogramas",
+  "frame": "Fotograma",
+  "from": "Primer fotograma",
+  "to": "Último fotograma",
+  "play": "Reproducir",
+  "pause": "Pausa",
+  "layersError": "Vista de capas no disponible. Cierra esta ventana para volver a la vista guardada.",
+  "customRange": "Intervalo personalizado"
 }
