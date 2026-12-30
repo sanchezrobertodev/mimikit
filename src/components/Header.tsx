@@ -321,12 +321,14 @@ export function BrowseBar({ count, folders, scopeAssets }: { count: number; fold
         </IconButton>
         <label className="flex items-center gap-1.5 text-muted">
           {t("header.layout")}
-          <select value={s.layout} onChange={(e) => s.setLayout(readLayout(e.target.value))}
+          <select value={ranked && s.layout === "gallery" ? "grid" : s.layout} onChange={(e) => s.setLayout(readLayout(e.target.value))}
             className="h-[30px] max-w-36 rounded-lg border border-line-strong bg-field px-1.5 text-fg">
-            {LAYOUTS.map((key) => <option key={key} value={key}>{t(`header.${key}`)}</option>)}
+            {LAYOUTS.map((key) => <option key={key} value={key} disabled={ranked && key === "gallery"}>
+              {key === "grid" || key === "list" ? t(`header.${key}`) : t(`browsing.${key}`)}
+            </option>)}
           </select>
         </label>
-        {s.layout === "grid" && (
+        {(s.layout === "grid" || s.layout === "gallery") && (
           <input
             type="range"
             aria-label={t("header.thumbSize")}

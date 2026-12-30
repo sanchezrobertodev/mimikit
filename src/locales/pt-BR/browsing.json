@@ -20,5 +20,11 @@
   "unknown": "Desconhecido",
   "unrated": "Sem avaliação",
   "reviewed": "Revisada",
-  "conflicting": "Criadores diferentes"
+  "conflicting": "Criadores diferentes",
+  "gallery": "Galeria de pastas",
+  "up": "Pasta superior",
+  "folders": "Pastas",
+  "direct": "Arquivos aqui",
+  "offline": "Offline",
+  "noMatch": "Nenhum arquivo correspondente nesta pasta"
 }

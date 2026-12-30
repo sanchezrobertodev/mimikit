@@ -20,5 +20,11 @@
   "unknown": "Inconnu",
   "unrated": "Sans note",
   "reviewed": "Vérifiée",
-  "conflicting": "Créateurs différents"
+  "conflicting": "Créateurs différents",
+  "gallery": "Galerie de dossiers",
+  "up": "Dossier parent",
+  "folders": "Dossiers",
+  "direct": "Fichiers ici",
+  "offline": "Hors connexion",
+  "noMatch": "Aucun fichier correspondant dans ce dossier"
 }

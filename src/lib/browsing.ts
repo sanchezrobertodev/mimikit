@@ -8,7 +8,7 @@ import { colorName, NAMED_COLORS, type LabSwatch } from "./colors.ts";
 
 export const GROUPS = ["none", "folder", "kind", "pack", "dimensions", "size", "format", "modified", "added", "creator", "license", "rating", "color"] as const;
 export type GroupBy = typeof GROUPS[number];
-export const LAYOUTS = ["grid", "list"] as const;
+export const LAYOUTS = ["grid", "list", "gallery"] as const;
 export type Layout = typeof LAYOUTS[number];
 
 export function readLayout(input: unknown): Layout {

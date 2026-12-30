@@ -20,5 +20,11 @@
   "unknown": "Unbekannt",
   "unrated": "Unbewertet",
   "reviewed": "Geprüft",
-  "conflicting": "Verschiedene Urheber"
+  "conflicting": "Verschiedene Urheber",
+  "gallery": "Ordnergalerie",
+  "up": "Übergeordneter Ordner",
+  "folders": "Ordner",
+  "direct": "Dateien hier",
+  "offline": "Offline",
+  "noMatch": "Keine passenden Dateien in diesem Ordner"
 }

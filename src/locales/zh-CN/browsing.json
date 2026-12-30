@@ -20,5 +20,11 @@
   "unknown": "未知",
   "unrated": "未评分",
   "reviewed": "已审核",
-  "conflicting": "创作者信息冲突"
+  "conflicting": "创作者信息冲突",
+  "gallery": "文件夹画廊",
+  "up": "上级文件夹",
+  "folders": "文件夹",
+  "direct": "当前文件夹的文件",
+  "offline": "离线",
+  "noMatch": "此文件夹中没有匹配的文件"
 }

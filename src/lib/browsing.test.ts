@@ -3,6 +3,7 @@ import type { Asset } from "../types";
 import type { Pack } from "../api";
 import { licenseIndex } from "./credits.ts";
 import { GROUPS } from "./browsing.ts";
+import { galleryPage } from "./gallery.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -60,3 +61,21 @@ assert.ok(keys("license").includes("license:reviewed"));
 assert.deepEqual(keys("color"), ["color:blue", "color:unknown"]);
 assert.equal(keys("added").at(-1), "added:unknown");
 assert.equal(keys("added").length, 2);
+
+const galleryItems = [
+  ...sample.map((a) => ({ ...a, relPath: "art/more/things/" + a.id + ".png" })),
+  { ...sample[0], id: 6, relPath: "art/loose.png" },
+  { ...sample[0], id: 7, relPath: "art/more/pack.zip", ext: "zip", kind: "other" as const },
+  { ...sample[0], id: 8, relPath: "artist/not-in-art.png" },
+  { ...sample[0], rootId: 2, id: 9, relPath: "art/more/other.png" },
+];
+const gallery = galleryPage(galleryItems, [{ id: 1, path: "/assets", missing: true }], { rootId: 1, path: "art" }, [{ ...packs[0], coverId: 5 }]);
+assert.deepEqual(gallery.loose.map((a) => a.id), [6]);
+assert.equal(gallery.cards.length, 1);
+assert.equal(gallery.cards[0].name, "more");
+assert.equal(gallery.cards[0].previews.length, 4);
+assert.equal(gallery.cards[0].previews[0].id, 5);
+assert.equal(gallery.cards[0].zip, true);
+assert.equal(gallery.cards[0].offline, true);
+assert.equal(gallery.cards[0].count, 6);
+assert.equal(gallery.cards[0].bytes, 2540);
