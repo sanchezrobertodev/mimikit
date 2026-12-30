@@ -12,6 +12,7 @@ import type { Asset } from "../types";
 import { Button, focusAssets, IconButton, KindPill, Label } from "./ui";
 import { PreviewFailure, Viewer } from "./Viewers";
 import { CreditsButton, LicenseButton } from "./Credits";
+import { copyPaths } from "./CopyPath";
 import { hasDefault, openAsset, PreviewActions } from "./PreviewActions";
 
 export async function revealAsset(a: Asset) {
@@ -73,13 +74,6 @@ export class PreviewBoundary extends Component<{ asset: Asset; children: ReactNo
       </div>
     );
   }
-}
-
-export function copyPath(a: Asset) {
-  navigator.clipboard.writeText(a.path).then(
-    () => useStore.getState().showToast(t("peek.pathCopied")),
-    () => useStore.getState().setError(t("peek.copyFailed")),
-  );
 }
 
 /** "lib/sprites/" the way the design shows a file's location. */
@@ -462,7 +456,7 @@ export function Peek({ list, asset: a, selectedAssets }: { list: Asset[]; asset:
           <Button className="flex-1" onClick={() => void revealAsset(a)}>
             {t("peek.showInFolder")}
           </Button>
-          <Button onClick={() => copyPath(a)}>{t("peek.copyPath")}</Button>
+          <Button onClick={() => void copyPaths([a.path])}>{t("peek.copyPath")}</Button>
         </div>
       )}
     </aside>

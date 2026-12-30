@@ -9,6 +9,7 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 - See HTML pages on the contact sheet and in the viewer. Switch between desktop and phone widths or search the source. Scripts stay off until you confirm a trusted file.
 - HTML previews can show linked PNG, JPEG and WebP images from the same indexed folder tree. On Windows, try **Browser preview** for trusted, self-contained maps and interactive pages.
+- Right-click a file or sidebar folder to copy its full path. Select several files to copy one path per line.
 
 ### Fixed
 

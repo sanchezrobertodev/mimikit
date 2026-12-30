@@ -7,6 +7,8 @@
   "open": "開く",
   "showInFolder": "フォルダーに表示",
   "pathCopied": "パスをコピーしました",
+  "pathsCopied": "複数のパスをコピーしました",
+  "copyPaths": "複数のパスをコピー",
   "copyFailed": "クリップボードにコピーできませんでした。",
   "identicalTo": "{{names}}と同一",
   "review": "確認 →",

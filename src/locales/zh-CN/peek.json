@@ -7,6 +7,8 @@
   "open": "打开",
   "showInFolder": "在文件夹中显示",
   "pathCopied": "已复制路径",
+  "pathsCopied": "已复制多条路径",
+  "copyPaths": "复制多条路径",
   "copyFailed": "无法复制到剪贴板。",
   "identicalTo": "与 {{names}} 完全相同",
   "review": "检查 →",

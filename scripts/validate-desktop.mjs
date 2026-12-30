@@ -298,8 +298,51 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
 
+  // Intercept writes in this disposable webview. Never read or change the system clipboard.
+  let copiedPath;
+  Object.defineProperty(navigator, "clipboard", { configurable: true,
+    value: { writeText: async (text) => { copiedPath = text; } } });
+  const copyFrom = async (target, expected, keyboard = false) => {
+    ensure(target, "missing Copy path target");
+    copiedPath = null;
+    if (keyboard) {
+      target.focus();
+      key("F10", true);
+    } else target.dispatchEvent(new MouseEvent("contextmenu", { bubbles: true, cancelable: true }));
+    await wait();
+    const label = expected.length > 1 ? "Copy paths" : "Copy path";
+    const item = [...document.querySelectorAll('[role="menu"] [role="menuitem"]')]
+      .find((b) => b.textContent.trim() === label);
+    ensure(item, "missing " + label + " for " + target.id);
+    item.click();
+    await wait();
+    ensure(copiedPath === expected.join("\n"), "wrong path copied for " + target.id + ": " + copiedPath);
+    ensure(!document.querySelector('[role="menu"]'), "Copy path left the menu open");
+  };
+  const sep = source.startsWith("/") ? "/" : "\\";
+  const tile = source + sep + "Tile.obj";
+  const layer = '[data-assets] [role="option"][aria-label^="Layers.aseprite"]';
+  try {
+    const top = document.getElementById("folder-" + root.id + ":");
+    await copyFrom(top, [source]);
+    top.dispatchEvent(new KeyboardEvent("keydown", { key: "ArrowRight", bubbles: true, cancelable: true }));
+    await wait();
+    const oak = document.getElementById("folder-" + root.id + ":Oak");
+    await copyFrom(oak, [source + sep + "Oak"], true);
+    ensure(document.activeElement === oak, "folder menu lost focus");
+    await copyFrom(document.querySelector(selector), [tile]);
+    const toggleLayer = () => document.querySelector(layer).dispatchEvent(new MouseEvent("click", { bubbles: true, ctrlKey: true }));
+    toggleLayer();
+    await wait();
+    await copyFrom(document.querySelector(selector), [source + sep + "Layers.aseprite", tile]);
+    toggleLayer();
+    await wait();
+  } finally {
+    delete navigator.clipboard;
+  }
+
   // Only the inspector should handle Tab while it overlays the full view.
-  const layerCard = document.querySelector('[data-assets] [role="option"][aria-label^="Layers.aseprite"]');
+  const layerCard = document.querySelector(layer);
   layerCard.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
   const inspect = () => [...document.querySelectorAll('[role="dialog"] button')]
     .find((b) => b.textContent.trim() === "Inspect layers");
@@ -641,6 +684,7 @@ try {
   assert.equal(statSync(join(source, "README.md"), { throwIfNoEntry: false }), undefined);
   console.log("ZIP search, preview, selective extraction, collision and pending review passed");
   console.log("Unchanged rescan completed without a duplicate request");
+  console.log("Copy path passed for root, nested folder, file and multi-selection with an intercepted clipboard");
   console.log("Second folder stopped after", previous.stopMs, "ms and rescanned", second.count, "files with progress");
   assert.equal(statSync(partial).size, statSync(large).size);
   unlinkSync(partial);
