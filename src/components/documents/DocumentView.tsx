@@ -11,6 +11,7 @@ import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
 import { isHtml, markdown } from "./paths";
 import { HtmlView, type RunState } from "./HtmlView";
+import { supportsRunInput } from "./run/renderer";
 import "./documents.css";
 
 export type DocumentLinks = {
@@ -79,6 +80,10 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
   const html = isHtml(ext);
   const runnable = html && full && asset && !truncated && text.length > 0 && !/[\uFFFD\u0000]/.test(text);
   const active = state === "starting" || state === "running";
+  const [interactive, setInteractive] = useState<boolean>();
+  useEffect(() => {
+    if (runnable) void supportsRunInput().then(setInteractive);
+  }, [runnable]);
   const start = () => { restart(n => n + 1); status("starting"); };
   // Browser preview receives just the HTML. Keep picture boards on the indexed-image path.
   const canBrowse = runnable && /^Win/.test(navigator.platform) && /<script\b/i.test(text);
@@ -150,9 +155,9 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
             </> : <>
               <span className="ml-auto text-[11px] text-muted" title={!full ? t("viewers.doc.runHint") : undefined}>{t("viewers.doc.scriptsOff")}</span>
               {runnable && !source && state !== "confirm" && state !== "confirmBrowser" && <>
-                <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={() => status("confirm")}>
+                {interactive && <button type="button" className={toggleChip(false) + " flex items-center gap-1"} onClick={() => status("confirm")}>
                   <Play aria-hidden className="size-3 text-accent" />{t("viewers.doc.run")}
-                </button>
+                </button>}
                 {canBrowse && <button type="button" className={toggleChip(!!advanced || state === "runFailed") + " flex items-center gap-1"} onClick={() => status("confirmBrowser")}>
                   <PanelsTopLeft aria-hidden className="size-3" />{t("viewers.doc.browser")}
                 </button>}
@@ -160,6 +165,9 @@ export function DocumentView({ text, truncated, links, size, ext, full, asset }:
             </>}
           </> : !source && find}
         </div>
+      )}
+      {runnable && !source && interactive === false && /<script\b/i.test(text) && (
+        <p role="status" className="border-b border-line px-3 py-2 text-muted">{t("viewers.doc.runUnavailable")}</p>
       )}
       {runnable && !source && (state === "confirm" || state === "confirmBrowser") && (
         <div className="flex flex-wrap items-center gap-2 border-b border-line bg-panel px-3 py-2">

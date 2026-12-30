@@ -73,6 +73,7 @@
     "runFailed": "Execução interrompida. A página requer recursos incompatíveis ou excedeu os limites da prévia. Se confiar no arquivo, tente “Abrir com”.",
     "runChanged": "O arquivo mudou ou está indisponível. Abra-o novamente antes de executar.",
     "runBlocked": "Esta página usa scripts externos ou módulos. Se confiar no arquivo, tente “Abrir com”.",
+    "runUnavailable": "O visualizador web do sistema bloqueia os controles interativos. Se confiar no arquivo, escolha um navegador em “Abrir com”.",
     "runHint": "Abra em tela cheia para executar scripts.",
     "preview": "Prévia",
     "source": "Fonte",

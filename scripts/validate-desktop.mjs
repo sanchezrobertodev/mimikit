@@ -70,7 +70,13 @@ const artifact = [
   ...Array(160).fill("<p>Along the ridge.</p>"),
 ].join("\n");
 writeFileSync(join(source, "Trail.HTML"), artifact);
-writeFileSync(join(source, "Vista.htm"), '<h1>Vista</h1><img src="Oak/wood.png"><script>window.cardRan=true</script>');
+const dashboard = [
+  '<!doctype html><style>body{background:#182537;color:#fff;font:18px system-ui}</style>',
+  '<h1>Trail dashboard</h1><img src="Oak/wood.png"><button id="next">Next</button><p id="total">12</p>',
+  '<script>window.cardRan=true;document.getElementById("next").addEventListener("click",()=>{',
+  'document.getElementById("total").textContent="13";})</script>',
+].join("\n");
+writeFileSync(join(source, "Dashboard.htm"), dashboard);
 const partial = join(dir, "large.txt");
 writeFileSync(large, "");
 truncateSync(large, 192 * 1024 ** 2);
@@ -176,7 +182,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     const root = (await invoke("list_roots"))[0];
     ensure(root.missing, "source still available");
     if (previous.card) {
-      ensure(await cachedCard("Vista.htm") === previous.card, "HTML card lost after offline restart");
+      ensure(await cachedCard("Dashboard.htm") === previous.card, "HTML card lost after offline restart");
     }
     ensure((await invoke("list_notes"))[id] === "before backup", "note did not restore");
     ensure((await invoke("list_packs"))[0].assetIds.includes(id), "lost pack membership");
@@ -510,13 +516,13 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   };
   for (let i = 0; i < 100 && !hasThumbnail(); i++) await wait();
   ensure(hasThumbnail(), "missing HTML thumbnail");
-  const vista = document.querySelector('[data-assets] [role="option"][aria-label^="Vista.htm"]');
-  vista.scrollIntoView({ block: "center" });
-  const vistaImage = () => vista.querySelector('[data-kind="other"] img');
-  for (let i = 0; i < 100 && !vistaImage()?.naturalWidth; i++) await wait();
-  ensure(vistaImage()?.naturalWidth && !window.cardRan, "missing or active HTML card");
-  const cardPng = await cachedCard("Vista.htm");
-  if (vistaImage().src.startsWith("data:image/png") || navigator.userAgent.includes("Windows")) {
+  const dashboardCard = document.querySelector('[data-assets] [role="option"][aria-label^="Dashboard.htm"]');
+  dashboardCard.scrollIntoView({ block: "center" });
+  const dashboardImage = () => dashboardCard.querySelector('[data-kind="other"] img');
+  for (let i = 0; i < 100 && !dashboardImage()?.naturalWidth; i++) await wait();
+  ensure(dashboardImage()?.naturalWidth && !window.cardRan, "missing or active HTML card");
+  const cardPng = await cachedCard("Dashboard.htm");
+  if (dashboardImage().src.startsWith("data:image/png") || navigator.userAgent.includes("Windows")) {
     ensure(cardPng?.startsWith("data:image/png;base64,"), "missing persistent HTML thumbnail");
     const png = new Image();
     png.src = cardPng;
@@ -582,24 +588,44 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       ensure(image && !image.hasAttribute("src") && !image.naturalWidth, "unexpected image in Run " + id);
     }
   };
-  await runOnce();
-  await checkRunImages();
-  const policy = output().querySelector('meta[http-equiv="Content-Security-Policy"]');
-  ensure(policy?.content.includes("default-src 'none'") && !output().querySelector("script, a[href]"),
-    "active content reached the HTML output frame");
-  ensure(node("boundary").textContent === "Offline" && !window.artifactRan, "HTML guest exposed host APIs");
-  ensure(node("map").getContext("2d").getImageData(8, 8, 1, 1).data[3] === 255, "missing canvas drawing");
-  await until(() => node("map").querySelector("img")?.naturalWidth === 16, "missing scriptless canvas fallback");
-  node("visit").click();
-  await until(() => node("visits")?.textContent === "1" && node("marker")?.getAttribute("fill") === "#2a9d8f",
-    "HTML button did not update the count and SVG");
-  node("toggle").click();
-  await until(() => node("route")?.textContent === "Ridge", "HTML route did not switch");
-  mode("Restart").click();
-  await until(ready, "Restart retained HTML state");
-  await checkRunImages();
-  mode("Stop").click();
-  await until(() => mode("Run") && viewer().querySelector('iframe[sandbox=""]') && !output(), "Stop did not restore Preview");
+  // Independently verify the webview restriction before accepting the fallback.
+  // A missing Run control on a capable engine is always a failure.
+  const probe = document.createElement("iframe");
+  probe.setAttribute("sandbox", "allow-same-origin");
+  probe.hidden = true;
+  probe.srcdoc = '<button>Test</button>';
+  document.body.append(probe);
+  await until(() => probe.contentDocument?.querySelector("button"), "input probe did not load");
+  const target = probe.contentDocument.querySelector("button");
+  let runSupported = false;
+  target.addEventListener("click", () => { runSupported = true; });
+  target.click();
+  probe.remove();
+  if (!runSupported) {
+    ensure(!/^Win/.test(navigator.platform), "Windows blocked interactive input");
+    await until(() => viewer().textContent.includes("webview blocks interactive controls"), "missing compatibility notice");
+    ensure(!mode("Run") && !output(), "offered an inert interactive session");
+  } else {
+    await until(() => mode("Run"), "no Run on a capable webview");
+    await runOnce();
+    await checkRunImages();
+    const policy = output().querySelector('meta[http-equiv="Content-Security-Policy"]');
+    ensure(policy?.content.includes("default-src 'none'") && !output().querySelector("script, a[href]"),
+      "active content reached the HTML output frame");
+    ensure(node("boundary").textContent === "Offline" && !window.artifactRan, "HTML guest exposed host APIs");
+    ensure(node("map").getContext("2d").getImageData(8, 8, 1, 1).data[3] === 255, "missing canvas drawing");
+    await until(() => node("map").querySelector("img")?.naturalWidth === 16, "missing scriptless canvas fallback");
+    node("visit").click();
+    await until(() => node("visits")?.textContent === "1" && node("marker")?.getAttribute("fill") === "#2a9d8f",
+      "HTML button did not update the count and SVG");
+    node("toggle").click();
+    await until(() => node("route")?.textContent === "Ridge", "HTML route did not switch");
+    mode("Restart").click();
+    await until(ready, "Restart retained HTML state");
+    await checkRunImages();
+    mode("Stop").click();
+    await until(() => mode("Run") && viewer().querySelector('iframe[sandbox=""]') && !output(), "Stop did not restore Preview");
+  }
   if (/^Win/.test(navigator.platform)) {
     mode("Browser preview").click();
     await until(() => mode("Open once"), "missing browser confirmation");
@@ -610,7 +636,7 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     mode("Stop").click();
     await until(() => mode("Browser preview") && !mode("Stop"), "browser did not close");
   }
-  await runOnce();
+  if (runSupported) await runOnce();
   mode("Source").click();
   for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
   ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
@@ -710,7 +736,67 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(rows.filter(row => row[1] === added.id).length === second.count &&
     rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
   return { ids, backup, workspace, batch: result.batch, backups: await invoke("backups_folder"),
-    modelCheck, card: cardPng, stopMs: Math.round(stopped - requested) };
+    modelCheck, runSupported, card: cardPng, stopMs: Math.round(stopped - requested) };
+}
+
+// Reopen the disposable catalog in each language. Limit the content to
+// the smallest supported window even when the runner has a larger screen.
+async function checkDashboard({ language, labels, runSupported }) {
+  const ensure = (ok, what) => { if (!ok) throw Error(language + " / " + what); };
+  const wait = () => new Promise(resolve => setTimeout(resolve, 50));
+  const until = async (read, what) => {
+    for (let i = 0; i < 200; i++) {
+      const result = read();
+      if (result) return result;
+      await wait();
+    }
+    throw Error(language + " / " + what);
+  };
+  ensure(document.documentElement.lang === language, "language");
+  Object.assign(document.getElementById("root").style, { width: "960px", height: "600px" });
+  const card = await until(() => document.querySelector('[data-assets] [role="option"][aria-label^="Dashboard.htm"]'), "dashboard");
+  const grid = card.closest("[data-assets]");
+  const key = key => grid.dispatchEvent(new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }));
+  grid.focus();
+  card.click();
+  await until(() => card.getAttribute("aria-selected") === "true", "selection");
+  key("Escape");
+  await wait();
+  ensure(!document.querySelector("aside .document-view"), "closed inspector returned");
+  key("Enter");
+  const viewer = await until(() => document.querySelector('[role="dialog"] .document-view'), "Enter");
+  const button = label => [...viewer.querySelectorAll("button")].find(b => b.textContent.trim() === labels[label]);
+  const frame = await until(() => viewer.querySelector('iframe[sandbox=""]'), "preview");
+  ensure(frame.srcdoc.includes("Trail dashboard") && !frame.srcdoc.includes("cardRan"), "static content");
+  ensure(button("preview")?.getAttribute("aria-pressed") === "true" && button("source"), "mode names");
+  const phone = [...viewer.querySelectorAll("button")].find(b => b.getAttribute("aria-label") === labels.phone);
+  ensure(phone, "phone label");
+  phone.click();
+  await until(() => frame.style.width === "390px", "phone width");
+  if (runSupported) {
+    await until(() => button("run"), "Run");
+    button("run").click();
+    const cancel = await until(() => button("cancelRun"), "confirmation");
+    ensure(document.activeElement === cancel && button("runOnce"), "safe initial focus");
+  } else {
+    await until(() => viewer.textContent.includes(labels.runUnavailable), "compatibility notice");
+    ensure(!button("run"), "inert Run control");
+  }
+  for (const b of viewer.querySelectorAll("button")) {
+    const rect = b.getBoundingClientRect();
+    ensure(rect.width && rect.left >= 0 && rect.right <= 961 && rect.bottom <= 501 &&
+      b.scrollWidth <= b.clientWidth + 1, "clipped control " + b.textContent);
+  }
+  if (runSupported) {
+    button("cancelRun").click();
+    await until(() => button("run"), "cancel");
+  }
+  ensure(!viewer.querySelector('iframe[sandbox="allow-same-origin"]') && !window.cardRan, "unexpected script");
+  button("source").click();
+  await until(() => viewer.querySelector("code") && viewer.textContent.includes("cardRan"), "literal source");
+  key("Escape");
+  await until(() => !document.querySelector('[role="dialog"]'), "Escape");
+  return { language };
 }
 
 const html = readFileSync("dist/index.html", "utf8");
@@ -718,7 +804,7 @@ const [models] = await build({ configFile: false, logLevel: "error", build: {
   write: false, lib: { entry: "src/lib/models.ts", formats: ["es"] },
 } });
 let report;
-let previous;
+let previous, localeCheck;
 const server = await preview({
   configFile: false,
   preview: { host: "127.0.0.1", port: 0 },
@@ -752,12 +838,12 @@ const server = await preview({
           return;
         }
         if (req.url !== "/" && req.url !== "/index.html") return next();
-        const config = JSON.stringify({ identifier, source, second, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
+        const config = JSON.stringify(localeCheck ?? { identifier, source, second, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
         const script = `<script>
           localStorage.setItem("mimikit.perf", "1");
-          localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
+          localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:${JSON.stringify(localeCheck?.language ?? "en")}, theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
           const send = (value) => fetch("${testPath}", {method:"POST", body:JSON.stringify(value)});
-          addEventListener("load", () => (${check})(${config}).then(send, e => send({error:String(e)})));
+          addEventListener("load", () => (${localeCheck ? checkDashboard : check})(${config}).then(send, e => send({error:String(e)})));
         </script>`;
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -800,8 +886,10 @@ try {
   console.log(previous.card ? "HTML card persisted, checking offline restart" : "Session-only HTML fallback");
   assert.deepEqual(readFileSync(join(source, "Swatch.glb")), glb);
   console.log("Full-screen Markdown and HTML scrolling and filmstrip bounds passed");
-  console.log("Local HTML images resolved against the base in Preview and Run. Missing, remote and guest paths stayed blocked.");
-  console.log("HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed");
+  console.log("Local HTML pictures in Preview passed. Missing and remote paths stayed blocked.");
+  console.log(previous.runSupported
+    ? "HTML confirmation, isolation, timer, clicks, SVG, canvas, restart and stop passed"
+    : "Webview blocked sandbox input. Verified compatibility notice, Preview and Source.");
   if (process.platform === "win32") console.log("Browser preview confirmation, separate WebView2 startup and Stop passed");
   assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
   console.log("HTML thumbnail, sandboxed preview, source search and unchanged original passed");
@@ -818,6 +906,14 @@ try {
   unlinkSync(large);
   console.log("Selected Tile.obj and exported both projects", process.platform, process.arch);
   console.log("Credits, focus, high contrast, reduced-motion styles, cancellation and 192 MiB retry passed");
+  for (const language of ["en", "de", "es", "fr", "ja", "pt-BR", "zh-CN"]) {
+    const labels = JSON.parse(readFileSync("src/locales/" + language + "/viewers.json", "utf8")).doc;
+    localeCheck = { language, labels, runSupported: previous.runSupported };
+    assert.equal((await launch()).language, language);
+    console.log("HTML dashboard, keyboard, phone width, Run availability and Source at 960 x 600 passed", language);
+  }
+  localeCheck = undefined;
+  assert.equal(readFileSync(join(source, "Dashboard.htm"), "utf8"), dashboard);
   const data = dirname(previous.backups);
   assert.equal(basename(data), identifier);
   assert.equal(dirname(previous.backup), dir);

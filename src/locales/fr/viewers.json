@@ -73,6 +73,7 @@
     "runFailed": "Exécution arrêtée. Cette page nécessite des fonctions non prises en charge ou a dépassé les limites de l’aperçu. Si le fichier est fiable, essayez « Ouvrir avec ».",
     "runChanged": "Le fichier a changé ou n’est pas disponible. Rouvrez-le avant de l’exécuter.",
     "runBlocked": "Cette page utilise des scripts externes ou des modules. Si le fichier est fiable, essayez « Ouvrir avec ».",
+    "runUnavailable": "Le moteur web du système bloque les commandes interactives. Si le fichier est fiable, choisissez un navigateur dans « Ouvrir avec ».",
     "runHint": "Passez en plein écran pour exécuter les scripts.",
     "preview": "Aperçu",
     "source": "Source",
