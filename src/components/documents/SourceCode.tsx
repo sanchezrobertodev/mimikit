@@ -26,7 +26,7 @@ function highlight({ raw, spans }: CodeLine): ReactNode {
   return [...parts, raw.slice(from)];
 }
 
-function Code({ lines, search, full }: { lines: CodeLine[]; search: string; full: boolean }) {
+function Code({ lines, search, full, find }: { lines: CodeLine[]; search: string; full: boolean; find?: ReactNode }) {
   const [wrap, setWrap] = useState(!full);
   const [closed, setClosed] = useState<Set<number>>(() => new Set());
   const rows = useMemo(() => visibleLines(lines, closed, search), [lines, closed, search]);
@@ -37,7 +37,8 @@ function Code({ lines, search, full }: { lines: CodeLine[]; search: string; full
   useEffect(() => { scroll.current?.scrollTo({ top: 0 }); }, [search]);
   return (
     <div className="flex h-full min-h-0 flex-col">
-      <div className="flex items-center justify-between border-b border-line px-2 py-1">
+      <div className="flex flex-wrap items-center justify-between gap-2 border-b border-line px-2 py-1">
+        {find}
         <span className="font-mono text-muted">{rows.length} / {lines.length}</span>
         <button type="button" className={toggleChip(wrap)} aria-pressed={wrap} onClick={() => setWrap(!wrap)}>{t("viewers.code.wrap")}</button>
       </div>
@@ -71,9 +72,9 @@ function Code({ lines, search, full }: { lines: CodeLine[]; search: string; full
   );
 }
 
-export default function SourceCode({ text, ext, query, full }: ReaderProps) {
+export default function SourceCode({ text, ext, query, full, find }: ReaderProps & { find?: ReactNode }) {
   const lines = useParser<CodeLine[]>(worker, text, ext);
   const search = useDeferredValue(query.toLowerCase().trim());
   if (lines === undefined) return <Note busy>{t("viewers.text.reading")}</Note>;
-  return lines ? <Code lines={lines} search={search} full={full} /> : <ReaderError text={text} />;
+  return lines ? <Code lines={lines} search={search} full={full} find={find} /> : <ReaderError text={text} />;
 }

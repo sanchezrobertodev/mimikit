@@ -51,6 +51,8 @@
     "resize": "Resize {{name}}"
   },
   "doc": {
+    "htmlSource": "HTML source",
+    "scriptsOff": "Scripts off",
     "preview": "Preview",
     "source": "Source",
     "find": "Find",

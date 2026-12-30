@@ -167,7 +167,7 @@ mod tests {
 
     #[test]
     fn default_application_cannot_execute_code() {
-        for ext in ["js", "py", "cs", "lua", "exe", "sh", "unknown"] {
+        for ext in ["js", "py", "cs", "lua", "html", "htm", "exe", "sh", "unknown"] {
             assert!(!can_open_default(ext));
         }
         assert!(can_open_default("md"));

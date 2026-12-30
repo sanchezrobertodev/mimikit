@@ -24,6 +24,8 @@ for (const [i, name] of textures.entries()) {
   copyFileSync("src-tauri/icons/" + (i ? "64x64" : "32x32") + ".png", join(source, name, "wood.png"));
 }
 const large = join(source, "large.txt");
+const artifact = '<h1 id="sample">Forest trail</h1>\n<script>window.artifactRan = true</script>';
+writeFileSync(join(source, "Trail.HTML"), artifact);
 const partial = join(dir, "large.txt");
 writeFileSync(large, "");
 truncateSync(large, 192 * 1024 ** 2);
@@ -247,7 +249,7 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
     }),
   });
   await invoke("rescan", { id: root.id });
-  ensure((await completed).count === 7, "fixture rescan incomplete");
+  ensure((await completed).count === 8, "fixture rescan incomplete");
   await new Promise((resolve) => setTimeout(resolve, 500)); // Allow the 150ms refresh debounce.
   ensure(requests() === before, "unchanged rescan repeated a duplicate check");
   ensure(counts().length === initialCounts, "unchanged rescan repeated a missing count");
@@ -276,6 +278,22 @@ async function check({ identifier, source, projects, moved, dir, credits, previo
   key("Escape");
   while (inspector.isConnected) await wait();
   ensure(document.activeElement === trigger, "Layers lost fullscreen focus");
+  key("Escape");
+  while (document.querySelector('[role="dialog"]')) await wait();
+
+  // Exercise the real scan, bounded read and worker. Markup must remain searchable literal text.
+  const trail = document.querySelector('[data-assets] [role="option"][aria-label^="Trail.HTML"]');
+  trail.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
+  const viewer = () => document.querySelector('[role="dialog"] .document-view');
+  for (let i = 0; i < 100 && !viewer()?.querySelector("code"); i++) await wait();
+  ensure(viewer()?.textContent.includes('<h1 id="sample">Forest trail</h1>'), "missing HTML source");
+  ensure(!window.artifactRan && !viewer().querySelector("h1, script, iframe"), "active HTML preview");
+  const find = viewer().querySelector('input[type="search"]');
+  Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value").set.call(find, "artifactran");
+  find.dispatchEvent(new Event("input", { bubbles: true }));
+  for (let i = 0; i < 50 && viewer().textContent.includes("Forest trail"); i++) await wait();
+  ensure(!viewer().textContent.includes("Forest trail") && viewer().textContent.includes("window.artifactRan"),
+    "HTML search did not filter lines");
   key("Escape");
   while (document.querySelector('[role="dialog"]')) await wait();
 
@@ -410,6 +428,8 @@ try {
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
   previous = await launch();
+  assert.equal(readFileSync(join(source, "Trail.HTML"), "utf8"), artifact);
+  console.log("Inert HTML source, search and unchanged original passed");
   assert.deepEqual(readFileSync(archive), originalZip);
   assert.deepEqual(readFileSync(join(source, "Tile.mtl")), material);
   assert.deepEqual(readFileSync(join(source, "Sprites", "leaf.png")), leaf);

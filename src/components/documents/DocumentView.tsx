@@ -1,4 +1,5 @@
 import { convertFileSrc } from "@tauri-apps/api/core";
+import { FileCode2 } from "lucide-react";
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
 import { api, errorText } from "../../api";
 import { bytes } from "../../lib/fmt";
@@ -8,7 +9,7 @@ import { previewImport } from "../../lib/previewRecovery";
 import { useStore } from "../../store";
 import type { Asset, TextPreview } from "../../types";
 import { Note, toggleChip, usePreviewFailure } from "../Viewers";
-import { markdown } from "./paths";
+import { isHtml, markdown } from "./paths";
 import "./documents.css";
 
 export type DocumentLinks = {
@@ -70,27 +71,36 @@ export function DocumentView({ text, truncated, links, size, ext, full }: TextPr
 }) {
   const [source, setSource] = useState(false);
   const [query, setQuery] = useState("");
+  const html = isHtml(ext);
   const Reader = markdown(ext) ? Markdown
     : ["csv", "tsv", "json", "yml", "yaml"].includes(ext) ? Structured
-    : code.has(ext) ? SourceCode : null;
+    : html || code.has(ext) ? SourceCode : null;
   const rich = Reader && !source && !truncated;
+  const find = <input type="search" className="min-w-16 flex-1 rounded-md border border-line bg-bg px-2 py-1 text-xs"
+    placeholder={t("viewers.doc.find")} aria-label={t("viewers.doc.find")} maxLength={128} value={query} onChange={(e) => setQuery(e.target.value)} />;
   return (
     <section className="document-view" aria-label={links.path} onKeyDown={(e) => {
       if (e.key !== "Escape" && !(e.altKey && e.key.startsWith("Arrow"))) e.stopPropagation();
     }}>
-      {Reader && !truncated && (
+      {html ? (
+        <div className="flex flex-wrap items-center gap-x-2 gap-y-1 border-b border-line px-3 py-2">
+          <span className="flex items-center gap-1.5 font-medium text-fg">
+            <FileCode2 aria-hidden className="size-4 text-accent" />{t("viewers.doc.htmlSource")}
+          </span>
+          <span className="ml-auto text-[11px] text-muted">{t("viewers.doc.scriptsOff")}</span>
+        </div>
+      ) : Reader && !truncated && (
         <div className="flex flex-wrap items-center gap-1 border-b border-line px-2 py-1.5">
           <button type="button" className={toggleChip(!source)} aria-pressed={!source} onClick={() => setSource(false)}>{t("viewers.doc.preview")}</button>
           <button type="button" className={toggleChip(source)} aria-pressed={source} onClick={() => setSource(true)}>{t("viewers.doc.source")}</button>
-          {!source && <input type="search" className="min-w-16 flex-1 rounded-md border border-line bg-bg px-2 py-1 text-xs"
-            placeholder={t("viewers.doc.find")} aria-label={t("viewers.doc.find")} maxLength={128} value={query} onChange={(e) => setQuery(e.target.value)} />}
+          {!source && find}
         </div>
       )}
       {truncated && <p role="status" className="border-b border-line p-2 text-muted">{t("viewers.text.truncated", { size: bytes(size) })}</p>}
       <div key={String(source)} className="min-h-0 flex-1 overflow-auto select-text" tabIndex={0}>
         {rich ? (
           <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
-            <Reader text={text} ext={ext} links={links} query={query} full={full} />
+            <Reader text={text} ext={ext} links={links} query={query} full={full} find={html ? find : undefined} />
           </Suspense>
         ) : <RawText text={text} />}
       </div>
