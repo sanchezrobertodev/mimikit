@@ -277,6 +277,7 @@ export const api = {
   saveThumbnail: (a: Asset, { generation, seq }: PreviewLookup, png: Uint8Array, paths: string[] = []) =>
     invoke<string>("save_thumbnail", { source: source(a), generation, seq, paths, png: Array.from(png) }),
   preview: (id: number) => invoke<string>("preview", { id }),
+  environmentPixels: (a: Asset) => invoke<ArrayBuffer>("environment_pixels", { source: source(a) }),
   /** A WAV copy of a sound the webview can't play (AIFF), converted by the backend on first request. */
   playableAudio: (id: number) => invoke<string>("playable_audio", { id }),
   /** An Aseprite file's frame durations in ms, and a PNG of its frames side by side (null for a single frame). */

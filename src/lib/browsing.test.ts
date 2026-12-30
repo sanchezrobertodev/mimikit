@@ -7,6 +7,7 @@ import { galleryPage } from "./gallery.ts";
 import { moveField, readColumns, splitColumns } from "./detailColumns.ts";
 import { mosaic, mosaicStep, mosaicWindow } from "./mosaic.ts";
 import { constrain, fitBoth, replacements, replaceSide, type Pair } from "./compare.ts";
+import { readEnvironment, renderEnvironment } from "./environment.ts";
 import { collapseGroups, displayOrder, groupAssets, packIndex, readCollapsed, readGroupBy, readLayout } from "./browsing.ts";
 
 const assets = [1, 2, 3, 4, 5].map((id) => ({
@@ -124,3 +125,16 @@ assert.equal(replacements(art, pair, "").length, 40);
 assert.equal(replacements([{ ...assets[3], path: "C:/Library/Snow/ice.png" }], pair, "snow").length, 1);
 assert.deepEqual(constrain({ zoom: 0.1, x: 20, y: 99 }), fitBoth);
 assert.deepEqual(constrain({ zoom: 3, x: 20, y: -5 }), { zoom: 3, x: 1, y: -1 });
+
+const rgb = new ArrayBuffer(32);
+new Uint32Array(rgb).set([2, 1]);
+new Float32Array(rgb, 8).set([8, 0, 0, 0, 0, 0.1]);
+const surface = readEnvironment(rgb);
+const base = { stops: 0, environment: false, angle: 0 };
+const flat = renderEnvironment(surface, base);
+assert.equal(flat.rgba.length, 8);
+assert.ok(flat.rgba[0] > renderEnvironment(surface, { ...base, stops: -4 }).rgba[0]);
+const sky = renderEnvironment(surface, { ...base, environment: true });
+const rotated = renderEnvironment(surface, { ...base, angle: 180, environment: true });
+assert.ok(sky.rgba[0] > 0 && rotated.rgba[0] === 0);
+assert.throws(() => readEnvironment(rgb.slice(0, 16)));

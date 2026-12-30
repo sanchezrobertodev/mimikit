@@ -22,7 +22,7 @@ impl Source {
         self.id == a.id && self.path == a.path && self.size == a.size && self.stamp == a.cache_stamp
     }
 
-    fn current(&self, state: &AppState) -> Result<Asset, String> {
+    pub(crate) fn current(&self, state: &AppState) -> Result<Asset, String> {
         let a = asset(state, self.id)?;
         self.matches(&a)
             .then_some(a)

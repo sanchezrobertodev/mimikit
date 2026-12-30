@@ -49,5 +49,17 @@
   "fit": "Ajuster les deux",
   "zoom": "Zoom synchronisé",
   "unavailable": "Fichier indisponible",
-  "thumb": "Vignette uniquement"
+  "thumb": "Vignette uniquement",
+  "exposure": "Exposition",
+  "environment": "Environnement",
+  "rotation": "Rotation",
+  "source": "Source",
+  "truncated": "Source tronquée",
+  "background": "Arrière-plan",
+  "transparent": "Transparence",
+  "dark": "Sombre",
+  "light": "Clair",
+  "magnify": "Zoom",
+  "renderError": "Impossible d’afficher ce fichier. Vérifiez son format, sa taille et sa disponibilité.",
+  "projection": "La vue à 360° suppose une image équirectangulaire"
 }

@@ -6,6 +6,7 @@ import { api, assetUrl, errorText } from "../api";
 import { holdFont } from "../lib/fonts";
 import { t } from "../lib/i18n";
 import { reducedMotion } from "../lib/prefs";
+import { previewKey } from "../lib/browsing";
 import { frameSize, gridFor, guessGrid } from "../lib/sprites";
 import { useStore } from "../store";
 import type { Asset, SpriteSheet } from "../types";
@@ -485,12 +486,18 @@ const BlendView = lazy(() => import("./BlendView"));
 // three.js and wavesurfer are most of the bundle, so these load on first use.
 const AudioView = lazy(() => import("./AudioView"));
 const ModelView = lazy(() => import("./ModelView"));
+const SvgView = lazy(() => import("./SvgView"));
+const EnvironmentView = lazy(() => import("./EnvironmentView"));
 
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
   const fail = usePreviewFailure();
   switch (asset.kind) {
     case "image":
+      if (asset.ext === "svg" || asset.ext === "exr" || asset.ext === "hdr") {
+        const Special = asset.ext === "svg" ? SvgView : EnvironmentView;
+        return <Suspense fallback={<span role="status">…</span>}><Special key={previewKey(asset)} asset={asset} /></Suspense>;
+      }
       // Keyed so per-asset state (zoom, Animate) never leaks into the next asset.
       return <ImageView key={asset.id} asset={asset} pixelated={pixelated} full={full} />;
     case "audio":

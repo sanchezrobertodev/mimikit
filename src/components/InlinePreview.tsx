@@ -37,7 +37,7 @@ export function InlinePreview({ asset, strip = false }: { asset?: Asset; strip?:
     </div>
     <div className={clsx("relative flex min-h-0 flex-1 items-center justify-center overflow-hidden p-2", asset?.kind === "image" ? "checker" : "bg-sunken")}>
       {asset ? !full && !archive && <PreviewBoundary key={previewKey(asset)} asset={asset}>
-        <Viewer asset={asset} pixelated={pixelated} full />
+        <Viewer asset={asset} pixelated={pixelated} full={strip} />
       </PreviewBoundary> : <p className="p-2 text-center text-muted">{t("browsing.choose")}</p>}
     </div>
   </div>;

@@ -49,5 +49,17 @@
   "fit": "Beide einpassen",
   "zoom": "Gemeinsamer Zoom",
   "unavailable": "Datei nicht verfügbar",
-  "thumb": "Nur Vorschaubild"
+  "thumb": "Nur Vorschaubild",
+  "exposure": "Belichtung",
+  "environment": "Umgebung",
+  "rotation": "Drehung",
+  "source": "Quelltext",
+  "truncated": "Quelltext gekürzt",
+  "background": "Hintergrund",
+  "transparent": "Transparenz",
+  "dark": "Dunkel",
+  "light": "Hell",
+  "magnify": "Zoom",
+  "renderError": "Datei kann nicht angezeigt werden. Format, Größe und Verfügbarkeit prüfen.",
+  "projection": "Die 360°-Ansicht setzt ein equirektanguläres Bild voraus"
 }

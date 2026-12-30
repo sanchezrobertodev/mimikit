@@ -12,6 +12,7 @@ mod db;
 mod document;
 mod dupes;
 mod folder_state;
+mod inspection;
 mod kind;
 mod mcp;
 mod meaning;
@@ -1551,6 +1552,7 @@ pub fn run() {
             aseprite_frames,
             document::read_text,
             document::document_reference,
+            inspection::environment_pixels,
             set_favorite,
             set_rating,
             list_licenses,
