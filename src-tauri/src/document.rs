@@ -18,7 +18,7 @@ fn contained(root: &Path, relative: &str) -> bool {
     path.is_file()
 }
 
-fn check(state: &AppState, a: &Asset) -> Result<(), String> {
+pub(crate) fn check(state: &AppState, a: &Asset) -> Result<(), String> {
     let root = with_db(state, |conn| db::root(conn, a.root_id))?;
     if root.missing || !contained(Path::new(&root.path), &a.rel_path) {
         return Err("changed".into());

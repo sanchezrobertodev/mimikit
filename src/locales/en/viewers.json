@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "Open in Blender",
+    "choose": "Choose Blender…",
+    "back": "Saved preview",
+    "linked": "3D export · {{name}}",
+    "save": "Enable file previews in Blender and save again.",
+    "related": "From the same pack. Exports may differ.",
+    "older": "Older than source"
+  },
   "code": {
     "wrap": "Wrap lines",
     "fold": "Toggle block at line {{line}}"

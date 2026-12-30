@@ -1,4 +1,13 @@
 {
+  "blender": {
+    "open": "Abrir en Blender",
+    "choose": "Elegir Blender…",
+    "back": "Vista guardada",
+    "linked": "Exportación 3D · {{name}}",
+    "save": "Activa las vistas previas en Blender y vuelve a guardar.",
+    "related": "Del mismo paquete. Las exportaciones pueden diferir.",
+    "older": "Anterior al original"
+  },
   "code": {
     "wrap": "Ajustar líneas",
     "fold": "Alternar bloque en la línea {{line}}"
