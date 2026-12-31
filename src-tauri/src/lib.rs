@@ -1489,6 +1489,12 @@ pub fn run() {
     let builder = tauri::Builder::default();
     #[cfg(windows)]
     let builder = builder
+        // Acquire the instance lock before starting the database, watchers or any other plugins.
+        .plugin(tauri_plugin_single_instance::init(|app, _, _| {
+            if let Err(error) = tray::restore(app) {
+                eprintln!("Restore Mimikit: {error}");
+            }
+        }))
         .plugin(tauri_plugin_global_shortcut::Builder::new().build())
         .manage(tray::SummonShortcut::default());
     builder

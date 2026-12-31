@@ -74,6 +74,7 @@ sha2 = "0.10"
 # needs is installed (meaning.rs `vc_runtime`). Both were already in the build through Tauri.
 [target.'cfg(windows)'.dependencies]
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 tauri = { version = "2", features = ["protocol-asset", "tray-icon"] }
 tao = { version = "0.37.1", default-features = false, features = ["rwh_06"] }
 wry = { version = "0.57.0", default-features = false }

@@ -41,7 +41,7 @@ pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, bin
     Ok(())
 }
 
-fn restore(app: &AppHandle) -> tauri::Result<()> {
+pub fn restore(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("main") {
         window.show()?;
         if window.is_minimized()? {
