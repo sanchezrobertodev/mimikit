@@ -11,7 +11,9 @@
   },
   "summon": {
     "label": "Traer Mimikit al frente",
-    "hint": "Escribe una combinación. También funciona desde la bandeja del sistema. Predeterminada: {{shortcut}}.",
+    "hint": "Usa Ctrl o Alt con otra tecla para mostrar Mimikit desde cualquier aplicación. El atajo predeterminado es {{shortcut}}.",
+    "disable": "Desactivar",
+    "disabled": "Desactivado",
     "invalid": "Introduce una combinación válida, como Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} no está disponible. Prueba otra combinación o libérala y vuelve a guardar."
   },

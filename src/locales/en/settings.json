@@ -11,7 +11,9 @@
   },
   "summon": {
     "label": "Bring Mimikit to the foreground",
-    "hint": "Type a key combination. It also works from the system tray. Default: {{shortcut}}.",
+    "hint": "Use Ctrl or Alt with another key to show Mimikit from any app. The default is {{shortcut}}.",
+    "disable": "Turn off",
+    "disabled": "Off",
     "invalid": "Enter a key combination such as Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} is unavailable. Try another combination or release it and save again."
   },

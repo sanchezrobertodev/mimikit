@@ -539,7 +539,7 @@ export const useStore = create<State>((set, get, store) => {
     expanded: new Set(),
 
     init: async () => {
-      if (supportsTray) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
+      if (supportsTray && get().summonShortcut) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
       await api.onAssetsDelta((d) => {
         incoming.push(d);
         flush();
@@ -928,7 +928,7 @@ export const useStore = create<State>((set, get, store) => {
         throw e;
       }
       const changed = get().summonShortcut !== shortcut;
-      set({ summonShortcut: shortcut, summonActive: true });
+      set({ summonShortcut: shortcut, summonActive: !!shortcut });
       if (changed) persist();
     },
     setCheckUpdates: (checkUpdates) => {

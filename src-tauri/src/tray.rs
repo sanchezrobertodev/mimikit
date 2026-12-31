@@ -2,7 +2,7 @@ use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
 use tauri::{AppHandle, Manager, State, Window};
-use tauri_plugin_global_shortcut::{GlobalShortcutExt, Shortcut, ShortcutState};
+use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const TRAY: &str = "main-tray";
 const SHOW: &str = "tray-show";
@@ -13,15 +13,34 @@ pub struct SummonShortcut {
     active: Mutex<Option<Shortcut>>,
 }
 
+fn parse_binding(binding: &str) -> Result<Option<Shortcut>, &'static str> {
+    if binding.is_empty() {
+        return Ok(None);
+    }
+    let shortcut: Shortcut = binding.parse().map_err(|_| "invalid_shortcut")?;
+    // A plain letter (including Shift + letter) would intercept typing in every app.
+    if !shortcut.mods.intersects(Modifiers::CONTROL | Modifiers::ALT) {
+        return Err("invalid_shortcut");
+    }
+    Ok(Some(shortcut))
+}
+
 #[tauri::command]
 pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, binding: String) -> Result<(), String> {
-    let next: Shortcut = binding.parse().map_err(|_| "invalid_shortcut")?;
+    let next = parse_binding(&binding)?;
     let mut active = state.active.lock().unwrap();
-    if *active == Some(next) {
+    if *active == next {
         return Ok(());
     }
     // Acquire the replacement first: a conflict must leave the working shortcut registered.
     let shortcuts = app.global_shortcut();
+    let Some(next) = next else {
+        if let Some(old) = *active {
+            shortcuts.unregister(old).map_err(super::err)?;
+            *active = None;
+        }
+        return Ok(());
+    };
     shortcuts
         .on_shortcut(next, |app, _, event| {
             if event.state == ShortcutState::Pressed
@@ -88,13 +107,18 @@ pub fn hide_to_tray(window: Window, show_label: String, quit_label: String) -> R
         let icon = app
             .default_window_icon()
             .ok_or("Mimikit couldn't find its system tray icon.")?;
-        TrayIconBuilder::with_id(TRAY)
+        let tray = TrayIconBuilder::with_id(TRAY)
             .icon(icon.clone())
-            .tooltip("Mimikit")
             .menu(&menu)
             .show_menu_on_left_click(false)
             .build(app)
             .map_err(super::err)?;
+        // tray-icon can defer NIM_ADD until Explorer starts. NIM_MODIFY must succeed
+        // now, even if the shortcut is disabled or another app owns it.
+        if tray.set_tooltip(Some("Mimikit")).is_err() {
+            app.remove_tray_by_id(TRAY);
+            return Err("Mimikit couldn't find its system tray icon.".into());
+        }
     }
     // Only hide once the user has a working way back to the window.
     window
@@ -103,4 +127,20 @@ pub fn hide_to_tray(window: Window, show_label: String, quit_label: String) -> R
             app.remove_tray_by_id(TRAY);
         })
         .map_err(super::err)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn shortcut_can_be_disabled_but_never_captures_plain_typing() {
+        assert_eq!(parse_binding(""), Ok(None));
+        for bad in ["m", "Shift+M", "Ctrl+", "Ctrl+M+K", "Ctrl+notakey"] {
+            assert_eq!(parse_binding(bad), Err("invalid_shortcut"), "{bad}");
+        }
+        assert_eq!(parse_binding("Ctrl+Shift+M"), parse_binding("shift+ctrl+m"));
+        assert!(parse_binding("Ctrl+Shift+M").unwrap().is_some());
+        assert!(parse_binding("Alt+F9").unwrap().is_some());
+    }
 }

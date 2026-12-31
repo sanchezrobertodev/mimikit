@@ -11,7 +11,9 @@
   },
   "summon": {
     "label": "Mimikit in den Vordergrund holen",
-    "hint": "Eine Tastenkombination eingeben. Sie funktioniert auch im Infobereich. Standard: {{shortcut}}.",
+    "hint": "Drücke Strg oder Alt mit einer weiteren Taste, um Mimikit aus jeder App aufzurufen. Standard ist {{shortcut}}.",
+    "disable": "Deaktivieren",
+    "disabled": "Aus",
     "invalid": "Gib eine gültige Tastenkombination ein, z. B. Ctrl+Shift+M.",
     "unavailable": "{{shortcut}} ist nicht verfügbar. Wähle eine andere Kombination oder gib sie frei und speichere erneut."
   },

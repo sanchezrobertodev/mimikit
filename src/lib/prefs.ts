@@ -100,7 +100,8 @@ export function loadPrefs(): Prefs {
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
     if (!["home", "library", "resume"].includes(p.startView)) p.startView = defaults.startView;
     if (!["tray", "quit"].includes(p.closeBehavior)) p.closeBehavior = "ask";
-    if (typeof p.summonShortcut !== "string" || !p.summonShortcut.trim()) p.summonShortcut = DEFAULT_SUMMON_SHORTCUT;
+    // An empty shortcut is an explicit opt-out, including after restart.
+    if (typeof p.summonShortcut !== "string") p.summonShortcut = DEFAULT_SUMMON_SHORTCUT;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

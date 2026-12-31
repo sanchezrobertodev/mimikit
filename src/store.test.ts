@@ -13,6 +13,7 @@ const vite = await createServer({
 });
 const { useStore } = await vite.ssrLoadModule("/src/store.ts");
 const { api } = await vite.ssrLoadModule("/src/api.ts");
+const { loadPrefs } = await vite.ssrLoadModule("/src/lib/prefs.ts");
 const { addLocale } = await vite.ssrLoadModule("/src/lib/i18n.ts");
 addLocale("en", "store", messages);
 const state = useStore.getState;
@@ -25,6 +26,41 @@ const initial = () => [
   { id: 1, name: "A", favorite: true, rating: 4 },
   { id: 2, name: "B", favorite: false, rating: 0 },
 ];
+
+test("tray choices survive restart and a shortcut conflict keeps the previous binding", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let stored = "{}";
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: () => stored,
+    setItem: (_: string, value: string) => { stored = value; },
+  } });
+  const { closeBehavior, summonShortcut, summonActive } = state();
+  try {
+    assert.equal(loadPrefs().closeBehavior, "ask");
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+M");
+    stored = JSON.stringify({ closeBehavior: "unexpected", summonShortcut: 42 });
+    assert.equal(loadPrefs().closeBehavior, "ask");
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+M");
+    t.mock.method(api, "setSummonShortcut", async (binding: string) => {
+      if (binding === "Ctrl+K") throw "shortcut_unavailable";
+    });
+    state().setCloseBehavior("tray");
+    await state().setSummonShortcut(" Ctrl + Shift + T ");
+    await assert.rejects(state().setSummonShortcut("Ctrl+K"));
+    assert.equal(state().summonActive, true);
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+T");
+    assert.equal(loadPrefs().closeBehavior, "tray");
+    await state().setSummonShortcut("");
+    state().setCloseBehavior("quit");
+    assert.equal(state().summonActive, false);
+    assert.equal(loadPrefs().summonShortcut, "");
+    assert.equal(loadPrefs().closeBehavior, "quit");
+  } finally {
+    useStore.setState({ closeBehavior, summonShortcut, summonActive });
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
 let assets = initial();
 let members: Set<number>;
 let writes: number[][];

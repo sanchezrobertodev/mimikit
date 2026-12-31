@@ -345,29 +345,34 @@ function SummonShortcutSetting() {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const label = t("settings.summon.label");
+  async function apply(value: string) {
+    if (busy) return;
+    setBusy(true);
+    try {
+      await save(value);
+      setDraft(useStore.getState().summonShortcut);
+      setError("");
+    } catch (e) {
+      setError(errorText(e));
+    } finally {
+      setBusy(false);
+    }
+  }
   return (
     <Row label={label} hint={error
       ? <span role="alert" className="text-danger">{error}</span>
-      : active ? t("settings.summon.hint", { shortcut: DEFAULT_SUMMON_SHORTCUT })
+      : active || !saved ? t("settings.summon.hint", { shortcut: DEFAULT_SUMMON_SHORTCUT })
         : t("settings.summon.unavailable", { shortcut: saved })}>
-      <form className="flex shrink-0 items-center gap-2" onSubmit={async (event) => {
+      <form className="flex max-w-[58%] flex-wrap items-center justify-end gap-2" onSubmit={(event) => {
         event.preventDefault();
-        if (busy) return;
-        setBusy(true);
-        try {
-          await save(draft);
-          setDraft(useStore.getState().summonShortcut);
-          setError("");
-        } catch (e) {
-          setError(errorText(e));
-        } finally {
-          setBusy(false);
-        }
+        if (draft.trim()) void apply(draft);
       }}>
-        <input aria-label={label} value={draft} disabled={busy} spellCheck={false}
+        <input aria-label={label} value={draft} disabled={busy} spellCheck={false} maxLength={64}
+          placeholder={saved ? DEFAULT_SUMMON_SHORTCUT : t("settings.summon.disabled")}
           onChange={(e) => { setDraft(e.target.value); setError(""); }}
           className="h-[30px] w-36 rounded-lg border border-line-strong bg-field px-2 font-mono text-xs text-fg" />
         <Button size="sm" type="submit" disabled={busy || !draft.trim() || (active && draft === saved)}>{t("settings.ai.save")}</Button>
+        {saved && <Button size="sm" variant="ghost" disabled={busy} onClick={() => void apply("")}>{t("settings.summon.disable")}</Button>}
       </form>
     </Row>
   );
@@ -393,7 +398,6 @@ function General() {
           ]}
         />
       </Row>
-      {supportsTray && <SummonShortcutSetting />}
       {supportsTray && (
         <Row label={t("settings.closeWindow.label")}>
           <select
@@ -408,6 +412,7 @@ function General() {
           </select>
         </Row>
       )}
+      {supportsTray && <SummonShortcutSetting />}
       <Row label={t("settings.appearance.hoverSound")} hint={t("settings.appearance.hoverSoundHint")}>
         <Switch label={t("settings.appearance.hoverSound")} on={s.hoverSound} onChange={s.setHoverSound} />
       </Row>

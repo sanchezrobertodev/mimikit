@@ -11,7 +11,9 @@
   },
   "summon": {
     "label": "全局唤回快捷键",
-    "hint": "输入组合键即可更改。从托盘也能唤回主窗口。默认使用 {{shortcut}}。",
+    "hint": "使用 Ctrl 或 Alt 与其他键组合，即可在任何应用中唤起 Mimikit。默认快捷键为 {{shortcut}}。",
+    "disable": "停用",
+    "disabled": "已停用",
     "invalid": "请输入有效的组合键，例如 Ctrl+Shift+M。",
     "unavailable": "{{shortcut}} 已被占用或不可用。请更换组合键，或释放后重新保存。"
   },
