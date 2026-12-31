@@ -153,7 +153,7 @@ const originalZip = readFileSync(archive);
 
 // Runs in the platform webview. Exercise the rendered grid as well as the
 // native commands so a broken snapshot decoder cannot give a passing result.
-async function check({ identifier, source, second, projects, moved, dir, credits, previous, testPath }) {
+async function check({ identifier, source, second, projects, moved, dir, credits, previous, testPath, windows }) {
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const ensure = (ok, reason) => { if (!ok) throw Error(reason); };
   ensure(await invoke("plugin:app|identifier") === identifier, "unexpected profile");
@@ -230,6 +230,20 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     for (const { project, receipt, destination } of receipts) {
       const result = await invoke("compare_export", { project, receipt });
       ensure(result.source === "matches" && result.destination === destination, "source reconnect failed");
+    }
+    if (windows) {
+      // A full close request must reach the new dialog. Cancel should preserve the library.
+      await invoke("plugin:window|close", { label: "main" });
+      const prompt = () => [...document.querySelectorAll('[role="dialog"]')]
+        .find(el => el.innerText.includes("Close Mimikit?"));
+      while (!prompt()) await wait();
+      const button = label => [...prompt().querySelectorAll("button")].find(el => el.innerText === label);
+      ensure(button("Minimize to tray") && button("Quit Mimikit"), "missing Windows close choices");
+      button("Cancel").click();
+      while (prompt()) await wait();
+      ensure(document.querySelector(selector), "library lost after cancel");
+      await invoke("plugin:window|close", { label: "main" });
+      while (!prompt()) await wait();
     }
     return { restored: true };
   }
@@ -838,12 +852,20 @@ const server = await preview({
           return;
         }
         if (req.url !== "/" && req.url !== "/index.html") return next();
-        const config = JSON.stringify(localeCheck ?? { identifier, source, second, projects, moved, dir, credits, previous, testPath }).replaceAll("<", "\\u003c");
+        const config = JSON.stringify(localeCheck ?? { identifier, source, second, projects, moved, dir, credits, previous, testPath, windows: process.platform === "win32" }).replaceAll("<", "\\u003c");
         const script = `<script>
           localStorage.setItem("mimikit.perf", "1");
           localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:${JSON.stringify(localeCheck?.language ?? "en")}, theme:"hc-dark", startView:"library", grouped:false, checkUpdates:false}));
           const send = (value) => fetch("${testPath}", {method:"POST", body:JSON.stringify(value)});
-          addEventListener("load", () => (${localeCheck ? checkDashboard : check})(${config}).then(send, e => send({error:String(e)})));
+          addEventListener("load", () => (${localeCheck ? checkDashboard : check})(${config}).then(async data => {
+            await send(data);
+            if (!data.restored) return;
+            if (${process.platform === "win32"}) {
+              [...document.querySelectorAll('[role="dialog"] button')].find(el => el.innerText === "Quit Mimikit").click();
+            } else {
+              await window.__TAURI_INTERNALS__.invoke("plugin:window|close", { label: "main" });
+            }
+          }, e => send({error:String(e)})));
         </script>`;
         res.setHeader("Content-Type", "text/html; charset=utf-8");
         res.setHeader("Cache-Control", "no-store");
@@ -867,17 +889,28 @@ async function launch() {
     ]);
     const data = JSON.parse(body);
     assert.ok(!data.error, data.error);
+    if (data.restored) {
+      clearTimeout(timer);
+      const [code] = await Promise.race([
+        exited,
+        new Promise((_, reject) => { timer = setTimeout(() => reject(Error("Window failed to quit")), 10000); }),
+      ]);
+      assert.equal(code, 0);
+      console.log("Normal close passed", process.platform);
+    }
     return data;
   } finally {
     clearTimeout(timer);
-    app.kill();
+    if (app.exitCode === null) app.kill();
     await exited;
   }
 }
 
 try {
   const devUrl = "http://127.0.0.1:" + server.httpServer.address().port;
-  const config = { identifier, build: { devUrl } };
+  // Only the disposable build can simulate a user clicking the window close button.
+  const close = { identifier: "test-close", windows: ["main"], permissions: ["core:window:allow-close"] };
+  const config = { identifier, build: { devUrl }, app: { security: { capabilities: ["default", "tray", close] } } };
   execFileSync("cargo", ["build", "--locked", "--manifest-path", "src-tauri/Cargo.toml", "--bin", "mimikit"],
     { stdio: "inherit", env: { ...process.env, TAURI_CONFIG: JSON.stringify(config) } });
   assert.ok(readFileSync(exe).includes(identifier), "test identifier missing from build");
