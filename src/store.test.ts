@@ -332,6 +332,25 @@ test("tray restore coalesces changes, invalidates a deleted selection and never 
   assert.equal(reads, 1);
 });
 
+test("a discarded tray backlog invalidates reused IDs even outside the selection", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  await state().init();
+  state().select(2);
+  const sheet = { cols: 2, rows: 2, fps: 12 };
+  useStore.setState({ sheets: { 1: sheet, 2: sheet }, palettes: new Map([[1, []], [2, []]]) });
+  state().setTrayHidden(true);
+  emit!({ seq: 1, removed: Array.from({ length: 2049 }, (_, i) => 1 + i * 2), upserted: [] });
+  api.listAssets = async () => ({ assets: [{ ...assets[0], path: "/replacement.png" }, assets[1]], seq: 2 });
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(state().activeId, 2);
+  assert.deepEqual(state().sheets, { 2: sheet });
+  assert.deepEqual([...state().palettes.keys()], [2]);
+  useStore.setState({ sheets: {}, palettes: null });
+});
+
 test("a tray backlog or sequence gap waits for one fresh snapshot, even across another hide", async () => {
   stubStartupEvents();
   let emit: (event: unknown) => void;

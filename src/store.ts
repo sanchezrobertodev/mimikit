@@ -723,24 +723,27 @@ export const useStore = create<State>((set, get, store) => {
         if (!initial) refreshLinkedThumbnails();
         loadFailed = false;
         // The preview can have one selection. Don't build a full ID index for it.
-        let ids: Set<number> | undefined;
-        // A large hidden import can delete and reuse an ID before the next snapshot.
-        // Don't point a saved selection at a different file.
+        let ids: Set<number> | Map<number, Asset> | undefined;
         const current = get();
-        const prior = current.trayHidden && (current.selected.size || current.activeId !== null)
-          ? new Map(current.assets.filter(a => a.id === current.activeId || current.selected.has(a.id)).map(a => [a.id, a]))
-          : null;
         const has = (id: number) => {
           if (page) {
             const saved = page.assets.find((a) => a.id === id);
             return !!saved && list.assets.some((a) => a.id === id && a.path === saved.path && a.rootId === saved.rootId);
           }
+          if (!ids && current.trayHidden) {
+            // A discarded delta may have removed and reused any cached ID, including
+            // sheets and palettes for files that are no longer selected.
+            const byId = new Map<number, Asset>();
+            for (const asset of list.assets) byId.set(asset.id, asset);
+            for (const old of current.assets) {
+              const next = byId.get(old.id);
+              if (next && (old.rootId !== next.rootId || old.path !== next.path)) byId.delete(old.id);
+            }
+            ids = byId;
+          }
           if (!ids) {
             ids = new Set<number>();
-            for (const asset of list.assets) {
-              const old = prior?.get(asset.id);
-              if (!old || (old.rootId === asset.rootId && old.path === asset.path)) ids.add(asset.id);
-            }
+            for (const asset of list.assets) ids.add(asset.id);
           }
           return ids.has(id);
         };
