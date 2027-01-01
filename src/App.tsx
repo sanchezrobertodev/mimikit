@@ -153,6 +153,17 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 }
 
 export default function App() {
+  // Keep one close listener (and any open prompt) across startup, failure and library handoff.
+  return (
+    <>
+      <LibraryWindow />
+      {supportsTray && <CloseWindow />}
+      <Toast />
+    </>
+  );
+}
+
+function LibraryWindow() {
   const s = useStore();
   // Keep the replay counter alive on pages without a filter toolbar, including Home.
   useSavedView();
@@ -570,8 +581,6 @@ export default function App() {
       {s.modal === "missing" && <MissingDialog />}
       <UpdateDialog />
       <AgentAsk />
-      {supportsTray && <CloseWindow />}
-      <Toast />
     </div>
   );
 }
