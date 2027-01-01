@@ -30,7 +30,13 @@ export function dispose(object: THREE.Object3D) {
     if (m instanceof THREE.SkinnedMesh) m.skeleton?.dispose();
     const mats = Array.isArray(m.material) ? m.material : m.material ? [m.material] : [];
     for (const mat of mats) {
-      for (const v of Object.values(mat)) if (v instanceof THREE.Texture) v.dispose();
+      for (const v of Object.values(mat)) {
+        if (!(v instanceof THREE.Texture)) continue;
+        // These loaders own their decoded bitmaps. Texture.dispose only frees
+        // the GPU allocation, leaving the CPU-side copy until collection.
+        if (typeof ImageBitmap !== "undefined" && v.image instanceof ImageBitmap) v.image.close();
+        v.dispose();
+      }
       mat.dispose();
     }
   });

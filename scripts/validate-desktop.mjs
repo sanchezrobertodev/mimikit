@@ -484,7 +484,21 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       const spinning = draws;
       await wait();
       ensure(draws > spinning, "auto-rotate stalled");
-      button("Auto-rotate").click();
+      if (windows) {
+        await invoke("plugin:window|close", { label: "main" });
+        while (!button("Minimize to tray")) await wait();
+        button("Minimize to tray").click();
+        while (button("Auto-rotate") || await invoke("plugin:window|is_visible", { label: "main" })) await wait();
+        const hidden = draws;
+        await wait();
+        ensure(draws === hidden, "model continued rendering in tray");
+        ensure(!document.querySelector('[role="dialog"] canvas'), "hidden model retained its canvas");
+        const response = await fetch(testPath + "/restore", { method: "POST" });
+        ensure(response.ok, "second launch failed");
+        while (!button("Auto-rotate") || draws === hidden) await wait();
+        ensure(await invoke("plugin:window|is_visible", { label: "main" }), "tray restore left window hidden");
+        ensure(button("Auto-rotate").getAttribute("aria-pressed") === "false", "rotation restarted in tray");
+      } else button("Auto-rotate").click();
       await checkIdle();
       const paused = draws;
       button("Reset view").click();
@@ -829,6 +843,11 @@ const server = await preview({
         if (req.url === "/validation-models.js") {
           res.setHeader("Content-Type", "text/javascript");
           res.end(models.output.find((chunk) => chunk.isEntry).code);
+          return;
+        }
+        if (process.platform === "win32" && req.method === "POST" && req.url === testPath + "/restore") {
+          const secondLaunch = spawn(exe, [], { stdio: "inherit" });
+          secondLaunch.once("exit", code => res.writeHead(code === 0 ? 200 : 500).end());
           return;
         }
         if (req.url === testPath + "/copying") {
