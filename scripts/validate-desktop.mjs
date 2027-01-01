@@ -86,7 +86,7 @@ writeFileSync(join(source, "Tile.obj"), [
 ].join("\n"));
 writeFileSync(join(source, "Tile.mtl"), "newmtl oak\nmap_Kd Oak/wood.png\nnewmtl pine\nmap_Kd Pine/wood.png\n");
 
-// One textured triangle in a binary glTF. Keep this independent of any user's models.
+// One animated textured triangle in a binary glTF. Keep this independent of any user's models.
 const glb = (() => {
   const chunk = (data, kind, fill) => {
     const out = Buffer.alloc(8 + Math.ceil(data.length / 4) * 4, fill);
@@ -97,19 +97,25 @@ const glb = (() => {
   };
   const texture = readFileSync("src-tauri/icons/32x32.png");
   const geometry = new Float32Array([-1,-1,0, 1,-1,0, 0,1,0, 0,1, 1,1, .5,0]);
-  const bin = Buffer.concat([Buffer.from(geometry.buffer), texture]);
+  const motion = new Float32Array([0, 1, 0, 0, 0, 0, 0.2, 0]);
+  const bin = Buffer.concat([Buffer.from(geometry.buffer), Buffer.from(motion.buffer), texture]);
   const json = {
     asset: { version: "2.0" }, scene: 0, scenes: [{ nodes: [0] }], nodes: [{ mesh: 0 }],
     meshes: [{ primitives: [{ attributes: { POSITION: 0, TEXCOORD_0: 1 }, material: 0 }] }],
     accessors: [
       { bufferView: 0, componentType: 5126, count: 3, type: "VEC3", min: [-1,-1,0], max: [1,1,0] },
       { bufferView: 1, componentType: 5126, count: 3, type: "VEC2" },
+      { bufferView: 3, componentType: 5126, count: 2, type: "SCALAR", min: [0], max: [1] },
+      { bufferView: 4, componentType: 5126, count: 2, type: "VEC3" },
     ],
+    animations: [{ samplers: [{ input: 2, output: 3 }],
+      channels: [{ sampler: 0, target: { node: 0, path: "translation" } }] }],
     materials: [{ doubleSided: true, pbrMetallicRoughness: { baseColorTexture: { index: 0 }, metallicFactor: 0 } }],
     textures: [{ source: 0 }], images: [{ bufferView: 2, mimeType: "image/png" }],
     buffers: [{ byteLength: bin.length }],
     bufferViews: [{ buffer: 0, byteLength: 36 }, { buffer: 0, byteOffset: 36, byteLength: 24 },
-      { buffer: 0, byteOffset: 60, byteLength: texture.length }],
+      { buffer: 0, byteOffset: 92, byteLength: texture.length },
+      { buffer: 0, byteOffset: 60, byteLength: 8 }, { buffer: 0, byteOffset: 68, byteLength: 24 }],
   };
   const bytes = Buffer.concat([Buffer.alloc(12), chunk(Buffer.from(JSON.stringify(json)), "JSON", 32), chunk(bin, "BIN\0", 0)]);
   bytes.write("glTF");
@@ -239,7 +245,8 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       while (!prompt()) await wait();
       const button = label => [...prompt().querySelectorAll("button")].find(el => el.innerText === label);
       ensure(button("Minimize to tray") && button("Quit Mimikit"), "missing Windows close choices");
-      button("Cancel").click();
+      ensure(document.activeElement === button("Cancel"), "close prompt did not focus Cancel");
+      document.activeElement.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
       while (prompt()) await wait();
       ensure(document.querySelector(selector), "library lost after cancel");
       await invoke("plugin:window|close", { label: "main" });
@@ -473,6 +480,10 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       swatch.dispatchEvent(new MouseEvent("dblclick", { bubbles: true }));
       for (let i = 0; i < 80 && (!button("Auto-rotate") || !draws); i++) await wait();
       ensure(draws && button("Wireframe"), "GLB did not draw in full screen");
+      const animate = () => [...document.querySelectorAll('[role="dialog"] button')]
+        .find(b => b.textContent.trim() === "Animate");
+      ensure(animate(), "missing animation control");
+      if (animate().getAttribute("aria-pressed") === "true") animate().click();
       await checkIdle();
       const idle = draws;
       button("Wireframe").click();
@@ -485,10 +496,16 @@ async function check({ identifier, source, second, projects, moved, dir, credits
       await wait();
       ensure(draws > spinning, "auto-rotate stalled");
       if (windows) {
+        animate().click();
+        await wait();
+        ensure(animate().getAttribute("aria-pressed") === "true", "animation never started");
         await invoke("plugin:window|close", { label: "main" });
         while (!button("Minimize to tray")) await wait();
+        button("Minimize to tray").closest('[role="dialog"]').querySelector('input[type="checkbox"]').click();
         button("Minimize to tray").click();
         while (button("Auto-rotate") || await invoke("plugin:window|is_visible", { label: "main" })) await wait();
+        ensure(document.hidden, "WebView stayed visible in tray");
+        ensure(JSON.parse(localStorage.getItem("assetden.prefs.v2")).closeBehavior === "tray", "tray choice lost");
         const hidden = draws;
         await wait();
         ensure(draws === hidden, "model continued rendering in tray");
@@ -497,7 +514,17 @@ async function check({ identifier, source, second, projects, moved, dir, credits
         ensure(response.ok, "second launch failed");
         while (!button("Auto-rotate") || draws === hidden) await wait();
         ensure(await invoke("plugin:window|is_visible", { label: "main" }), "tray restore left window hidden");
+        ensure(!document.hidden, "WebView stayed hidden on return");
         ensure(button("Auto-rotate").getAttribute("aria-pressed") === "false", "rotation restarted in tray");
+        ensure(animate()?.getAttribute("aria-pressed") === "false", "animation restarted on restore");
+        // The remembered choice should hide directly, even on the very next close.
+        await invoke("plugin:window|close", { label: "main" });
+        while (await invoke("plugin:window|is_visible", { label: "main" })) {
+          ensure(!button("Minimize to tray"), "remembered choice prompted again");
+          await wait();
+        }
+        ensure((await fetch(testPath + "/restore", { method: "POST" })).ok, "repeat launch failed");
+        while (document.hidden || !animate()) await wait();
       } else button("Auto-rotate").click();
       await checkIdle();
       const paused = draws;
@@ -726,6 +753,12 @@ async function check({ identifier, source, second, projects, moved, dir, credits
   ensure(signal.ok, "copy never started");
   await invoke("cancel_copy", { token });
   ensure((await active).canceled, "copy finished before cancellation");
+  if (windows) {
+    // This path also runs on hosts without WebGL. Keep the duplicate launch
+    // disabled until both the retried write and the second scan have finished.
+    await invoke("hide_to_tray", { showLabel: "Show Mimikit", quitLabel: "Quit Mimikit" });
+    await until(() => document.hidden, "copy test failed to enter tray");
+  }
   const retry = await copy();
   ensure(retry.copied === 1 && !retry.failed.length, "retry with the same preview failed");
 
@@ -760,6 +793,11 @@ async function check({ identifier, source, second, projects, moved, dir, credits
     "no intermediate file count during Rescan");
   ensure(finished.phase === "complete" && finished.status === "online" && finished.count === second.count,
     "Rescan did not verify the whole folder " + JSON.stringify(finished));
+  if (windows) {
+    ensure(document.hidden, "background work unexpectedly reopened the window");
+    ensure((await fetch(testPath + "/restore", { method: "POST" })).ok, "restore after scan failed");
+    await until(() => !document.hidden, "hidden after rescan");
+  }
   const rows = (await invoke("list_assets")).rows;
   ensure(rows.filter(row => row[1] === added.id).length === second.count &&
     rows.some(row => row[0] === id && row[1] === root.id), "Rescan disturbed the original pack or missed files");
@@ -846,6 +884,7 @@ const server = await preview({
           return;
         }
         if (process.platform === "win32" && req.method === "POST" && req.url === testPath + "/restore") {
+          console.log("Restoring hidden window via second launch");
           const secondLaunch = spawn(exe, [], { stdio: "inherit" });
           secondLaunch.once("exit", code => res.writeHead(code === 0 ? 200 : 500).end());
           return;
@@ -904,7 +943,12 @@ async function launch() {
     const body = await Promise.race([
       result,
       exited.then(([code]) => { throw Error("Premature app exit " + code); }),
-      new Promise((_, reject) => { timer = setTimeout(() => reject(Error("Desktop check timed out")), 90000); }),
+      // The main Windows run now includes three real hide/restore cycles.
+      // Background WebView timers can be coalesced to one tick per second.
+      new Promise((_, reject) => {
+        const timeout = process.platform === "win32" && !localeCheck && !previous ? 150000 : 90000;
+        timer = setTimeout(() => reject(Error("Desktop check timed out")), timeout);
+      }),
     ]);
     const data = JSON.parse(body);
     assert.ok(!data.error, data.error);
@@ -952,6 +996,7 @@ try {
   console.log("ZIP search, preview, selective extraction, collision and pending review passed");
   console.log("Unchanged rescan completed without a duplicate request");
   console.log("Copy path passed for root, nested folder, file and multi-selection with an intercepted clipboard");
+  if (process.platform === "win32") console.log("Copy retry, Stop and Rescan in the Windows tray passed");
   console.log("Second folder stopped after", previous.stopMs, "ms and rescanned", second.count, "files with progress");
   assert.equal(statSync(partial).size, statSync(large).size);
   unlinkSync(partial);

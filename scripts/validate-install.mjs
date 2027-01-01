@@ -61,7 +61,7 @@ const origin = "http://127.0.0.1:" + server.address().port;
 const url = origin + route;
 
 // Included only in the temporary copy of the built frontend.
-async function probe({ url, identifier, source, baseline, candidate, linux }) {
+async function probe({ url, identifier, source, baseline, candidate, linux, win }) {
   const send = (body) => fetch(url, { method: "POST", body });
   const invoke = window.__TAURI_INTERNALS__.invoke;
   const dialog = () => document.querySelector('[role="dialog"]');
@@ -102,6 +102,15 @@ async function probe({ url, identifier, source, baseline, candidate, linux }) {
     if (version === baseline) {
       await invoke("set_note", { id, note: "preserved" });
       await send("library seeded");
+      if (win) {
+        // Exercise the packaged WebView and single-instance handler before
+        // handing the running app to the updater. No extra window permissions.
+        await invoke("hide_to_tray", { showLabel: "Show Mimikit", quitLabel: "Quit Mimikit" });
+        await until(() => document.hidden, "installed WebView stayed visible");
+        await send("hidden");
+        await until(() => !document.hidden && card() && check(), "restore before update");
+        await send("restored before update");
+      }
       check().click();
       await until(() => button("Install & restart"), "update offer");
       await send("update offered");
@@ -157,11 +166,16 @@ async function launch(exe, expected) {
   const env = { ...process.env };
   if (linux && expected === "updated") env.APPIMAGE_EXTRACT_AND_RUN = "1";
   const app = spawn(exe, [], { stdio: "inherit", env });
+  let relaunched = false;
   app.on("exit", (code) => console.log("Original process exited", code));
   try {
     for (let i = 0; i < 900; i++) {
       const error = report.find((r) => r.startsWith("error "));
       if (error) throw Error(error);
+      if (win && !relaunched && report.includes("hidden")) {
+        relaunched = true;
+        execFileSync(exe, [], { timeout: 15000, stdio: "inherit" });
+      }
       if (report.includes(expected)) return;
       await delay(200);
     }
@@ -175,7 +189,7 @@ try {
   cpSync("dist", site, { recursive: true });
   const index = join(site, "index.html");
   writeFileSync(index, readFileSync(index, "utf8").replace("<head>", '<head><script src="/probe.js"></script>'));
-  const params = { url, identifier, source, baseline, candidate, linux };
+  const params = { url, identifier, source, baseline, candidate, linux, win };
   writeFileSync(join(site, "probe.js"), `
     localStorage.setItem("assetden.prefs.v2", JSON.stringify({language:"en", startView:"library", grouped:false, checkUpdates:false}));
     addEventListener("load", () => (${probe})(${JSON.stringify(params)}));
@@ -208,6 +222,7 @@ try {
     : mac ? { "darwin-aarch64": entry, "darwin-x86_64": entry } : { "linux-x86_64": entry };
   feed = { version: candidate, platforms, notes: "Local validation" };
   await launch(exe, "updated");
+  if (win) assert.ok(report.includes("restored before update"));
   assert.ok(report.includes("signature rejected"));
   assert.equal(downloads, 2);
   console.log("Installed, rejected invalid update, retried, restarted, retained library and confirmed current version");

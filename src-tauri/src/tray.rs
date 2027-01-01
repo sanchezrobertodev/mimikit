@@ -76,8 +76,11 @@ fn tray_visibility(app: &AppHandle, hidden: bool) {
             // SAFETY: with_webview runs on the owning UI thread. Older runtimes
             // can lack this interface, in which case preview cleanup still runs.
             unsafe {
-                if let Ok(core) = webview
-                    .controller()
+                let controller = webview.controller();
+                // Hiding the top-level HWND alone can leave the child page visible
+                // to Chromium. Keep its visibility and timer throttling in sync.
+                let _ = controller.SetIsVisible(!hidden);
+                if let Ok(core) = controller
                     .CoreWebView2()
                     .and_then(|core| core.cast::<ICoreWebView2_19>())
                 {
