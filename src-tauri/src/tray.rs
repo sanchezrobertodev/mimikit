@@ -1,7 +1,7 @@
 use std::sync::Mutex;
 use tauri::menu::{Menu, MenuItem};
 use tauri::tray::{MouseButton, MouseButtonState, TrayIconBuilder, TrayIconEvent};
-use tauri::{AppHandle, Manager, State, Window};
+use tauri::{AppHandle, Emitter, Manager, State, Window};
 use tauri_plugin_global_shortcut::{GlobalShortcutExt, Modifiers, Shortcut, ShortcutState};
 
 const TRAY: &str = "main-tray";
@@ -60,9 +60,44 @@ pub fn set_summon_shortcut(app: AppHandle, state: State<'_, SummonShortcut>, bin
     Ok(())
 }
 
+// Changing the memory target lets WebView2 trim idle caches without suspending
+// the IPC loop used by scans, saves and the restore notification.
+fn tray_visibility(app: &AppHandle, hidden: bool) {
+    if let Err(error) = app.emit("tray-hidden", hidden) {
+        eprintln!("Notify tray visibility: {error}");
+    }
+    if let Some(view) = app.get_webview_window("main") {
+        let _ = view.with_webview(move |webview| {
+            use webview2_com::Microsoft::Web::WebView2::Win32::{
+                COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW, COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL,
+                ICoreWebView2_19,
+            };
+            use windows::core::Interface;
+            // SAFETY: with_webview runs on the owning UI thread. Older runtimes
+            // can lack this interface, in which case preview cleanup still runs.
+            unsafe {
+                if let Ok(core) = webview
+                    .controller()
+                    .CoreWebView2()
+                    .and_then(|core| core.cast::<ICoreWebView2_19>())
+                {
+                    let _ = core.SetMemoryUsageTargetLevel(if hidden {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_LOW
+                    } else {
+                        COREWEBVIEW2_MEMORY_USAGE_TARGET_LEVEL_NORMAL
+                    });
+                }
+            }
+        });
+    }
+}
+
 pub fn restore(app: &AppHandle) -> tauri::Result<()> {
     if let Some(window) = app.get_webview_window("main") {
         window.show()?;
+        if app.tray_by_id(TRAY).is_some() {
+            tray_visibility(app, false);
+        }
         if window.is_minimized()? {
             window.unminimize()?;
         }
@@ -126,7 +161,9 @@ pub fn hide_to_tray(window: Window, show_label: String, quit_label: String) -> R
         .inspect_err(|_| {
             app.remove_tray_by_id(TRAY);
         })
-        .map_err(super::err)
+        .map_err(super::err)?;
+    tray_visibility(app, true);
+    Ok(())
 }
 
 #[cfg(test)]

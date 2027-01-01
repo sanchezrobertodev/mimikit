@@ -223,6 +223,8 @@ function ask(agent: Agent): Promise<boolean> {
 }
 
 async function decide(agent: Agent, tool: string, args: unknown): Promise<ToolResult> {
+  if (useStore.getState().trayHidden)
+    return errorResult("not_running", "Mimikit is in the system tray.", "Show Mimikit and retry once the library is visible.");
   let g = gate(agent, { ...useAgents.getState(), made }, tool);
   if (g === "ask") {
     if (!(await ask(agent)))

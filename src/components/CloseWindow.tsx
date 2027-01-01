@@ -1,3 +1,4 @@
+import { listen } from "@tauri-apps/api/event";
 import { getCurrentWindow } from "@tauri-apps/api/window";
 import { useCallback, useEffect, useRef, useState } from "react";
 import { api } from "../api";
@@ -33,6 +34,10 @@ export function CloseWindow() {
 
   useEffect(() => {
     let active = true;
+    // Taskbar minimize, blur and page visibility changes are not tray transitions.
+    const visibility = listen<boolean>("tray-hidden", ({ payload }) => {
+      if (active) useStore.getState().setTrayHidden(payload);
+    });
     const unlisten = getCurrentWindow().onCloseRequested((event) => {
       // The Windows updater may close the running application to replace it.
       if (useAppUpdate.getState().phase === "installing") return;
@@ -44,9 +49,11 @@ export function CloseWindow() {
     });
     const report = (err: unknown) => useStore.getState().setError(err);
     void unlisten.catch(report);
+    void visibility.catch(report);
     return () => {
       active = false;
       void unlisten.then((stop) => stop(), report);
+      void visibility.then((stop) => stop(), report);
     };
   }, [apply]);
 

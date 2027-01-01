@@ -4,13 +4,13 @@ import { useEffect, useRef, useState } from "react";
 import WaveSurfer from "wavesurfer.js";
 import { audioUrl, errorText } from "../api";
 import { t } from "../lib/i18n";
-import { onThemeColors, reducedMotion, themeColor } from "../lib/prefs";
+import { onThemeColors, themeColor } from "../lib/prefs";
 import { useStore } from "../store";
 import type { Asset } from "../types";
 import { toggleChip, usePreviewFailure, useViewerKeys } from "./Viewers";
 
 // Its own chunk: wavesurfer loads on the first audio preview, not at startup.
-export default function AudioView({ asset, full }: { asset: Asset; full: boolean }) {
+export default function AudioView({ asset, full, autoPlay }: { asset: Asset; full: boolean; autoPlay: boolean }) {
   const box = useRef<HTMLDivElement>(null);
   const ws = useRef<WaveSurfer | null>(null);
   const [playing, setPlaying] = useState(false);
@@ -36,13 +36,13 @@ export default function AudioView({ asset, full }: { asset: Asset; full: boolean
     ws.current = w;
     w.on("ready", (d) => {
       setTime({ now: 0, total: d });
-      if (full && !reducedMotion()) void w.play().catch(() => {});
+      if (live && autoPlay) void w.play().catch(() => {});
     });
     w.on("timeupdate", (now) => setTime((x) => ({ ...x, now })));
     w.on("play", () => setPlaying(true));
     w.on("pause", () => setPlaying(false));
     // Read at the end rather than captured, so toggling Loop doesn't reload the waveform.
-    w.on("finish", () => useStore.getState().audioLoop && void w.play(0).catch(() => {}));
+    w.on("finish", () => live && useStore.getState().audioLoop && void w.play(0).catch(() => {}));
     w.on("error", (e) => live && fail(t("audioView.playFailed", { error: errorText(e) })));
     audioUrl(asset).then(
       (url) => {
@@ -54,7 +54,7 @@ export default function AudioView({ asset, full }: { asset: Asset; full: boolean
       live = false;
       w.destroy();
     };
-  }, [asset.id, asset.path, asset.mtime, asset.cacheStamp, full, fail]);
+  }, [asset.id, asset.path, asset.mtime, asset.cacheStamp, full, autoPlay, fail]);
 
   // A theme or accent change repaints the waveform without reloading the audio.
   useEffect(() => onThemeColors(() => ws.current?.setOptions({ waveColor: themeColor("--faint"), progressColor: themeColor("--accent") })), []);

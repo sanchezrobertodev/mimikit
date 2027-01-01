@@ -14,6 +14,7 @@ import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
 import { CloseWindow } from "./components/CloseWindow";
+import { ThumbnailsPaused } from "./components/Thumb";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
 import { useSavedView } from "./components/SavedViews";
@@ -153,10 +154,13 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 }
 
 export default function App() {
+  const hidden = useStore((s) => s.trayHidden);
   // Keep one close listener (and any open prompt) across startup, failure and library handoff.
   return (
     <>
-      <LibraryWindow />
+      <ThumbnailsPaused.Provider value={hidden}>
+        <LibraryWindow />
+      </ThumbnailsPaused.Provider>
       {supportsTray && <CloseWindow />}
       <Toast />
     </>

@@ -311,6 +311,68 @@ function stubStartupEvents() {
   });
 }
 
+test("tray restore coalesces changes, invalidates a deleted selection and never rescans", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  let reads = 0;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  api.listAssets = async () => { reads++; return { assets, seq: 0 }; };
+  await state().init();
+  state().select(1);
+  state().setTrayHidden(true);
+  for (let seq = 1; seq <= 100; seq++)
+    emit!({ seq, removed: [], upserted: [{ ...assets[1], rating: seq % 5 }] });
+  emit!({ seq: 101, removed: [1], upserted: [] });
+  assert.equal(state().assets, assets);
+  assert.equal(state().activeId, 1);
+  state().setTrayHidden(false);
+  state().setTrayHidden(false);
+  assert.equal(state().activeId, null);
+  assert.deepEqual(state().assets, [{ ...assets[1], rating: 0 }]);
+  assert.equal(reads, 1);
+});
+
+test("a tray backlog or sequence gap waits for one fresh snapshot, even across another hide", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  await state().init();
+  let reads = 0;
+  const snapshot = Promise.withResolvers<void>();
+  api.listAssets = async () => {
+    reads++;
+    await snapshot.promise;
+    return { assets: [assets[1]], seq: 2050 };
+  };
+  state().setTrayHidden(true);
+  for (let seq = 1; seq <= 2050; seq++) emit!({ seq, removed: [1], upserted: [] });
+  assert.equal(reads, 0);
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(reads, 1);
+  assert.equal(state().trayHidden, true);
+  state().setTrayHidden(true);
+  snapshot.resolve();
+  await setImmediate();
+  assert.equal(state().trayHidden, true);
+  state().setTrayHidden(false);
+  assert.equal(state().trayHidden, false);
+  assert.deepEqual(state().assets, [assets[1]]);
+  assert.equal(reads, 1);
+  state().select(2);
+  state().setTrayHidden(true);
+  emit!({ seq: 2052, removed: [2], upserted: [] });
+  const replacement = { ...assets[1], path: "/another/file" };
+  api.listAssets = async () => { reads++; return { assets: [replacement], seq: 2052 }; };
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(reads, 2);
+  assert.deepEqual(state().assets, [replacement]);
+  assert.equal(state().activeId, null);
+  assert.equal(state().selected.size, 0);
+  assert.equal(state().trayHidden, false);
+});
+
 test("a second folder keeps early progress, shows a stopped scan and reports an unchanged rescan", async () => {
   stubStartupEvents();
   const { scanPhase } = await vite.ssrLoadModule("/src/lib/startup.ts");

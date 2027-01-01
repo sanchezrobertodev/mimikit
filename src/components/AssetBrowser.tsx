@@ -60,7 +60,7 @@ function hoverPlay(a: Asset | null) {
   if (!hoverAudio) return;
   hoverAudio.pause();
   // Reduced motion also means no media that starts by itself.
-  if (!a || reducedMotion() || !useStore.getState().hoverSound) return;
+  if (!a || useStore.getState().trayHidden || reducedMotion() || !useStore.getState().hoverSound) return;
   hoverTimer = setTimeout(() => {
     audioUrl(a)
       .then((url) => {
@@ -153,7 +153,8 @@ function lines(assets: Asset[], groups: Group[] | null, perRow: number): Line[] 
 export const AssetBrowser = memo(function AssetBrowser({ assets, selected, groups, gallery }: { assets: Asset[]; selected: Asset[]; groups: Group[] | null; gallery: Gallery | null }) {
   const layout = useStore((s) => s.layout);
   const activeId = useStore((s) => s.activeId);
-  useEffect(() => () => hoverPlay(null), [layout]);
+  const hidden = useStore((s) => s.trayHidden);
+  useEffect(() => () => hoverPlay(null), [layout, hidden]);
   return (
     <AssetActions order={assets} selected={selected}>
       {layout === "masonry" || layout === "contact" ? <Mosaic assets={assets} groups={groups} dense={layout === "contact"} /> :

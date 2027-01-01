@@ -1,7 +1,7 @@
 import clsx from "clsx";
 import { convertFileSrc } from "@tauri-apps/api/core";
 import { FileCode2 } from "lucide-react";
-import { useEffect, useRef, useState, useSyncExternalStore } from "react";
+import { createContext, useContext, useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { assetUrl } from "../api";
 import { previewKey } from "../lib/browsing";
 import { holdFont } from "../lib/fonts";
@@ -13,6 +13,9 @@ import { isHtml } from "./documents/paths";
 
 const stable = () => 0;
 const noop = () => () => {};
+
+// Even long, non-virtualized lists share one subscription to the store.
+export const ThumbnailsPaused = createContext(false);
 
 /** Sprites this small are pixel art: scale them up crisp instead of blurry. */
 export const isTiny = (a: Asset) => !!a.width && !!a.height && a.width <= 64 && a.height <= 64;
@@ -62,7 +65,8 @@ export function Thumb({
   const [family, setFamily] = useState<string | null>(null);
   const [failed, setFailed] = useState(false);
   const [observed, setObserved] = useState(false);
-  const onScreen = visible ?? observed;
+  const hidden = useContext(ThumbnailsPaused);
+  const onScreen = !hidden && (visible ?? observed);
   const box = useRef<HTMLDivElement>(null);
   const model = asset.kind === "model" && asset.ext !== "blend" && onScreen;
   const linked = model || (onScreen && size !== "row" && isHtml(asset.ext));
@@ -101,7 +105,7 @@ export function Thumb({
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [saved, onScreen, revision, asset.id, asset.mtime, asset.cacheStamp, asset.size, asset.kind, asset.ext, asset.path]);
 
-  const picture = src && !failed;
+  const picture = !hidden && src && !failed;
   const html = saved === undefined && onScreen && isHtml(asset.ext);
   return (
     <div
