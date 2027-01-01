@@ -9,6 +9,24 @@
     "about": "À propos",
     "help": "Aide"
   },
+  "summon": {
+    "label": "Afficher Mimikit au premier plan",
+    "hint": "Utilisez Ctrl ou Alt avec une autre touche pour afficher Mimikit depuis toute application. Le raccourci par défaut est {{shortcut}}.",
+    "disable": "Désactiver",
+    "disabled": "Désactivé",
+    "invalid": "Saisissez un raccourci valide, par exemple Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} est indisponible. Essayez une autre combinaison ou libérez-la puis enregistrez à nouveau."
+  },
+  "closeWindow": {
+    "label": "À la fermeture de la fenêtre",
+    "ask": "Toujours demander",
+    "tray": "Réduire dans la zone de notification",
+    "quit": "Quitter Mimikit",
+    "title": "Fermer Mimikit ?",
+    "hint": "Une fois réduit, Mimikit reste actif. Cliquez sur son icône dans la zone de notification pour rouvrir la fenêtre.",
+    "remember": "Mémoriser mon choix",
+    "show": "Afficher Mimikit"
+  },
   "appearance": {
     "language": "Langue",
     "languageHint": "La fenêtre se recharge pour changer de langue.",

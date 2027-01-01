@@ -192,6 +192,8 @@ export type CleanupMode = "orphans" | "trim" | "clear";
 export interface StorageReview { count: number; bytes: number; protected: number; token: string }
 
 export const api = {
+  setSummonShortcut: (binding: string) => invoke<void>("set_summon_shortcut", { binding }),
+  hideToTray: () => invoke<void>("hide_to_tray", { showLabel: t("settings.closeWindow.show"), quitLabel: t("settings.closeWindow.quit") }),
   archiveFolder: (session: string, first: boolean, location: ArchiveLocation) =>
     invoke<ArchiveFolder>("archive_folder", { session, first, location }),
   archiveValid: (session: string) => invoke<boolean>("archive_valid", { session }),

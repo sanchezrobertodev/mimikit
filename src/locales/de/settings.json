@@ -9,6 +9,24 @@
     "about": "Info",
     "help": "Hilfe"
   },
+  "summon": {
+    "label": "Mimikit in den Vordergrund holen",
+    "hint": "Drücke Strg oder Alt mit einer weiteren Taste, um Mimikit aus jeder App aufzurufen. Standard ist {{shortcut}}.",
+    "disable": "Deaktivieren",
+    "disabled": "Aus",
+    "invalid": "Gib eine gültige Tastenkombination ein, z. B. Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} ist nicht verfügbar. Wähle eine andere Kombination oder gib sie frei und speichere erneut."
+  },
+  "closeWindow": {
+    "label": "Beim Schließen des Fensters",
+    "ask": "Jedes Mal fragen",
+    "tray": "In den Infobereich minimieren",
+    "quit": "Mimikit beenden",
+    "title": "Mimikit schließen?",
+    "hint": "Beim Minimieren läuft Mimikit weiter. Klicke auf sein Symbol im Infobereich, um das Fenster wieder zu öffnen.",
+    "remember": "Auswahl merken",
+    "show": "Mimikit anzeigen"
+  },
   "appearance": {
     "language": "Sprache",
     "languageHint": "Zum Wechseln wird das Fenster neu geladen.",

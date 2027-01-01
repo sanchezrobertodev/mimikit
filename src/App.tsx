@@ -13,6 +13,7 @@ import { ArchiveBrowser } from "./components/ArchiveBrowser";
 import { CollectionsView } from "./components/CollectionsView";
 import { DuplicatesView } from "./components/DuplicatesView";
 import { FullView } from "./components/FullView";
+import { CloseWindow } from "./components/CloseWindow";
 import { BrowseBar, Header } from "./components/Header";
 import { HomeView } from "./components/HomeView";
 import { useSavedView } from "./components/SavedViews";
@@ -46,7 +47,7 @@ import { baseName, rootLabel } from "./lib/format";
 import { rowStep } from "./lib/grid";
 import { resolveSelection } from "./lib/selection";
 import { t } from "./lib/i18n";
-import { applyTheme, onSystemThemeChange } from "./lib/prefs";
+import { applyTheme, onSystemThemeChange, supportsTray } from "./lib/prefs";
 import { isMac, shortcut } from "./lib/shortcuts";
 import { sidebarRail, useStore } from "./store";
 import type { Asset } from "./types";
@@ -152,6 +153,17 @@ function Empty({ title, body, action }: { title: string; body: string; action?: 
 }
 
 export default function App() {
+  // Keep one close listener (and any open prompt) across startup, failure and library handoff.
+  return (
+    <>
+      <LibraryWindow />
+      {supportsTray && <CloseWindow />}
+      <Toast />
+    </>
+  );
+}
+
+function LibraryWindow() {
   const s = useStore();
   // Keep the replay counter alive on pages without a filter toolbar, including Home.
   useSavedView();
@@ -569,7 +581,6 @@ export default function App() {
       {s.modal === "missing" && <MissingDialog />}
       <UpdateDialog />
       <AgentAsk />
-      <Toast />
     </div>
   );
 }

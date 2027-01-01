@@ -42,6 +42,8 @@ Optional features include [local search by meaning](docs/search-by-meaning.md), 
 
 ## Contribute
 
+Thanks to [zhangzifan69-a11y](https://github.com/zhangzifan69-a11y) for contributing the [Windows tray, global shortcut and single-instance support](https://github.com/sanchezrobertodev/mimikit/pull/74).
+
 Install Node.js 24, stable Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). Run `npm ci` and `npm run tauri dev`. Use `make check` before opening a pull request.
 
 [Shortcuts, storage and troubleshooting](docs/library-reference.md) · [Translations](src/locales/README.md) · [Release guide](docs/releasing.md) · [MIT license](LICENSE)

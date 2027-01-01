@@ -9,6 +9,24 @@
     "about": "Acerca de",
     "help": "Ayuda"
   },
+  "summon": {
+    "label": "Traer Mimikit al frente",
+    "hint": "Usa Ctrl o Alt con otra tecla para mostrar Mimikit desde cualquier aplicación. El atajo predeterminado es {{shortcut}}.",
+    "disable": "Desactivar",
+    "disabled": "Desactivado",
+    "invalid": "Introduce una combinación válida, como Ctrl+Shift+M.",
+    "unavailable": "{{shortcut}} no está disponible. Prueba otra combinación o libérala y vuelve a guardar."
+  },
+  "closeWindow": {
+    "label": "Al cerrar la ventana",
+    "ask": "Preguntar siempre",
+    "tray": "Minimizar a la bandeja",
+    "quit": "Salir de Mimikit",
+    "title": "¿Cerrar Mimikit?",
+    "hint": "Al minimizar, Mimikit sigue en ejecución. Haz clic en su icono del área de notificación para volver.",
+    "remember": "Recordar mi elección",
+    "show": "Mostrar Mimikit"
+  },
   "appearance": {
     "language": "Idioma",
     "languageHint": "La ventana se recarga para cambiarlo.",
