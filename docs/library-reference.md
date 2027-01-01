@@ -28,6 +28,16 @@ and collections or copy files. In a collection, **Copy to folder…** lets you c
 or whole collection. Review names and unavailable files before copying. **Preserve folders** keeps relative paths
 and separates different source roots.
 
+## Windows system tray
+
+When closing the window, choose **Minimize to tray** to keep Mimikit running or **Quit Mimikit** to exit. Press **Esc** to cancel. If you select **Remember my choice**, you can change it later under **Settings → General → When closing the window**.
+
+- Click the tray icon or right-click it and choose **Show Mimikit**. Look under the taskbar’s up arrow if the icon is hidden. If the icon disappears, launch Mimikit again to bring the existing window back.
+- Press **Ctrl+Shift+M** from another app. If the shortcut is taken, change it or turn it off under **Settings → General → Bring Mimikit to the foreground**.
+- To exit from the tray, right-click the icon and choose **Quit Mimikit**. Let any copies or imports finish first.
+
+While hidden, previews pause and large 3D scenes can unload. A preview may take a moment to reload. Start playback again when you return. Copies and scans can continue in the background. Your folder refresh setting stays the same, including **Manual**.
+
 ## File handling
 
 Removing a folder from the library leaves its files in place. **Copy to folder** creates new files. In **Duplicates**, Mimikit checks that the extra copies are still identical before moving them to the Trash with your confirmation. If a file moved while Mimikit was closed, [relink it](first-export.md#if-a-file-moves).

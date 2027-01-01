@@ -29,6 +29,8 @@ Find sprites, models and sounds across folders and ZIPs. Mimikit is a free, open
 
 Windows and macOS may warn about an unverified publisher. Use the [official release](https://github.com/sanchezrobertodev/mimikit/releases/latest). [Updates](docs/updates.md) are built in except for the `.deb`, which you update manually.
 
+On Windows, choose [Minimize to tray](docs/library-reference.md#windows-system-tray) when closing Mimikit. Press **Ctrl+Shift+M** to bring it back.
+
 ## Explore the library
 
 - **Browse** with Grid, List, Folder gallery, Filmstrip, Columns, Details, Masonry or Contact Sheet. [Save a view](docs/saved-views.md) for a folder, pack or collection.

@@ -25,10 +25,12 @@ export default function ModelView({ hidden = false, ...props }: Omit<ModelProps,
     const timeout = setTimeout(() => setReleased(true), 1500);
     return () => clearTimeout(timeout);
   }, [hidden]);
-  return released ? null : <Scene {...props} hidden={hidden} />;
+  // A long stay unmounts Scene. On the first render back, seed the new
+  // mixer paused, just like the still-mounted mixer on a quick return.
+  return hidden && released ? null : <Scene {...props} hidden={hidden} startPaused={released} />;
 }
 
-function Scene({ asset, full, hidden }: ModelProps) {
+function Scene({ asset, full, hidden, startPaused }: ModelProps & { startPaused: boolean }) {
   const suspended = useRef(hidden);
   suspended.current = hidden;
   const box = useRef<HTMLDivElement>(null);
@@ -36,7 +38,7 @@ function Scene({ asset, full, hidden }: ModelProps) {
   // Turning the model without dragging it (WCAG 2.5.7).
   const [spin, setSpin] = useState(false);
   // Animated models play their first clip unless the OS asks for reduced motion; full screen can toggle it.
-  const [playClip, setPlayClip] = useState(() => !reducedMotion());
+  const [playClip, setPlayClip] = useState(() => !startPaused && !reducedMotion());
   const playing = useRef(playClip);
   playing.current = playClip;
   // Which of the model's animations shows; full screen can pick another.
