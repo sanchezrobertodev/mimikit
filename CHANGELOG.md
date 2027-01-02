@@ -5,6 +5,16 @@ All notable changes to Mimikit (called Asset Den until 0.4.0) are documented her
 
 ## [Unreleased]
 
+## [1.2.2] - 2027-01-01
+
+### Added
+
+- On Windows, choose whether closing Mimikit quits the app or keeps it in the system tray. Click the tray icon, press **Ctrl+Shift+M** or launch Mimikit again to return. Change the shortcut or turn it off in **Settings → General**. Thanks to [zhangzifan69-a11y](https://github.com/zhangzifan69-a11y) for the original [Windows tray and shortcut implementation](https://github.com/sanchezrobertodev/mimikit/pull/74).
+
+### Changed
+
+- While Mimikit is in the Windows tray, previews pause and large 3D scenes can unload. Scans and copies continue. Returning keeps your selection and leaves playback paused.
+
 ## [1.2.1] - 2026-12-30
 
 ### Added

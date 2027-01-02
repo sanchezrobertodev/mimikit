@@ -39,6 +39,12 @@ function run(program, ...args) {
   execFileSync(program, args, { stdio: "inherit" });
 }
 
+// Probe the system registration without sending keystrokes to the runner.
+// Check availability before and after the installed process as a control.
+function checkWindowsShortcut(state) {
+  run("pwsh", "-NoProfile", "-NonInteractive", "-File", "scripts/validate-shortcut.ps1", state);
+}
+
 // A separate root on each launch proves it is this process that scanned it.
 async function scan(label, command, args = [], env = {}) {
   const source = mkdtempSync(join(tmp, "Read only "));
@@ -73,6 +79,11 @@ async function scan(label, command, args = [], env = {}) {
         assert.equal(row.kind, name === "Tile.png" ? "image" : "other");
         assert.deepEqual(readFileSync(join(source, name)), bytes);
       }
+      if (win) {
+        checkWindowsShortcut("Registered");
+        // A second launch must return to the running instance and exit.
+        execFileSync(command, [], { timeout: 15000, stdio: "inherit" });
+      }
       assert.ok(app.exitCode === null && !app.signalCode, label + " exited after scan");
       const result = `${label} ${version} launched and indexed read-only PNG, HTML and HTM files without changing them`;
       console.log(result);
@@ -96,7 +107,10 @@ try {
   if (win) {
     const dest = join(tmp, "installed");
     run(artifact("nsis", "-setup.exe"), "/S", "/D=" + dest);
+    checkWindowsShortcut("Available");
     await scan("Windows x64 NSIS", join(dest, "mimikit.exe"));
+    checkWindowsShortcut("Available");
+    appendFileSync(process.env.GITHUB_STEP_SUMMARY, "- Windows shortcut registration, release and second launch passed\n");
   } else if (mac) {
     const mount = join(tmp, "mounted");
     run("hdiutil", "attach", "-readonly", "-nobrowse", "-mountpoint", mount, artifact("dmg", ".dmg"));

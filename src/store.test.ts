@@ -13,6 +13,7 @@ const vite = await createServer({
 });
 const { useStore } = await vite.ssrLoadModule("/src/store.ts");
 const { api } = await vite.ssrLoadModule("/src/api.ts");
+const { loadPrefs } = await vite.ssrLoadModule("/src/lib/prefs.ts");
 const { addLocale } = await vite.ssrLoadModule("/src/lib/i18n.ts");
 addLocale("en", "store", messages);
 const state = useStore.getState;
@@ -25,6 +26,41 @@ const initial = () => [
   { id: 1, name: "A", favorite: true, rating: 4 },
   { id: 2, name: "B", favorite: false, rating: 0 },
 ];
+
+test("tray choices survive restart and a shortcut conflict keeps the previous binding", async (t) => {
+  const original = Object.getOwnPropertyDescriptor(globalThis, "localStorage");
+  let stored = "{}";
+  Object.defineProperty(globalThis, "localStorage", { configurable: true, value: {
+    getItem: () => stored,
+    setItem: (_: string, value: string) => { stored = value; },
+  } });
+  const { closeBehavior, summonShortcut, summonActive } = state();
+  try {
+    assert.equal(loadPrefs().closeBehavior, "ask");
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+M");
+    stored = JSON.stringify({ closeBehavior: "unexpected", summonShortcut: 42 });
+    assert.equal(loadPrefs().closeBehavior, "ask");
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+M");
+    t.mock.method(api, "setSummonShortcut", async (binding: string) => {
+      if (binding === "Ctrl+K") throw "shortcut_unavailable";
+    });
+    state().setCloseBehavior("tray");
+    await state().setSummonShortcut(" Ctrl + Shift + T ");
+    await assert.rejects(state().setSummonShortcut("Ctrl+K"));
+    assert.equal(state().summonActive, true);
+    assert.equal(loadPrefs().summonShortcut, "Ctrl+Shift+T");
+    assert.equal(loadPrefs().closeBehavior, "tray");
+    await state().setSummonShortcut("");
+    state().setCloseBehavior("quit");
+    assert.equal(state().summonActive, false);
+    assert.equal(loadPrefs().summonShortcut, "");
+    assert.equal(loadPrefs().closeBehavior, "quit");
+  } finally {
+    useStore.setState({ closeBehavior, summonShortcut, summonActive });
+    if (original) Object.defineProperty(globalThis, "localStorage", original);
+    else Reflect.deleteProperty(globalThis, "localStorage");
+  }
+});
 let assets = initial();
 let members: Set<number>;
 let writes: number[][];
@@ -274,6 +310,87 @@ function stubStartupEvents() {
     findDuplicates: noop,
   });
 }
+
+test("tray restore coalesces changes, invalidates a deleted selection and never rescans", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  let reads = 0;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  api.listAssets = async () => { reads++; return { assets, seq: 0 }; };
+  await state().init();
+  state().select(1);
+  state().setTrayHidden(true);
+  for (let seq = 1; seq <= 100; seq++)
+    emit!({ seq, removed: [], upserted: [{ ...assets[1], rating: seq % 5 }] });
+  emit!({ seq: 101, removed: [1], upserted: [] });
+  assert.equal(state().assets, assets);
+  assert.equal(state().activeId, 1);
+  state().setTrayHidden(false);
+  state().setTrayHidden(false);
+  assert.equal(state().activeId, null);
+  assert.deepEqual(state().assets, [{ ...assets[1], rating: 0 }]);
+  assert.equal(reads, 1);
+});
+
+test("a discarded tray backlog invalidates reused IDs even outside the selection", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  await state().init();
+  state().select(2);
+  const sheet = { cols: 2, rows: 2, fps: 12 };
+  useStore.setState({ sheets: { 1: sheet, 2: sheet }, palettes: new Map([[1, []], [2, []]]) });
+  state().setTrayHidden(true);
+  emit!({ seq: 1, removed: Array.from({ length: 2049 }, (_, i) => 1 + i * 2), upserted: [] });
+  api.listAssets = async () => ({ assets: [{ ...assets[0], path: "/replacement.png" }, assets[1]], seq: 2 });
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(state().activeId, 2);
+  assert.deepEqual(state().sheets, { 2: sheet });
+  assert.deepEqual([...state().palettes.keys()], [2]);
+  useStore.setState({ sheets: {}, palettes: null });
+});
+
+test("a tray backlog or sequence gap waits for one fresh snapshot, even across another hide", async () => {
+  stubStartupEvents();
+  let emit: (event: unknown) => void;
+  api.onAssetsDelta = (cb: typeof emit) => { emit = cb; };
+  await state().init();
+  let reads = 0;
+  const snapshot = Promise.withResolvers<void>();
+  api.listAssets = async () => {
+    reads++;
+    await snapshot.promise;
+    return { assets: [assets[1]], seq: 2050 };
+  };
+  state().setTrayHidden(true);
+  for (let seq = 1; seq <= 2050; seq++) emit!({ seq, removed: [1], upserted: [] });
+  assert.equal(reads, 0);
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(reads, 1);
+  assert.equal(state().trayHidden, true);
+  state().setTrayHidden(true);
+  snapshot.resolve();
+  await setImmediate();
+  assert.equal(state().trayHidden, true);
+  state().setTrayHidden(false);
+  assert.equal(state().trayHidden, false);
+  assert.deepEqual(state().assets, [assets[1]]);
+  assert.equal(reads, 1);
+  state().select(2);
+  state().setTrayHidden(true);
+  emit!({ seq: 2052, removed: [2], upserted: [] });
+  const replacement = { ...assets[1], path: "/another/file" };
+  api.listAssets = async () => { reads++; return { assets: [replacement], seq: 2052 }; };
+  state().setTrayHidden(false);
+  await setImmediate();
+  assert.equal(reads, 2);
+  assert.deepEqual(state().assets, [replacement]);
+  assert.equal(state().activeId, null);
+  assert.equal(state().selected.size, 0);
+  assert.equal(state().trayHidden, false);
+});
 
 test("a second folder keeps early progress, shows a stopped scan and reports an unchanged rescan", async () => {
   stubStartupEvents();

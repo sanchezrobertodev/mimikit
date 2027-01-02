@@ -10,13 +10,35 @@ import type { Asset } from "../types";
 import { chip, Note, toggleChip, usePreviewFailure } from "./Viewers";
 
 // Its own chunk: three.js loads on the first model preview, not at startup.
-export default function ModelView({ asset, full }: { asset: Asset; full: boolean }) {
+type ModelProps = { asset: Asset; full: boolean; hidden: boolean };
+
+// Recreating a large texture and WebGL context on every quick toggle can leave
+// several decodes pending GPU cleanup. Stop drawing now, release the scene once
+// the window has stayed in the tray for a moment.
+export default function ModelView({ hidden = false, ...props }: Omit<ModelProps, "hidden"> & { hidden?: boolean }) {
+  const [released, setReleased] = useState(hidden);
+  useEffect(() => {
+    if (!hidden) {
+      setReleased(false);
+      return;
+    }
+    const timeout = setTimeout(() => setReleased(true), 1500);
+    return () => clearTimeout(timeout);
+  }, [hidden]);
+  // A long stay unmounts Scene. On the first render back, seed the new
+  // mixer paused, just like the still-mounted mixer on a quick return.
+  return hidden && released ? null : <Scene {...props} hidden={hidden} startPaused={released} />;
+}
+
+function Scene({ asset, full, hidden, startPaused }: ModelProps & { startPaused: boolean }) {
+  const suspended = useRef(hidden);
+  suspended.current = hidden;
   const box = useRef<HTMLDivElement>(null);
   const [wireframe, setWireframe] = useState(false);
   // Turning the model without dragging it (WCAG 2.5.7).
   const [spin, setSpin] = useState(false);
   // Animated models play their first clip unless the OS asks for reduced motion; full screen can toggle it.
-  const [playClip, setPlayClip] = useState(() => !reducedMotion());
+  const [playClip, setPlayClip] = useState(() => !startPaused && !reducedMotion());
   const playing = useRef(playClip);
   playing.current = playClip;
   // Which of the model's animations shows; full screen can pick another.
@@ -66,10 +88,11 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
     // Static models can be millions of triangles. Draw only when the view
     // changes. OrbitControls emits changes during damping as well as input.
     const requestDraw = () => {
-      if (live && object && raf === undefined) raf = requestAnimationFrame(draw);
+      if (live && !suspended.current && object && raf === undefined) raf = requestAnimationFrame(draw);
     };
     function draw(now: number) {
       raf = undefined;
+      if (!live || suspended.current) return;
       const dt = lastFrame === undefined ? 0 : Math.min((now - lastFrame) / 1000, 0.1);
       if (playing.current) mixer?.update(dt);
       controls.update(dt);
@@ -144,6 +167,12 @@ export default function ModelView({ asset, full }: { asset: Asset; full: boolean
   useEffect(() => { wire.current(wireframe); redraw.current(); }, [wireframe, info]);
   useEffect(() => { rotate.current(spin); redraw.current(); }, [spin, info]);
   useEffect(() => { redraw.current(); }, [playClip]);
+  useEffect(() => {
+    if (hidden) {
+      setSpin(false);
+      setPlayClip(false);
+    } else redraw.current();
+  }, [hidden]);
 
   return (
     <div className={clsx("stripes relative w-full overflow-hidden rounded-xl", full ? "h-full" : "h-[200px]")}>

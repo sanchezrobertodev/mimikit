@@ -17,7 +17,7 @@ import type { restoreVisit } from "./lib/navigation";
 import { startTiming } from "./lib/timings";
 import type { TaggingStatus } from "./lib/tagging";
 import { markSeen, seenVersion } from "./lib/news";
-import { applyTheme, loadPrefs, savePrefs, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
+import { applyTheme, loadPrefs, savePrefs, supportsTray, type AiPrefs, type GroupBy, type KindLabels, type Layout, type Prefs, type SortKey, type StartView, type Theme } from "./lib/prefs";
 import type { AccentId } from "./lib/themes";
 import { forgetThumbnails, refreshLinkedThumbnails, saveFontSample, thumbnailFor } from "./lib/thumbs";
 import type { GalleryLocation } from "./lib/gallery";
@@ -161,6 +161,11 @@ interface State extends Prefs {
   setPixelated: (p: boolean) => void;
   setKindLabels: (l: KindLabels) => void;
   setStartView: (v: StartView) => void;
+  setCloseBehavior: (value: Prefs["closeBehavior"]) => void;
+  trayHidden: boolean;
+  setTrayHidden: (hidden: boolean) => void;
+  summonActive: boolean;
+  setSummonShortcut: (binding: string) => Promise<void>;
   setCheckUpdates: (on: boolean) => void;
   setAudioLoop: (on: boolean) => void;
   setHoverSound: (on: boolean) => void;
@@ -296,8 +301,8 @@ export const useStore = create<State>((set, get, store) => {
   const enqueuing = new Map<number, Promise<void>>();
   let adding = 0;
   const persist = () => {
-    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
-    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
+    const { theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, summonShortcut, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai } = get();
+    savePrefs({ theme, accent, language, sort, layout, thumbSize, pixelated, kindLabels, startView, closeBehavior, summonShortcut, recentFolders, groupBy, collapsedGroups, subfolders, checkUpdates, audioLoop, hoverSound, sidebar, ai });
   };
   narrowQuery?.addEventListener("change", (e) => set({ narrow: e.matches, narrowOpen: false }));
   // Every way of opening a folder updates the recent list, so it is saved here rather than by each one.
@@ -411,7 +416,12 @@ export const useStore = create<State>((set, get, store) => {
    * failed. True if it patched.
    */
   const applyIncoming = () => {
-    if (loading) return false;
+    if (loading || parked) return false;
+    if (discardedThrough > seq) {
+      discardedThrough = -1;
+      void get().reload();
+      return false;
+    }
     if (seq < 0) {
       // Before the first load, deltas wait for it. A failed load clears `incoming`, so it doesn't retry itself forever.
       if (loadFailed && incoming.length) void get().reload();
@@ -440,9 +450,21 @@ export const useStore = create<State>((set, get, store) => {
   // update takes long to render (big libraries: every update re-sorts the whole list), so the UI stays responsive.
   let last = 0;
   let gap = 1000;
+  let frameGeneration = 0;
+  let parked = false;
+  let deferredRows = 0;
+  let discardedThrough = -1;
+  let resumeChanges: (() => void) | undefined;
+  // A gap requires a snapshot. Keep viewers and agents paused until it lands.
+  const finishRestore = () => {
+    if (parked || loading || !get().trayHidden) return;
+    set({ trayHidden: false });
+    resumeChanges?.();
+    resumeChanges = undefined;
+  };
   let queued: ReturnType<typeof setTimeout> | null = null;
   const flush = () => {
-    if (queued) return;
+    if (queued || get().trayHidden) return;
     const wait = last + gap - Date.now();
     if (wait > 0) {
       queued = setTimeout(() => {
@@ -455,11 +477,32 @@ export const useStore = create<State>((set, get, store) => {
     const start = performance.now();
     if (!applyIncoming()) return;
     // Two frames later the update has rendered; wait at least 4x that long before the next one.
-    requestAnimationFrame(() => requestAnimationFrame(() => (gap = Math.max(1000, 4 * (performance.now() - start)))));
+    const generation = frameGeneration;
+    requestAnimationFrame(() => requestAnimationFrame(() => {
+      if (generation === frameGeneration) gap = Math.max(1000, 4 * (performance.now() - start));
+    }));
   };
 
   return {
     ...prefs,
+    trayHidden: false,
+    setTrayHidden: (trayHidden) => {
+      if (parked === trayHidden) return;
+      parked = trayHidden;
+      // A throttled animation frame is not a measure of foreground rendering cost.
+      frameGeneration++;
+      last = 0;
+      gap = 1000;
+      if (queued) clearTimeout(queued);
+      queued = null;
+      deferredRows = 0;
+      if (trayHidden) set({ trayHidden });
+      else {
+        applyIncoming();
+        finishRestore();
+      }
+    },
+    summonActive: false,
     navigationReplay: 0,
     galleryLocation: null,
     replay: (visit, pack) => set((s) => ({
@@ -535,7 +578,19 @@ export const useStore = create<State>((set, get, store) => {
     expanded: new Set(),
 
     init: async () => {
+      if (supportsTray && get().summonShortcut) void get().setSummonShortcut(get().summonShortcut).catch(get().setError);
       await api.onAssetsDelta((d) => {
+        // Keep the native watcher running. Small bursts cost one UI update on return.
+        // For a large import remember only the revision a fresh snapshot must cover.
+        if (get().trayHidden) {
+          deferredRows += Math.max(1, d.removed.length + d.upserted.length);
+          if (deferredRows > 2048) {
+            for (const item of incoming) discardedThrough = Math.max(discardedThrough, item.seq);
+            discardedThrough = Math.max(discardedThrough, d.seq);
+            incoming = [];
+            return;
+          }
+        }
         incoming.push(d);
         flush();
       });
@@ -608,12 +663,20 @@ export const useStore = create<State>((set, get, store) => {
         .then((r) => r && get().showToast(t("store.restored")), get().setError);
       let pending: ReturnType<typeof setTimeout> | null = null;
       let metadata = false;
-      await api.onAssetsChanged((visibilityChanged) => {
+      const changed = (visibilityChanged: boolean) => {
         // A burst can include both ordinary edits and a missing record returning.
         metadata ||= visibilityChanged;
         duplicateAsk.cancel();
         if (pending) clearTimeout(pending);
+        if (get().trayHidden) {
+          resumeChanges = () => changed(false);
+          return;
+        }
         pending = setTimeout(async () => {
+          if (get().trayHidden) {
+            resumeChanges = () => changed(false);
+            return;
+          }
           applyIncoming();
           if (get().folderState?.folders.length) void refreshFolders();
           if (metadata) {
@@ -629,7 +692,8 @@ export const useStore = create<State>((set, get, store) => {
           }
           await get().findDuplicates(true);
         }, 150);
-      });
+      };
+      await api.onAssetsChanged(changed);
       await get().reload();
       // A first run has nothing new to announce: Home's "updated" note starts from this version.
       if (seq >= 0 && !get().roots.length && seenVersion() === null) getVersion().then(markSeen, () => {});
@@ -659,11 +723,23 @@ export const useStore = create<State>((set, get, store) => {
         if (!initial) refreshLinkedThumbnails();
         loadFailed = false;
         // The preview can have one selection. Don't build a full ID index for it.
-        let ids: Set<number> | undefined;
+        let ids: Set<number> | Map<number, Asset> | undefined;
+        const current = get();
         const has = (id: number) => {
           if (page) {
             const saved = page.assets.find((a) => a.id === id);
             return !!saved && list.assets.some((a) => a.id === id && a.path === saved.path && a.rootId === saved.rootId);
+          }
+          if (!ids && current.trayHidden) {
+            // A discarded delta may have removed and reused any cached ID, including
+            // sheets and palettes for files that are no longer selected.
+            const byId = new Map<number, Asset>();
+            for (const asset of list.assets) byId.set(asset.id, asset);
+            for (const old of current.assets) {
+              const next = byId.get(old.id);
+              if (next && (old.rootId !== next.rootId || old.path !== next.path)) byId.delete(old.id);
+            }
+            ids = byId;
           }
           if (!ids) {
             ids = new Set<number>();
@@ -697,7 +773,9 @@ export const useStore = create<State>((set, get, store) => {
       } catch (e) {
         // Keeping a gap would retry the failing load at once, forever. The next delta finds the gap (or no load) and retries.
         incoming = [];
+        discardedThrough = -1;
         loadFailed = true;
+        if (get().trayHidden) set({ activeId: null, selected: new Set(), peek: false, full: false });
         if (get().opening) set({ startup: null, openingError: errorText(e), selected: new Set(), activeId: null });
         else get().setError(e);
       } finally {
@@ -705,6 +783,7 @@ export const useStore = create<State>((set, get, store) => {
       }
       // Deltas that arrived during the load, minus the ones it already had.
       applyIncoming();
+      finishRestore();
       if (initial && seq >= 0 && !loadFailed) startTiming("startup.ready", 0)?.(true);
       if (!loadFailed) void refreshFolders();
     },
@@ -908,6 +987,23 @@ export const useStore = create<State>((set, get, store) => {
       else void api.workspaceId().then((workspaceId) => {
         if (get().startView === "resume") set({ workspaceId });
       }, get().setError);
+    },
+    setCloseBehavior: (closeBehavior) => {
+      set({ closeBehavior });
+      persist();
+    },
+    setSummonShortcut: async (binding) => {
+      const shortcut = binding.split("+").map((part) => part.trim()).join("+");
+      try {
+        await api.setSummonShortcut(shortcut);
+      } catch (e) {
+        if (e === "invalid_shortcut") throw new Error(t("settings.summon.invalid"));
+        if (e === "shortcut_unavailable") throw new Error(t("settings.summon.unavailable", { shortcut }));
+        throw e;
+      }
+      const changed = get().summonShortcut !== shortcut;
+      set({ summonShortcut: shortcut, summonActive: !!shortcut });
+      if (changed) persist();
     },
     setCheckUpdates: (checkUpdates) => {
       set({ checkUpdates });

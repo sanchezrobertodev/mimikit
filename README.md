@@ -29,6 +29,8 @@ Find sprites, models and sounds across folders and ZIPs. Mimikit is a free, open
 
 Windows and macOS may warn about an unverified publisher. Use the [official release](https://github.com/sanchezrobertodev/mimikit/releases/latest). [Updates](docs/updates.md) are built in except for the `.deb`, which you update manually.
 
+On Windows, choose [Minimize to tray](docs/library-reference.md#windows-system-tray) when closing Mimikit. Press **Ctrl+Shift+M** to bring it back.
+
 ## Explore the library
 
 - **Browse** with Grid, List, Folder gallery, Filmstrip, Columns, Details, Masonry or Contact Sheet. [Save a view](docs/saved-views.md) for a folder, pack or collection.
@@ -41,6 +43,8 @@ Windows and macOS may warn about an unverified publisher. Use the [official rele
 Optional features include [local search by meaning](docs/search-by-meaning.md), [Ask](docs/ask.md), [tag suggestions](docs/suggest-tags.md) and [agent tools](docs/ai-agents.md). The guides explain what each feature downloads or shares.
 
 ## Contribute
+
+Thanks to [zhangzifan69-a11y](https://github.com/zhangzifan69-a11y) for contributing the [Windows tray, global shortcut and single-instance support](https://github.com/sanchezrobertodev/mimikit/pull/74).
 
 Install Node.js 24, stable Rust and the [Tauri prerequisites](https://tauri.app/start/prerequisites/). Run `npm ci` and `npm run tauri dev`. Use `make check` before opening a pull request.
 

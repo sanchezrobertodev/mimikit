@@ -27,6 +27,10 @@ const releases = new Map([
     version: "1.2.0", schema: 12, targetSchema: 12,
     sha256: "c11fc862ba06826a08e3413ea22ac4d71a917e05d0291a221c6291ae68482047",
   }],
+  ["1.2.2", {
+    version: "1.2.1", schema: 12, targetSchema: 12,
+    sha256: "10940b67cf713978681e1c53a0197ae5d2db23dbb23a600e0d485470917547d2",
+  }],
 ]);
 
 export function upgradeBaseline(version, branch = "", legacy = false, direct = false) {
@@ -37,7 +41,7 @@ export function upgradeBaseline(version, branch = "", legacy = false, direct = f
   assert.ok([target, entry.version].includes(version), "Unexpected build version for " + target);
   // The second profile skips one release, using the preceding target's reviewed pin.
   if (direct) {
-    assert.ok(!legacy && ["1.0.3", "1.1.0", "1.2.0", "1.2.1"].includes(target), "Expected a reviewed direct upgrade without legacy mode");
+    assert.ok(!legacy && ["1.0.3", "1.1.0", "1.2.0", "1.2.1", "1.2.2"].includes(target), "Expected a reviewed direct upgrade without legacy mode");
   }
   const from = legacy ? releases.get("1.0.1") : direct ? releases.get(entry.version) : entry;
   assert.ok(from, "Missing installer pin for " + target);

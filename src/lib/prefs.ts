@@ -1,6 +1,7 @@
 // Per-viewer UI preferences. Storage can be unavailable, so every access is guarded.
 
 import { getCurrentWindow } from "@tauri-apps/api/window";
+import { isTauri } from "@tauri-apps/api/core";
 import type { FolderFilter } from "../types";
 import { readCollapsed, readGroupBy, readLayout, type GroupBy, type Layout } from "./browsing";
 import { ACCENTS, THEMES, accentById, themeById, type AccentId, type Scheme, type ThemeId } from "./themes";
@@ -12,6 +13,9 @@ export type { GroupBy, Layout } from "./browsing";
 export type KindLabels = "both" | "icon" | "name";
 /** The view Mimikit opens on. */
 export type StartView = "home" | "library" | "resume";
+export type CloseBehavior = "ask" | "tray" | "quit";
+export const DEFAULT_SUMMON_SHORTCUT = "Ctrl+Shift+M";
+export const supportsTray = typeof window !== "undefined" && isTauri() && navigator.platform.startsWith("Win");
 /** The left sidebar: full, or a rail of section icons. */
 export type SidebarMode = "expanded" | "collapsed";
 /** Claude models the AI features can use, cheapest first (ai.rs `Model` accepts the same ids). */
@@ -37,6 +41,8 @@ export interface Prefs {
   pixelated: boolean;
   kindLabels: KindLabels;
   startView: StartView;
+  closeBehavior: CloseBehavior;
+  summonShortcut: string;
   /** The folders opened last, newest first, for Home and the folder menu. */
   recentFolders: FolderFilter[];
   groupBy: GroupBy;
@@ -64,6 +70,8 @@ const defaults: Prefs = {
   pixelated: false,
   kindLabels: "both",
   startView: "home",
+  closeBehavior: "ask",
+  summonShortcut: DEFAULT_SUMMON_SHORTCUT,
   recentFolders: [],
   groupBy: "folder",
   collapsedGroups: [],
@@ -91,6 +99,9 @@ export function loadPrefs(): Prefs {
     if (!ACCENTS.some((a) => a.id === p.accent)) p.accent = defaults.accent;
     if (!["both", "icon", "name"].includes(p.kindLabels)) p.kindLabels = defaults.kindLabels;
     if (!["home", "library", "resume"].includes(p.startView)) p.startView = defaults.startView;
+    if (!["tray", "quit"].includes(p.closeBehavior)) p.closeBehavior = "ask";
+    // An empty shortcut is an explicit opt-out, including after restart.
+    if (typeof p.summonShortcut !== "string") p.summonShortcut = DEFAULT_SUMMON_SHORTCUT;
     if (!["expanded", "collapsed"].includes(p.sidebar)) p.sidebar = defaults.sidebar;
     if (!Array.isArray(p.recentFolders)) p.recentFolders = defaults.recentFolders;
     // A model a later version dropped falls back to the default rather than failing every Ask.

@@ -496,6 +496,17 @@ const LayeredView = lazy(() => previewImport(import("./LayeredView")));
 /** The preview for one asset. `full` is the full-screen stage; otherwise the compact side-panel stage. */
 export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixelated: boolean; full?: boolean }) {
   const fail = usePreviewFailure();
+  const hidden = useStore((s) => s.trayHidden);
+  // Tear down decoding, workers and render loops while keeping the enclosing
+  // panel, selection, note editor and navigation mounted. A restore is not Play.
+  const paused = useRef<number | null>(null);
+  useEffect(() => {
+    if (hidden) paused.current = asset.id;
+    else if (paused.current !== asset.id) paused.current = null;
+  }, [hidden, asset.id]);
+  // The WebGL viewer stops immediately but can reuse its scene on a quick return.
+  if (hidden && (asset.kind !== "model" || asset.ext === "blend")) return null;
+  const autoPlay = full && paused.current !== asset.id && !reducedMotion();
   if (asset.ext === "pdf") return (
     <Suspense fallback={<Note busy>{t("viewers.text.reading")}</Note>}>
       <PdfView key={`${asset.id}:${asset.cacheStamp ?? asset.mtime}`} asset={asset} full={full} />
@@ -525,7 +536,7 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
     case "audio":
       return (
         <Suspense fallback={<Note busy>{t("viewers.loadingAudio")}</Note>}>
-          <AudioView asset={asset} full={full} />
+          <AudioView asset={asset} full={full} autoPlay={autoPlay} />
         </Suspense>
       );
     case "model":
@@ -542,7 +553,7 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
             </div>
           }
         >
-          <ModelView asset={asset} full={full} />
+          <ModelView asset={asset} full={full} hidden={hidden} />
         </Suspense>
       );
     case "font":
@@ -553,7 +564,7 @@ export function Viewer({ asset, pixelated, full = false }: { asset: Asset; pixel
           key={asset.id}
           src={assetUrl(asset)}
           controls
-          autoPlay={full && !reducedMotion()}
+          autoPlay={autoPlay}
           onError={() => fail(t("viewers.videoUnsupported"))}
           className={clsx("w-full rounded-xl bg-black object-contain", full ? "h-full" : "max-h-[200px]")}
         >

@@ -18,6 +18,20 @@ For a local run, use a disposable desktop account. Run `npm ci`, `npm run build`
 
 The check selects a card, exports a model to two projects and verifies the files byte for byte. It exercises focus in Projects and Credits with the high contrast theme and the reduced-motion CSS rule active. It cancels a 192 MiB copy after data reaches disk and retries the same preview. After an offline restore it reconnects a moved project, compares both copies, loads both models with the viewer's loader, checks texture dimensions and duplicate protection, then reconnects the source.
 
+## Windows tray recovery
+
+The desktop fixture retries a canceled copy and stops and rescans a second folder while hidden. Relaunching must show the existing window. With WebGL available, it also checks the remembered close preference, scene disposal and paused animation on return. The offline backup run checks keyboard cancellation and a clean exit. The installed Windows test hides and restores the first build before checking the signed update and the saved note.
+
+Before promotion, repeat these checks with the packaged app on a disposable Windows account.
+
+1. Use the keyboard to cancel closing, then remember **Minimize to tray**. Restart and close again. Check the prompt, menu and focus at 100% and 150% scaling.
+2. Try the tray icon, **Show Mimikit**, the global shortcut and a second launch. Each should bring back one window with the same selection. Check a conflicting shortcut, then disable it and repeat the second launch.
+3. With Mimikit hidden, restart Explorer in the disposable session. Check that the icon returns. Verify recovery by relaunching even if it does not.
+4. Disconnect a test drive. Restore the window, confirm the folder is offline and reconnect. Check its notes and file counts. Verify a backup restore separately.
+5. Choose **Quit Mimikit** from the tray. Verify the icon disappears, the shortcut becomes available and the app and its WebView2 children exit.
+
+For resource comparisons, use the same generated library, refresh mode and display size on both builds. Measure the grid, a rotating textured model, then the hidden window after 60 seconds. Separate private committed bytes from the private working set. Track CPU time by process with one logical core as 100%. Repeat 20 times and record both the native restore notification and the first usable preview. Keep the measurement loop outside the WebView so it can go idle.
+
 ## Installed updates on disposable runners
 
 The workflow runs `scripts/validate-install.mjs` only on GitHub-hosted runners. It builds this revision twice, once with the previous version from the [baseline map](../scripts/upgrade-baselines.mjs) and once with the candidate version from `tauri.conf.json`. Test builds use an isolated application ID, a local feed, a temporary frontend probe and a fresh signing key. They are never uploaded.

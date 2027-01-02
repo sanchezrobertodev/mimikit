@@ -9,6 +9,24 @@
     "about": "情報",
     "help": "ヘルプ"
   },
+  "summon": {
+    "label": "Mimikit を最前面に表示",
+    "hint": "Ctrl または Alt と他のキーを組み合わせると、どのアプリからでも Mimikit を表示できます。初期設定は {{shortcut}} です。",
+    "disable": "無効にする",
+    "disabled": "オフ",
+    "invalid": "Ctrl+Shift+M のように有効なキーの組み合わせを入力してください。",
+    "unavailable": "{{shortcut}} は使用できません。他の組み合わせを選ぶか、使用中の割り当てを解除して再度保存してください。"
+  },
+  "closeWindow": {
+    "label": "ウィンドウを閉じるとき",
+    "ask": "毎回確認する",
+    "tray": "トレイに最小化",
+    "quit": "Mimikit を終了",
+    "title": "Mimikit を閉じますか？",
+    "hint": "最小化すると Mimikit はバックグラウンドで動作します。通知領域のアイコンをクリックするとウィンドウに戻れます。",
+    "remember": "この選択を記憶する",
+    "show": "Mimikit を表示"
+  },
   "appearance": {
     "language": "言語",
     "languageHint": "切り替えるとウィンドウが再読み込みされます。",
