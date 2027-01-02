@@ -4,6 +4,9 @@ Open a PR into `release/**` with a title starting with `[upgrade]` for the rehea
 
 | Target branch | Published Windows installer | Source → target schema | Automatic migration copy |
 | --- | --- | --- | --- |
+| release/1.2.2 | [1.2.1](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.2.1) | 12 → 12 | None |
+| release/1.2.2, direct upgrade | [1.2.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.2.0) | 12 → 12 | None |
+| release/1.2.2, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 12 | Required |
 | release/1.2.1 | [1.2.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.2.0) | 12 → 12 | None |
 | release/1.2.1, direct upgrade | [1.1.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.1.0) | 11 → 12 | Required |
 | release/1.2.1, manual legacy run | [1.0.0](https://github.com/sanchezrobertodev/mimikit/releases/tag/v1.0.0) | 9 → 12 | Required |
@@ -36,6 +39,8 @@ The release branch determines the target before the version bump. Other manual r
 After upgrade and restore, the candidate previews the image and reads the Markdown document in the original ZIP. The ZIP remains one physical asset. The walkthrough also checks folder styling and navigation, extension filters, layouts and saved views across a restart. These checks run outside the measured intervals.
 
 At upgrade, restart and restore the job checks SQLite integrity, foreign keys, a digest of stable asset fields and associated metadata, and separate SHA-256 manifests of relative paths and file contents for both folders. The original backup must remain byte-identical. Cache entries and scan counters can change. Compare digests **within** a run because absolute paths, receipt dates and generated IDs can differ between runs.
+
+For 1.2.2, the Windows package job checks that the default Ctrl+Shift+M shortcut is available before launch, registered while the NSIS app runs and available after the process exits. A second launch must exit while the first instance stays alive. The separate signed update test hides and restores the installed app before starting the update.
 
 ## Reading the timings
 

@@ -45,8 +45,17 @@ for (const version of ["1.2.0", "1.2.1"]) {
   assert.throws(() => upgradeBaseline(version, "release/1.2.1", true, true), /without legacy/);
 }
 assert.throws(() => upgradeBaseline("1.1.0", "release/1.2.1"), /Unexpected build/);
-assert.throws(() => upgradeBaseline("1.2.1", "release/1.2.2"), /No reviewed/);
-for (const pin of [legacy, staged, next, archive, library, html]) {
+const tray = upgradeBaseline("1.2.2");
+assert.deepEqual([tray.version, tray.schema, tray.targetSchema], ["1.2.1", 12, 12]);
+for (const version of ["1.2.1", "1.2.2"]) {
+  assert.deepEqual(upgradeBaseline(version, "release/1.2.2"), tray);
+  assert.deepEqual(upgradeBaseline(version, "release/1.2.2", false, true), html);
+  assert.deepEqual(upgradeBaseline(version, "release/1.2.2", true), { ...legacy, targetSchema: 12 });
+  assert.throws(() => upgradeBaseline(version, "release/1.2.2", true, true), /without legacy/);
+}
+assert.throws(() => upgradeBaseline("1.2.0", "release/1.2.2"), /Unexpected build/);
+assert.throws(() => upgradeBaseline("1.2.2", "release/1.2.3"), /No reviewed/);
+for (const pin of [legacy, staged, next, archive, library, html, tray]) {
   assert.match(pin.sha256, /^[0-9a-f]{64}$/);
   assert.throws(() => verifyInstaller(Buffer.from("corrupt"), pin), /SHA-256 mismatch/);
 }
